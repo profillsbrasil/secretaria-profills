@@ -51,7 +51,7 @@ describe("skills da Secretária", () => {
     );
     expect(soltas).toEqual([]);
     expect(ler("secretaria-setup")).toContain(
-      "https://raw.githubusercontent.com/profillsbrasil/crm-profills-mcp-docs/43729b12940e18cde08f229786ac0a60cc4b15f9/INSTALAR.md",
+      "https://raw.githubusercontent.com/profillsbrasil/crm-profills-mcp-docs/5efeceb791a76d54b228815198f239e1bca83dfd/INSTALAR.md",
     );
   });
 
