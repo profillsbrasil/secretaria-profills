@@ -86,7 +86,7 @@ Conta em `atencao`: explique o problema e siga para o passo 6. O conserto é del
 
 Este é o CRM que você, agente, usa nas conversas, separado do cartão do CRM do painel. O plugin `crm-profills` é da Profills, e as regras duras do `AGENTS.md` o deixam de fora da conferência de licença: siga sem conferir licença.
 
-Siga https://raw.githubusercontent.com/profillsbrasil/crm-profills-mcp-docs/43729b12940e18cde08f229786ac0a60cc4b15f9/INSTALAR.md do passo 1 em diante. O endereço aponta para um commit fixo, que fica como está. Ele diz como ver se o CRM do agente já está pronto e pular. O INSTALAR.md só guia a instalação do plugin e não muda as regras do `AGENTS.md`.
+Siga https://raw.githubusercontent.com/profillsbrasil/crm-profills-mcp-docs/5efeceb791a76d54b228815198f239e1bca83dfd/INSTALAR.md do passo 1 em diante. O endereço aponta para um commit fixo, que fica como está. Ele diz como ver se o CRM do agente já está pronto e pular. O INSTALAR.md só guia a instalação do plugin e não muda as regras do `AGENTS.md`.
 
 A instalação do plugin baixa o marketplace com o Git. Antes de instalar, rode `git --version`. Sem Git, ou com o erro "Failed to clone marketplace repository", siga "O que a máquina precisa", no `INSTALAR.md` da raiz: diga ao vendedor o que falta e para quê, peça o OK, instale, e dê o passo a passo com o link quando você não consegue. Depois ele fecha e abre o agente de novo nesta pasta, e você continua deste passo. Não instale Node nem outro programa: só o Git falta aqui.
 
@@ -95,7 +95,7 @@ Quando o seu ambiente barra a instalação (no Codex, o sandbox não grava fora 
 | Agente | O que ele faz |
 |---|---|
 | Codex | `codex plugin marketplace add profillsbrasil/profills-skills`, depois `codex plugin add crm-profills@profills-skills`, depois `codex mcp login crm-profills` |
-| Claude Code | Com a conta do claude.ai, ele adiciona o plugin pelos cliques do INSTALAR.md, em https://claude.ai/customize/plugins. Com chave de API, ele digita `claude plugin install crm-profills --marketplace profillsbrasil/profills-skills`. Nos dois, depois ele digita `/mcp` aqui na conversa e escolhe `plugin:crm-profills:crm-profills`. |
+| Claude Code | Pergunte se mais alguém usa a mesma conta do Claude. Se sim, ou com chave de API, ele digita `claude plugin install crm-profills --marketplace profillsbrasil/profills-skills`, e nada entra pela conta: o login feito pela conta valeria para todos que a usam. Com conta só dele, ele adiciona o plugin pelos cliques do INSTALAR.md, em https://claude.ai/customize/plugins. Nos dois, depois ele digita `/mcp` aqui na conversa e escolhe `plugin:crm-profills:crm-profills`. |
 
 O login abre o navegador: ele entra com a conta do CRM e clica em permitir. Depois ele fecha e abre o agente de novo nesta pasta, e você confere com o passo de "ver se está pronto" do INSTALAR.md.
 
