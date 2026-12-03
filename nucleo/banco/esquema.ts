@@ -227,6 +227,21 @@ export const emailCursor = sqliteTable(
 );
 
 /**
+ * Servidor de e-mail que não respondeu: até `ate`, a Secretária não abre conexão com ele. `servidor`
+ * é `host:porta` em minúsculas, de `chaveDoServidor`. `falhas` conta as falhas seguidas, e a linha
+ * sai quando o servidor responde. Não é de uma conta: contas no mesmo servidor dividem a espera.
+ */
+export const emailServidorEspera = sqliteTable(
+  "email_servidor_espera",
+  {
+    servidor: text("servidor").primaryKey(),
+    falhas: integer("falhas").notNull(),
+    ate: text("ate").notNull(),
+  },
+  (t) => [check("email_servidor_espera_falhas", sql`${t.falhas} >= 1`)],
+);
+
+/**
  * Tarefa local do vendedor. `vence_em` nulo é "sem data". `versao` sobe a cada mudança da linha,
  * e quem edita com versão velha recebe conflito. Concluída e descartada só voltam por reabrir.
  */

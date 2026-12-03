@@ -33,6 +33,7 @@ export {
   type ColetaParaGravar,
   type FiltroDeCabecalhos,
 } from "./email-cabecalhos";
+export { apagarEsperaDoServidor, gravarEsperaDoServidor, lerEsperasDosServidores } from "./email-espera";
 export { garantirInstalacao, definirBackendDoCofre, type DadosDaInstalacao } from "./instalacao";
 export { gravarNomeDigitado, gravarNomeNoCrm, lerNomesGuardados, marcarNomePerguntado, type NomesNoBanco } from "./quem-usa";
 export { gravarConferenciaDeVersao, lerConferenciaDeVersao } from "./atualizacao";
