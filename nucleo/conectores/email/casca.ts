@@ -128,7 +128,7 @@ export function criarCascaDaConta(deps: Dependencias, opcoes: OpcoesDaConta): Ca
     void testarImap(portao, efeito.config, efeito.senha, ambiente.caExtra, AbortSignal.any([fim.signal, aborto.signal])).then((teste) => {
       if (motor.estado() !== tentativa) return;
       emTeste = null;
-      if (teste.ok) motor.despachar({ tipo: "teste_ok", mensagens: teste.mensagens, naoLidas: teste.naoLidas, senha: efeito.senha });
+      if (teste.ok) motor.despachar({ tipo: "teste_ok", mensagens: teste.mensagens, naoLidas: teste.naoLidas, senha: efeito.senha, config: efeito.config });
       // O pedido passou antes de outra conta pôr o servidor em espera: nenhuma conexão saiu, e a conta mostra a próxima tentativa.
       else if (teste.motivo === "em_espera") motor.despachar({ tipo: "teste_falhou", motivo: "servidor_inacessivel", detalhe: textoExterno("O servidor está em espera depois de não responder.") });
       else motor.despachar({ tipo: "teste_falhou", motivo: teste.motivo, detalhe: teste.detalhe });

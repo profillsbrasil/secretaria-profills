@@ -10,7 +10,7 @@ import {
   type Pedido,
   type Transicao,
 } from "./maquina";
-import type { FalhaEmEspera } from "./email-espera";
+import { chaveDoServidor, type FalhaEmEspera } from "./email-espera";
 import type {
   ConfigEmail,
   EnderecoEmail,
@@ -44,10 +44,15 @@ export type EventoEmail =
   | Pedido
   /** Só o WhatsApp repareia; a casca monta `pedido_<ação>` para toda ação. */
   | { readonly tipo: "pedido_reparear" }
-  /** A senha volta no evento para a máquina mandá-la ao cofre sem guardá-la no estado. */
-  | { readonly tipo: "teste_ok"; readonly mensagens: number; readonly naoLidas: number; readonly senha: Segredo }
+  /**
+   * A senha volta no evento para a máquina mandá-la ao cofre sem guardá-la no estado. `config` é a
+   * que passou: a do pedido ou, se o servidor dele não respondeu, outro servidor da predefinição.
+   */
+  | { readonly tipo: "teste_ok"; readonly mensagens: number; readonly naoLidas: number; readonly senha: Segredo; readonly config: ConfigEmail }
   | { readonly tipo: "teste_falhou"; readonly motivo: FalhaDoImap; readonly detalhe: TextoExterno }
   | { readonly tipo: "sondagem"; readonly resultado: SondagemEmail }
+  /** A conta já conectada leu por outro servidor da predefinição, porque o dela não respondeu. */
+  | { readonly tipo: "servidor_trocado"; readonly config: ConfigEmail }
   | { readonly tipo: "prazo_vencido" };
 
 /** Gravar a conta. `config` vem só quando um login passou com ela: é a configuração nova da conta. */
@@ -66,10 +71,15 @@ export type EfeitoEmail =
 
 type Resultado = Transicao<EstadoEmail, EfeitoEmail>;
 
-export interface Predefinicao {
-  readonly servidor: string;
-  readonly porta: number;
-  readonly seguranca: ConfigEmail["seguranca"];
+/** Um servidor IMAP: a parte da `ConfigEmail` que não é o endereço da conta. */
+export type ServidorImap = Pick<ConfigEmail, "servidor" | "porta" | "seguranca">;
+
+export interface Predefinicao extends ServidorImap {
+  /**
+   * Outros nomes do mesmo serviço, com a mesma porta e segurança, na ordem em que a Secretária os
+   * tenta quando o servidor da conta não responde.
+   */
+  readonly alternativos: readonly string[];
   /** O provedor recusa a senha da conta e só aceita senha de app. */
   readonly senhaDeApp: boolean;
   /** `false` quando o valor veio de fonte de terceiros e não passou por uma conta real. O campo segue editável. */
@@ -81,14 +91,16 @@ export interface Predefinicao {
 /**
  * Tabela única de predefinições. `outro` não tem: o vendedor informa servidor, porta e segurança.
  * O IMAP da Profills é `mail.kinghost.net`, conferido com conta real em 03/12/2026. O nome que estava
- * aqui antes, `imap.kinghost.net`, veio de um manual de terceiros e parou de responder.
+ * aqui antes, `imap.kinghost.net`, veio de um manual de terceiros e parou de responder; ele fica de
+ * alternativo, para quando o padrão não responder.
  */
 export const PREDEFINICOES_DE_EMAIL: { readonly [P in ProvedorEmail]: Predefinicao | null } = {
-  profills: { servidor: "mail.kinghost.net", porta: 993, seguranca: "tls", senhaDeApp: false, conferida: true, ajuda: null },
+  profills: { servidor: "mail.kinghost.net", porta: 993, seguranca: "tls", alternativos: ["imap.kinghost.net"], senhaDeApp: false, conferida: true, ajuda: null },
   gmail: {
     servidor: "imap.gmail.com",
     porta: 993,
     seguranca: "tls",
+    alternativos: [],
     senhaDeApp: true,
     conferida: true,
     ajuda: "https://myaccount.google.com/apppasswords",
@@ -107,6 +119,24 @@ export function configDoProvedor(
   const porta = campos.porta ?? base?.porta;
   const seguranca = campos.seguranca ?? base?.seguranca;
   return servidor === undefined || porta === undefined || seguranca === undefined ? null : { endereco, servidor, porta, seguranca };
+}
+
+/** Os servidores da predefinição do provedor, o padrão primeiro. Sem predefinição, nenhum. */
+export function servidoresDoProvedor(provedor: ProvedorEmail): readonly ServidorImap[] {
+  const base = PREDEFINICOES_DE_EMAIL[provedor];
+  if (base === null) return [];
+  return [base.servidor, ...base.alternativos].map((servidor) => ({ servidor, porta: base.porta, seguranca: base.seguranca }));
+}
+
+/**
+ * Onde uma operação tenta a conexão, um servidor por vez e cada um no máximo uma vez: o da `config`
+ * primeiro e, quando ele é um dos `servidores` do provedor, os outros na ordem deles. Servidor que o
+ * vendedor digitou à mão fica sozinho: a Secretária não troca o que ele escolheu.
+ */
+export function servidoresParaTentar(servidores: readonly ServidorImap[], config: ConfigEmail): readonly [ConfigEmail, ...ConfigEmail[]] {
+  const daConfig = (servidor: ServidorImap) => chaveDoServidor(servidor) === chaveDoServidor(config) && servidor.seguranca === config.seguranca;
+  if (!servidores.some(daConfig)) return [config];
+  return [config, ...servidores.filter((servidor) => !daConfig(servidor)).map(({ servidor, porta, seguranca }) => ({ endereco: config.endereco, servidor, porta, seguranca }))];
 }
 
 const PROBLEMA_DA_FALHA: { readonly [F in FalhaDoImap]: ProblemaDe<"email"> } = {
@@ -188,9 +218,14 @@ export function transicionarEmail(estado: EstadoEmail, evento: EventoEmail, agor
       // O cofre vem antes da linha: uma queda no meio deixa senha sem linha, que a sondagem apaga.
       return {
         estado: novo,
-        efeitos: [{ tipo: "guardar_senha", senha: evento.senha }, { tipo: "gravar", estado: novo, config: estado.config }],
+        efeitos: [{ tipo: "guardar_senha", senha: evento.senha }, { tipo: "gravar", estado: novo, config: evento.config }],
       };
     }
+    case "servidor_trocado":
+      // Só conta com senha no cofre faz login: a fase fica, e a configuração nova vai para a linha.
+      return estado.fase === "conectado" || estado.fase === "atencao"
+        ? { estado, efeitos: [{ tipo: "gravar", estado, config: evento.config }] }
+        : parado(estado);
     case "teste_falhou":
       return estado.fase === "testando"
         ? parado({ fase: "atencao", problema: { codigo: problemaDaFalha(provedor, evento.motivo), desde: agora, detalhe: evento.detalhe } })

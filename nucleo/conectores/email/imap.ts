@@ -27,7 +27,7 @@ import {
 } from "../../dominio";
 import type { DesfechoDaConexao, PortaoDoEmail } from "./portao";
 
-/** Cada espera cabe no prazo de 30 s que a máquina dá à fase `testando`. */
+/** As esperas de dois servidores seguidos cabem no prazo de 60 s que a máquina dá à fase `testando`. */
 const ESPERAS_MS = { conexao: 12_000, saudacao: 8_000, soquete: 15_000 } as const;
 
 const ERROS_DE_CERTIFICADO =

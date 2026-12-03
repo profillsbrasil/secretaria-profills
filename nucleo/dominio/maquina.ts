@@ -28,7 +28,8 @@ export const PRAZOS_MS = {
   pareamento: 3 * 60_000,
   sincronizacao: 30 * 60_000,
   autorizacao: 10 * 60_000,
-  testeDoEmail: 30_000,
+  /** Cabe o teste de dois servidores da predefinição, quando o primeiro não responde. */
+  testeDoEmail: 60_000,
 } as const;
 
 export function instante(data: Date): Instante {

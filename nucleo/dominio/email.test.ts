@@ -4,6 +4,8 @@ import {
   PREDEFINICOES_DE_EMAIL,
   configDoProvedor,
   problemaDaFalha,
+  servidoresDoProvedor,
+  servidoresParaTentar,
   textoExterno,
   transicionarEmail,
   type ConfigEmail,
@@ -17,6 +19,8 @@ import {
 const AGORA = "2026-11-11T12:00:00.000Z" as Instante;
 const EM_30_S = "2026-11-11T12:00:30.000Z" as Instante;
 const DEPOIS_DE_1_MIN = "2026-11-11T12:01:00.000Z" as Instante;
+/** O prazo do teste do `conectar`: um minuto depois de `AGORA`, para caber o teste de dois servidores. */
+const FIM_DO_TESTE = DEPOIS_DE_1_MIN;
 const ANTES = "2026-11-10T09:00:00.000Z" as Instante;
 const SENHA = Segredo.de("CANARIO-SENHA-EMAIL");
 const CONFIG: ConfigEmail = {
@@ -25,10 +29,12 @@ const CONFIG: ConfigEmail = {
   porta: 993,
   seguranca: "tls",
 };
+/** O servidor por onde o login passou, outro que o do pedido. */
+const OUTRO_SERVIDOR: ConfigEmail = { ...CONFIG, servidor: "imap2.exemplo.com.br" };
 const DETALHE = textoExterno("AUTHENTICATIONFAILED");
 
 const desconectado: EstadoEmail = { fase: "desconectado" };
-const testando: EstadoEmail = { fase: "testando", config: CONFIG, expiraEm: EM_30_S, anterior: desconectado };
+const testando: EstadoEmail = { fase: "testando", config: CONFIG, expiraEm: FIM_DO_TESTE, anterior: desconectado };
 const conectado: EstadoEmail = {
   fase: "conectado",
   verificadoEm: ANTES,
@@ -60,14 +66,28 @@ const TABELA: readonly Linha[] = [
     de: desconectado,
     evento: { tipo: "pedido_conectar", entrada: { config: CONFIG, senha: SENHA } },
     para: testando,
-    efeitos: [{ tipo: "testar", config: CONFIG, senha: SENHA }, { tipo: "armar_prazo", ate: EM_30_S }],
+    efeitos: [{ tipo: "testar", config: CONFIG, senha: SENHA }, { tipo: "armar_prazo", ate: FIM_DO_TESTE }],
   },
   {
-    nome: "teste aprovado guarda a senha antes de gravar a linha",
+    nome: "teste aprovado guarda a senha antes de gravar a linha, com o servidor por onde o login passou",
     de: testando,
-    evento: { tipo: "teste_ok", mensagens: 9, naoLidas: 1, senha: SENHA },
+    evento: { tipo: "teste_ok", mensagens: 9, naoLidas: 1, senha: SENHA, config: OUTRO_SERVIDOR },
     para: conectadoAgora,
-    efeitos: [{ tipo: "guardar_senha", senha: SENHA }, { tipo: "gravar", estado: conectadoAgora, config: CONFIG }],
+    efeitos: [{ tipo: "guardar_senha", senha: SENHA }, { tipo: "gravar", estado: conectadoAgora, config: OUTRO_SERVIDOR }],
+  },
+  {
+    nome: "servidor trocado na conta conectada grava a configuração sem mudar a fase",
+    de: conectado,
+    evento: { tipo: "servidor_trocado", config: OUTRO_SERVIDOR },
+    para: conectado,
+    efeitos: [{ tipo: "gravar", estado: conectado, config: OUTRO_SERVIDOR }],
+  },
+  {
+    nome: "servidor trocado na conta em atenção também grava",
+    de: senhaRecusada,
+    evento: { tipo: "servidor_trocado", config: OUTRO_SERVIDOR },
+    para: senhaRecusada,
+    efeitos: [{ tipo: "gravar", estado: senhaRecusada, config: OUTRO_SERVIDOR }],
   },
   {
     nome: "teste reprovado vira atenção sem gravar nada",
@@ -180,7 +200,9 @@ describe("transicionarEmail", () => {
 
   const foraDeHora: readonly (readonly [string, EstadoEmail, EventoEmail])[] = [
     ["segundo conectar durante o teste não testa de novo", testando, { tipo: "pedido_conectar", entrada: { config: CONFIG, senha: SENHA } }],
-    ["teste que termina depois do cancelamento é ignorado", desconectado, { tipo: "teste_ok", mensagens: 1, naoLidas: 0, senha: SENHA }],
+    ["teste que termina depois do cancelamento é ignorado", desconectado, { tipo: "teste_ok", mensagens: 1, naoLidas: 0, senha: SENHA, config: CONFIG }],
+    ["servidor trocado depois de desconectar é ignorado", desconectado, { tipo: "servidor_trocado", config: OUTRO_SERVIDOR }],
+    ["servidor trocado durante o teste de outro conectar é ignorado", testando, { tipo: "servidor_trocado", config: OUTRO_SERVIDOR }],
     ["prazo velho não muda o teste", testando, { tipo: "prazo_vencido" }],
   ];
   test.each(foraDeHora)("%s", (_nome, estado, evento) => {
@@ -230,5 +252,33 @@ describe("provedor da conta", () => {
     expect(PREDEFINICOES_DE_EMAIL.gmail).toMatchObject({ senhaDeApp: true, ajuda: "https://myaccount.google.com/apppasswords" });
     expect(PREDEFINICOES_DE_EMAIL.profills).toMatchObject({ conferida: true, senhaDeApp: false });
     expect(PREDEFINICOES_DE_EMAIL.outro).toBeNull();
+  });
+});
+
+describe("servidores para tentar", () => {
+  const endereco = "vendedor@profills.test" as EnderecoEmail;
+  const naProfills = (servidor: string, porta = 993, seguranca: ConfigEmail["seguranca"] = "tls"): ConfigEmail => ({ endereco, servidor, porta, seguranca });
+  const nomes = (configs: readonly ConfigEmail[]) => configs.map((config) => `${config.servidor}:${config.porta}`);
+
+  test("a conta da Profills tenta o padrão e depois o alternativo, nos dois sentidos", () => {
+    const servidores = servidoresDoProvedor("profills");
+    expect(nomes(servidoresParaTentar(servidores, naProfills("mail.kinghost.net")))).toEqual(["mail.kinghost.net:993", "imap.kinghost.net:993"]);
+    expect(nomes(servidoresParaTentar(servidores, naProfills("imap.kinghost.net")))).toEqual(["imap.kinghost.net:993", "mail.kinghost.net:993"]);
+    expect(nomes(servidoresParaTentar(servidores, naProfills("MAIL.KingHost.net")))).toEqual(["MAIL.KingHost.net:993", "imap.kinghost.net:993"]);
+    expect(servidoresParaTentar(servidores, naProfills("mail.kinghost.net"))[1]).toEqual(naProfills("imap.kinghost.net"));
+  });
+
+  test("servidor, porta ou segurança digitados à mão ficam sozinhos", () => {
+    const servidores = servidoresDoProvedor("profills");
+    for (const config of [naProfills("imap.outro.test"), naProfills("mail.kinghost.net", 143, "starttls"), naProfills("mail.kinghost.net", 993, "starttls")]) {
+      expect(servidoresParaTentar(servidores, config)).toEqual([config]);
+    }
+  });
+
+  test("o Gmail não tem alternativo, e outro não tem predefinição", () => {
+    const gmail = { ...naProfills("imap.gmail.com") };
+    expect(servidoresParaTentar(servidoresDoProvedor("gmail"), gmail)).toEqual([gmail]);
+    expect(servidoresDoProvedor("outro")).toEqual([]);
+    expect(servidoresParaTentar(servidoresDoProvedor("outro"), gmail)).toEqual([gmail]);
   });
 });
