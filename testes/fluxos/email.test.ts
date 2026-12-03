@@ -283,7 +283,7 @@ describe("e-mail: Gmail", () => {
     expect(conta.estado).toMatchObject({ fase: "atencao", problema: { codigo: "email_senha_recusada" } });
   });
 
-  test("o Gmail conectado que perde a senha de app vira o problema do Gmail no boot", async () => {
+  test("o Gmail conectado que perde a senha de app vira o problema do Gmail no teste seguinte, não no boot", async () => {
     const b = nova();
     const servidor = await imap({ contas: { "nome@gmail.test": SENHA }, gmail: { senhasDeApp: { "nome@gmail.test": SENHA_DE_APP } } });
     const primeiro = b.ligar();
@@ -294,6 +294,8 @@ describe("e-mail: Gmail", () => {
 
     const segundo = b.ligar();
     await segundo.pronto;
+    expect(contaDe(segundo, "Profills").estado.fase).toBe("conectado");
+    expect(await segundo.email.agir(conta.id, "testar")).toMatchObject({ ok: false, erro: { codigo: "email_gmail_senha_de_app" } });
     expect(contaDe(segundo, "Profills").estado).toMatchObject({ fase: "atencao", problema: { codigo: "email_gmail_senha_de_app" } });
   });
 });
@@ -693,35 +695,36 @@ describe("e-mail: prazo, boot e queda do servidor", () => {
     expect(await senhaNoCofre(b, conectada.id)).toBe(SENHA);
   });
 
-  test("boot conectado: confere o login; senha trocada no servidor vira atenção; servidor fora não muda nada", async () => {
+  test("boot: não faz login, mantém a fase gravada e a senha; o login fica para o teste e a coleta", async () => {
     const b = nova();
     const servidor = await imap();
     const primeiro = b.ligar();
     await primeiro.pronto;
     const conta = await adicionar(primeiro, novaConta(servidor));
+    const atencao = await adicionar(primeiro, novaConta(servidor, { rotulo: "Pessoal", endereco: PESSOAL, senha: SENHA_ERRADA }));
     await primeiro.parar();
+    const logins = servidor.logins().cifrados;
 
     const segundo = b.ligar();
-    expect(contaDe(segundo, "Profills").estado).toMatchObject({ fase: "conectado", caixaDeEntrada: null });
     await segundo.pronto;
-    expect(contaDe(segundo, "Profills").estado).toMatchObject({ fase: "conectado", caixaDeEntrada: { mensagens: 7, naoLidas: 2 } });
-    await segundo.parar();
-
-    await servidor.parar();
-    const terceiro = b.ligar();
-    await terceiro.pronto;
-    expect(contaDe(terceiro, "Profills").estado.fase).toBe("conectado");
+    expect(contaDe(segundo, "Profills").estado).toMatchObject({ fase: "conectado", caixaDeEntrada: null });
+    expect(contaDe(segundo, "Pessoal").estado).toEqual({ fase: "desconectado" });
+    expect(servidor.logins().cifrados).toBe(logins);
     expect(await senhaNoCofre(b, conta.id)).toBe(SENHA);
-    await terceiro.parar();
+    expect(await senhaNoCofre(b, atencao.id)).toBeNull();
+    await segundo.parar();
 
     const outraSenha = await iniciarImapFalso({ seguranca: "tls", certificado, contas: { [ENDERECO]: "outra" } });
     servidores.push(outraSenha);
     // Aponta a conta gravada para o servidor novo, como se o provedor tivesse trocado a senha.
     b.banco.sqlite.run("UPDATE email_conta SET porta = ? WHERE id = ?", [outraSenha.porta, conta.id]);
-    const quarto = b.ligar();
-    await quarto.pronto;
-    expect(contaDe(quarto, "Profills").estado).toMatchObject({ fase: "atencao", problema: { codigo: "email_senha_recusada" } });
-    expect(listarContasEmail(b.banco)).toMatchObject([{ estado: { fase: "atencao" } }]);
+    const terceiro = b.ligar();
+    await terceiro.pronto;
+    expect(contaDe(terceiro, "Profills").estado.fase).toBe("conectado");
+    expect(outraSenha.logins().cifrados).toBe(0);
+    expect(await terceiro.email.agir(conta.id, "testar")).toMatchObject({ ok: false, erro: { codigo: "email_senha_recusada" } });
+    expect(outraSenha.logins().cifrados).toBe(1);
+    expect(listarContasEmail(b.banco)).toMatchObject([{ estado: { fase: "atencao" } }, { estado: { fase: "desconectado" } }]);
   });
 
   test("conta conectada sem senha no cofre vira desconectada no boot", async () => {

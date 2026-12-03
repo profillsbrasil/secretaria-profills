@@ -198,7 +198,7 @@ describe("a fonte email da sincronização", () => {
     expect(uidsPedidos(servidor)).toEqual([5, 4, 3, 2, 1]);
   });
 
-  test("uma conta com a senha recusada e a outra boa: a boa é lida, e a linha da ruim traz o erro", async () => {
+  test("uma conta com a senha recusada e a outra boa: a boa é lida, a linha da ruim traz o erro, e ela vai a atenção com um login só", async () => {
     const conectores = ligar();
     const ruim = await imap({ [PESSOAL]: [entrada([mensagem(9, { para: [PESSOAL] })])] });
     const boa = await imap({ [PROFILLS]: [entrada([mensagem(1)])] });
@@ -207,6 +207,7 @@ describe("a fonte email da sincronização", () => {
     const contaBoa = await adicionar(conectores, boa, PROFILLS, "Profills");
     // O servidor passa a recusar a senha depois de a conta estar conectada.
     SENHAS[PESSOAL] = "CANARIO-senha-trocada-no-servidor";
+    const logins = ruim.logins().cifrados;
     try {
       const rodada = await conectores.sincronizar();
       const fonte = fonteEmail(rodada);
@@ -219,8 +220,10 @@ describe("a fonte email da sincronização", () => {
       expect(linhaRuim).toMatchObject({ situacao: "falhou", erro: { codigo: "email_senha_recusada" } });
       expect(guardados(bancada, contaBoa.id)).toEqual(["entrada:1"]);
       expect(guardados(bancada, contaRuim.id)).toEqual([]);
-      // A coleta só pede a reconciliação; é a máquina da conta que a leva a atenção.
+      // A recusa da coleta vai à máquina da conta, que a leva a atenção, sem outro login para conferir.
       await esperar(conectores, (e) => e.email.contas.find((c) => c.id === contaRuim.id)?.estado.fase === "atencao", "conta com a senha recusada em atenção");
+      await contaAssentada(conectores, contaRuim.id);
+      expect(ruim.logins().cifrados).toBe(logins + 1);
       expect(conectores.estado().email.contas.find((c) => c.id === contaBoa.id)?.estado.fase).toBe("conectado");
     } finally {
       SENHAS[PESSOAL] = "CANARIO-senha-pessoal-7m4";

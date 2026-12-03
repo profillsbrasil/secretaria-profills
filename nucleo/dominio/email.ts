@@ -31,9 +31,13 @@ export type ResultadoDoTesteImap =
   | { readonly ok: false; readonly motivo: FalhaDoImap; readonly detalhe: TextoExterno }
   | FalhaEmEspera;
 
+/**
+ * O que a casca achou da conta. `resultado` `null` é só o cofre, sem login: o boot e a
+ * reconciliação depois de um efeito que falhou. O login fica no `testar` e na coleta.
+ */
 export type SondagemEmail =
   | { readonly senha: "ausente" }
-  | { readonly senha: "presente"; readonly resultado: ResultadoDoTesteImap };
+  | { readonly senha: "presente"; readonly resultado: ResultadoDoTesteImap | null };
 
 export type EventoEmail =
   | { readonly tipo: "pedido_conectar"; readonly entrada: EntradaConectar["email"] }
@@ -130,8 +134,8 @@ function aplicarSondagem(estado: EstadoEmail, resultado: SondagemEmail, agora: I
     return { estado: DESCONECTADO, efeitos: [{ tipo: "gravar", estado: DESCONECTADO }, { tipo: "apagar_senha" }] };
   }
   const teste = resultado.resultado;
-  // Sem conexão por causa da espera do servidor: nada novo sobre a senha.
-  if (!teste.ok && teste.motivo === "em_espera") return parado(estado);
+  // Sem login, ou sem conexão por causa da espera do servidor: nada novo sobre a senha.
+  if (teste === null || (!teste.ok && teste.motivo === "em_espera")) return parado(estado);
   if (teste.ok) {
     const novo: EstadoDuravel<"email"> = {
       fase: "conectado",
