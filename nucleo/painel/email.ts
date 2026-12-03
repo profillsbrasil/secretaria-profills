@@ -58,7 +58,7 @@ export const TEXTOS_DO_PROVEDOR: { readonly [P in ProvedorEmail]: TextosDoProved
     nome: "E-mail da Profills",
     resumo: "Só o endereço e a senha.",
     rotuloSugerido: "Profills",
-    exemplo: "nome@profills.com.br",
+    exemplo: "nome@profills.com",
     nomeDaSenha: "Senha do e-mail",
   },
   gmail: {

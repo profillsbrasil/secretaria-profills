@@ -80,10 +80,11 @@ export interface Predefinicao {
 
 /**
  * Tabela única de predefinições. `outro` não tem: o vendedor informa servidor, porta e segurança.
- * O IMAP da Profills veio de um manual de terceiros e não foi conferido com conta real.
+ * O IMAP da Profills é `mail.kinghost.net`, conferido com conta real em 03/12/2026. O nome que estava
+ * aqui antes, `imap.kinghost.net`, veio de um manual de terceiros e parou de responder.
  */
 export const PREDEFINICOES_DE_EMAIL: { readonly [P in ProvedorEmail]: Predefinicao | null } = {
-  profills: { servidor: "imap.kinghost.net", porta: 993, seguranca: "tls", senhaDeApp: false, conferida: false, ajuda: null },
+  profills: { servidor: "mail.kinghost.net", porta: 993, seguranca: "tls", senhaDeApp: false, conferida: true, ajuda: null },
   gmail: {
     servidor: "imap.gmail.com",
     porta: 993,

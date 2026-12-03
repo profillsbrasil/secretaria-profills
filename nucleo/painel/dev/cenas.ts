@@ -47,7 +47,7 @@ const minutosAtras = (agora: Instante, minutos: number) => somar(agora, -minutos
 const idDaConta = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}` as IdContaEmail;
 
 function contaDe(n: number, rotulo: string, provedor: ProvedorEmail, endereco: string, estado: EstadoEmail): ContaEmailComEstado {
-  const servidor = provedor === "gmail" ? "imap.gmail.com" : provedor === "profills" ? "imap.kinghost.net" : "imap.exemplo.com.br";
+  const servidor = provedor === "gmail" ? "imap.gmail.com" : provedor === "profills" ? "mail.kinghost.net" : "imap.exemplo.com.br";
   return { id: idDaConta(n), rotulo, provedor, config: { endereco: lerEnderecoEmail(endereco)!, servidor, porta: 993, seguranca: "tls" }, janelaDias: 30, estado, proximaTentativaEm: null };
 }
 
@@ -151,7 +151,7 @@ const CENAS_DE_FASE = {
       contas: [
         contaDe(1, "Profills", "profills", "vendedor@profills.test", {
           fase: "testando",
-          config: { endereco: lerEnderecoEmail("vendedor@profills.test")!, servidor: "imap.kinghost.net", porta: 993, seguranca: "tls" },
+          config: { endereco: lerEnderecoEmail("vendedor@profills.test")!, servidor: "mail.kinghost.net", porta: 993, seguranca: "tls" },
           expiraEm: somar(agora, PRAZOS_MS.testeDoEmail),
           anterior: { fase: "desconectado" },
         }),

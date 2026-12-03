@@ -97,7 +97,8 @@ describe("migração da conta única", () => {
         rotulo: "Profills",
         provedor: "profills",
         janelaDias: 30,
-        config: { endereco: "vendedor@empresa.test", servidor: "imap.kinghost.net", porta: 993, seguranca: "tls" },
+        // A 0018 roda na mesma subida e leva a conta da Profills ao servidor novo.
+        config: { endereco: "vendedor@empresa.test", servidor: "mail.kinghost.net", porta: 993, seguranca: "tls" },
       },
       estado: { fase: "conectado", verificadoEm: AGORA, caixaDeEntrada: null },
       senhaLegada: true,
@@ -265,5 +266,42 @@ describe("contas de e-mail no banco", () => {
     expect(lerEmailPulado(reaberto)).toBe(false);
     expect(gravarEmailPulado(reaberto, true, AGORA)).toMatchObject({ ok: false, erro: { codigo: "email_pular_com_contas" } });
     expect(lerEmailPulado(reaberto)).toBe(false);
+  });
+});
+
+/** Um banco de antes da migração 0018, já com contas de e-mail. */
+function bancoAntesDoServidorNovo(pasta: string, contas: readonly ContaEmail[]): void {
+  const antigas = join(pasta, "migracoes-antigas");
+  mkdirSync(antigas, { recursive: true });
+  for (const nome of readdirSync(PASTA_DO_NUCLEO).filter((nome) => nome.endsWith(".sql") && nome < "0018")) {
+    copyFileSync(join(PASTA_DO_NUCLEO, nome), join(antigas, nome));
+  }
+  const banco = abrirBanco(join(pasta, "secretaria.db"));
+  migrar(banco.sqlite, { trilha: "nucleo", pasta: antigas, dirBackups: join(pasta, "backups"), agora: AGORA });
+  for (const nova of contas) expect(inserirContaEmail(banco, nova, AGORA).ok).toBe(true);
+  banco.fechar();
+}
+
+describe("migração do servidor do e-mail da Profills", () => {
+  const servidorDe = (banco: BancoAberto, rotulo: string) => listarContasEmail(banco).find((linha) => linha.conta.rotulo === rotulo)?.conta.config.servidor;
+  const comServidor = (rotulo: string, endereco: string, provedor: ContaEmail["provedor"], servidor: string, porta = 993) =>
+    conta(rotulo, endereco, { provedor, config: { endereco: lerEnderecoEmail(endereco)!, servidor, porta, seguranca: "tls" } });
+
+  test("a conta da Profills no servidor antigo passa para o novo, com o mesmo id; as outras ficam como estão", () => {
+    const pasta = pastaTemporaria();
+    const antiga = comServidor("Profills", "vendedor@profills.test", "profills", "IMAP.kinghost.net");
+    bancoAntesDoServidorNovo(pasta, [
+      antiga,
+      comServidor("Trocada", "outro@profills.test", "profills", "imap.interno.test"),
+      comServidor("Outra porta", "porta@profills.test", "profills", "imap.kinghost.net", 143),
+      comServidor("Outro", "nome@empresa.test", "outro", "imap.kinghost.net"),
+    ]);
+    const banco = preparar(pasta);
+    expect(servidorDe(banco, "Profills")).toBe("mail.kinghost.net");
+    // A senha mora no cofre pela chave do id: o id não pode mudar.
+    expect(listarContasEmail(banco).find((linha) => linha.conta.rotulo === "Profills")?.conta.id).toBe(antiga.id);
+    expect(servidorDe(banco, "Trocada")).toBe("imap.interno.test");
+    expect(servidorDe(banco, "Outra porta")).toBe("imap.kinghost.net");
+    expect(servidorDe(banco, "Outro")).toBe("imap.kinghost.net");
   });
 });

@@ -215,7 +215,7 @@ describe("provedor da conta", () => {
   test("a predefinição preenche só o que faltou; outro exige tudo", () => {
     const endereco = "nome@gmail.com" as EnderecoEmail;
     expect(configDoProvedor("gmail", endereco, {})).toEqual({ endereco, servidor: "imap.gmail.com", porta: 993, seguranca: "tls" });
-    expect(configDoProvedor("profills", endereco, {})).toEqual({ endereco, servidor: "imap.kinghost.net", porta: 993, seguranca: "tls" });
+    expect(configDoProvedor("profills", endereco, {})).toEqual({ endereco, servidor: "mail.kinghost.net", porta: 993, seguranca: "tls" });
     expect(configDoProvedor("profills", endereco, { servidor: "imap.outro.test", porta: 143, seguranca: "starttls" })).toEqual({
       endereco,
       servidor: "imap.outro.test",
@@ -226,9 +226,9 @@ describe("provedor da conta", () => {
     expect(configDoProvedor("outro", endereco, { servidor: "imap.outro.test", porta: 993, seguranca: "tls" })).not.toBeNull();
   });
 
-  test("o Gmail exige senha de app e aponta onde criá-la; o IMAP da Profills segue marcado como não conferido", () => {
+  test("o Gmail exige senha de app e aponta onde criá-la; o IMAP da Profills não exige", () => {
     expect(PREDEFINICOES_DE_EMAIL.gmail).toMatchObject({ senhaDeApp: true, ajuda: "https://myaccount.google.com/apppasswords" });
-    expect(PREDEFINICOES_DE_EMAIL.profills).toMatchObject({ conferida: false, senhaDeApp: false });
+    expect(PREDEFINICOES_DE_EMAIL.profills).toMatchObject({ conferida: true, senhaDeApp: false });
     expect(PREDEFINICOES_DE_EMAIL.outro).toBeNull();
   });
 });

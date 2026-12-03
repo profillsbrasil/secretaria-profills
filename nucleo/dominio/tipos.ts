@@ -165,7 +165,7 @@ export const PROBLEMAS = {
     conector: "email",
     saida: ["conectar"],
     mensagem: "Só o servidor deste e-mail não respondeu.",
-    acao: "Não repita: tentativas seguidas fazem o provedor bloquear o endereço de internet do escritório. Conectar volta na hora da próxima tentativa.",
+    acao: "Não repita: tentativas seguidas podem fazer o provedor bloquear o endereço de internet do escritório. Conectar volta na hora da próxima tentativa.",
   },
   email_certificado_invalido: {
     conector: "email",

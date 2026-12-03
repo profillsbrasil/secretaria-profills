@@ -104,7 +104,7 @@ O vendedor adiciona, conecta, desconecta e remove conta no painel, no cartão E-
 
 | Provedor | Predefinição | Recusa de senha |
 |---|---|---|
-| `profills` | `imap.kinghost.net`, 993, TLS. Veio de um manual de terceiros e não foi conferida com conta real (`conferida: false`); o campo segue editável | `email_senha_recusada` |
+| `profills` | `mail.kinghost.net`, 993, TLS, conferida com conta real em 03/12/2026 (login, caixa de entrada e pasta de enviados); o campo segue editável. A migração `0018` troca o servidor das contas `profills` que ainda estavam em `imap.kinghost.net`, o nome antigo, que parou de responder; a senha, no cofre, não muda | `email_senha_recusada` |
 | `gmail` | `imap.gmail.com`, 993, TLS, com senha de app | `email_gmail_senha_de_app`, com a ação apontando https://myaccount.google.com/apppasswords e a verificação em duas etapas |
 | `outro` | nenhuma: servidor, porta e segurança são obrigatórios | `email_senha_recusada` |
 
@@ -139,7 +139,7 @@ Cofre fora do ar nessa hora não muda nada: a conta fica com o estado gravado, e
 
 ### Espera do servidor de e-mail
 
-Os vendedores de um escritório saem para a internet pelo mesmo endereço, e o provedor de e-mail (o KingHost, na conta da Profills) bloqueia o endereço que insiste num servidor que não responde. Por isso a Secretária abre poucas conexões IMAP e para de tentar quando o servidor some.
+Os vendedores de um escritório saem para a internet pelo mesmo endereço, e o provedor de e-mail (o KingHost, na conta da Profills) pode bloquear o endereço que insiste num servidor que não responde. Por isso a Secretária abre poucas conexões IMAP e para de tentar quando o servidor some.
 
 | Peça | O que faz |
 |---|---|
@@ -266,10 +266,10 @@ O texto de um e-mail é o `text/plain`, ou o texto visível do HTML quando a men
 
 O IMAP falso foi escrito a partir das linhas que o `imapflow` 2.11.0 manda e dos tipos instalados. Nenhum servidor real confirmou:
 
-- A pasta de enviados do KingHost e do Gmail por `specialUse`. Nenhum dos dois foi conferido: sem a marca do servidor, o `imapflow` tenta o nome da pasta (`specialUseSource: "name"`), e a conta que não casar lê só a entrada (`semEnviados: true`).
+- A pasta de enviados do Gmail por `specialUse`. A do KingHost foi achada numa conta real em `mail.kinghost.net`, em 03/12/2026 (`semEnviados: false`); a do Gmail não foi conferida: sem a marca do servidor, o `imapflow` tenta o nome da pasta (`specialUseSource: "name"`), e a conta que não casar lê só a entrada (`semEnviados: true`).
 - `threadId` no Gmail (`X-GM-THRID`). O falso só devolve `THREADID` de `OBJECTID`.
 - O limite de logins do provedor quando o agente lê vários corpos em seguida: cada leitura abre e fecha uma conexão.
-- O que faz o KingHost bloquear o endereço do escritório. A espera de 2 a 60 minutos e os 2 s entre conexões são escolha da Secretária, não número publicado pelo provedor.
+- Por que `imap.kinghost.net` parou de responder ao escritório em 03/12/2026 (a 993 não abria nem por outro caminho de rede do mesmo endereço, e de um nó de fora no Brasil abria devagar), e se o KingHost bloqueia endereço por excesso de conexões. A espera de 2 a 60 minutos e os 2 s entre conexões são escolha da Secretária, não número publicado pelo provedor.
 - Como o Bun numa máquina sem rede ou sem DNS entrega o erro do soquete. `ENOTFOUND` foi conferido com um host `.invalid`; os outros três códigos vêm da documentação do `imapflow`.
 - O tempo da primeira coleta de 90 dias numa caixa grande, e se o fuso do servidor no `SINCE` deixa algo de fora (a coleta pede um dia a mais e corta pelo `instante`).
 - Se o `UID SEARCH` e o `UID FETCH` aceitam as listas de uids que a coleta manda, até 100 por comando.
