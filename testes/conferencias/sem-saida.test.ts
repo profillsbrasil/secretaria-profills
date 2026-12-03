@@ -214,7 +214,8 @@ describe("nenhum estado sem saída", () => {
       { tipo: "pedido_cancelar" },
       { tipo: "pedido_testar" },
       { tipo: "pedido_desconectar" },
-      { tipo: "teste_ok", mensagens: 3, naoLidas: 1, senha: SENHA },
+      { tipo: "teste_ok", mensagens: 3, naoLidas: 1, senha: SENHA, config: CONFIG },
+      { tipo: "servidor_trocado", config: CONFIG },
       { tipo: "teste_falhou", motivo: "senha_recusada", detalhe: DETALHE },
       { tipo: "teste_falhou", motivo: "senha_de_app_exigida", detalhe: DETALHE },
       { tipo: "teste_falhou", motivo: "servidor_inacessivel", detalhe: DETALHE },
@@ -232,7 +233,7 @@ describe("nenhum estado sem saída", () => {
     pedido: (acao) =>
       acao === "conectar" ? { tipo: "pedido_conectar", entrada: { config: CONFIG, senha: SENHA } } : { tipo: `pedido_${acao}` },
     feliz: (efeito) => {
-      if (efeito.tipo === "testar") return [{ tipo: "teste_ok", mensagens: 3, naoLidas: 1, senha: efeito.senha }];
+      if (efeito.tipo === "testar") return [{ tipo: "teste_ok", mensagens: 3, naoLidas: 1, senha: efeito.senha, config: efeito.config }];
       if (efeito.tipo === "sondar") {
         return [{ tipo: "sondagem", resultado: { senha: "presente", resultado: { ok: true, mensagens: 3, naoLidas: 1 } } }];
       }

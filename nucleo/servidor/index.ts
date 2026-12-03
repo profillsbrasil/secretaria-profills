@@ -64,6 +64,8 @@ export interface OpcoesDoServidor {
   readonly versoes?: FonteDasVersoes;
   /** Só o teste troca: a versão que este servidor diz ser, para a instalação de teste subir como a versão nova. */
   readonly versaoDoNucleo?: string;
+  /** Só o teste troca. Ver `OpcoesDosConectores.limites`. */
+  readonly intervaloEntreConexoesDeEmailMs?: number;
 }
 
 /** O servidor escreve uma linha JSON por evento em `<dados>/logs/servidor.log`. */
@@ -165,6 +167,7 @@ export async function iniciarServidor(ambiente: Ambiente, opcoes: OpcoesDoServid
       registro,
       supervisor,
       ...(opcoes.sincronizacaoAutomatica === undefined ? {} : { sincronizacaoAutomatica: opcoes.sincronizacaoAutomatica }),
+      ...(opcoes.intervaloEntreConexoesDeEmailMs === undefined ? {} : { limites: { intervaloEntreConexoesDeEmailMs: opcoes.intervaloEntreConexoesDeEmailMs } }),
     });
     conectores = ligados;
     const retrato = (): EstadoPainel => montarEstadoPainel(instalacao, ligados.estado());
@@ -202,6 +205,7 @@ export async function iniciarServidor(ambiente: Ambiente, opcoes: OpcoesDoServid
             janelaDias: conta.janelaDias,
             fase: conta.estado.fase,
             acoes: conta.acoes,
+            proximaTentativaEm: conta.proximaTentativaEm,
           })),
         },
         backup,

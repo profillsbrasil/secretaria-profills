@@ -38,6 +38,8 @@ export interface PastaDoFalso {
   readonly mensagens: MensagemDoFalso[];
 }
 
+export type ModoDoImapFalso = "normal" | "fecha_na_saudacao" | "ecoa_senha" | "mudo" | "sem_starttls" | "trava_no_fetch";
+
 export interface OpcoesDoImapFalso {
   readonly seguranca: "tls" | "starttls";
   readonly certificado: Certificado;
@@ -50,7 +52,7 @@ export interface OpcoesDoImapFalso {
    * e nunca responde; `sem_starttls` é um servidor em texto puro que não oferece TLS e
    * aceitaria o login assim mesmo.
    */
-  readonly modo?: "normal" | "fecha_na_saudacao" | "ecoa_senha" | "mudo" | "sem_starttls" | "trava_no_fetch";
+  readonly modo?: ModoDoImapFalso;
   /**
    * As pastas de cada conta, pelo endereço do login. A lista é viva: o teste muda `uidValidity` e
    * acrescenta ou tira mensagem com o servidor de pé. Conta sem entrada aqui tem só a `INBOX` vazia
@@ -81,6 +83,10 @@ export interface ImapFalso {
   logins(): { readonly cifrados: number; readonly emTextoPuro: number };
   /** O maior número de conexões abertas ao mesmo tempo desde que o servidor subiu. */
   maximoDeConexoes(): number;
+  /** Quantas conexões o servidor aceitou desde que subiu, e o instante de cada uma no relógio monotônico. */
+  conexoes(): readonly number[];
+  /** Troca o modo para as conexões seguintes: o servidor que respondia passa a não responder, ou volta. */
+  trocarModo(modo: ModoDoImapFalso): void;
   parar(): Promise<void>;
 }
 
@@ -264,7 +270,7 @@ function argumentos(resto: string): string[] {
  * não existem aqui: recebem `BAD`, e `comandos()` mostra que chegaram.
  */
 export function iniciarImapFalso(opcoes: OpcoesDoImapFalso): Promise<ImapFalso> {
-  const modo = opcoes.modo ?? "normal";
+  let modo = opcoes.modo ?? "normal";
   const caixa = opcoes.caixa ?? { mensagens: 7, naoLidas: 2 };
   const contexto = { key: opcoes.certificado.chave, cert: opcoes.certificado.certificado };
   const comandos: string[] = [];
@@ -422,8 +428,9 @@ export function iniciarImapFalso(opcoes: OpcoesDoImapFalso): Promise<ImapFalso> 
     }
   }
 
-  const conexoes = { agora: 0, maximo: 0 };
+  const conexoes = { agora: 0, maximo: 0, inicios: [] as number[] };
   function contar(soquete: net.Socket): void {
+    conexoes.inicios.push(performance.now());
     conexoes.agora += 1;
     conexoes.maximo = Math.max(conexoes.maximo, conexoes.agora);
     soquete.once("close", () => (conexoes.agora -= 1));
@@ -455,6 +462,10 @@ export function iniciarImapFalso(opcoes: OpcoesDoImapFalso): Promise<ImapFalso> 
         },
         logins: () => ({ ...logins }),
         maximoDeConexoes: () => conexoes.maximo,
+        conexoes: () => [...conexoes.inicios],
+        trocarModo(novo) {
+          modo = novo;
+        },
         parar: () =>
           new Promise((feito) => {
             for (const soquete of abertos) soquete.destroy();

@@ -1,4 +1,5 @@
 import { enderecoParaOAgente, idDoEmail, sanearComSinais, type CabecalhoGuardado, type FalhaDeLeitura } from "./email-cabecalho";
+import type { FalhaEmEspera } from "./email-espera";
 import { sinaisDe, sinaisDeInjecao, type Sinal } from "./injecao";
 import { cortarParaOPainel, limitarTexto } from "./whatsapp-agente";
 import type { EnderecoEmail, IdContaEmail, Instante, TextoExterno } from "./tipos";
@@ -88,7 +89,7 @@ export interface CorpoLido {
 }
 
 /** `nao_encontrado`: o `UIDVALIDITY` da pasta mudou, ou a mensagem saiu do servidor. */
-export type ResultadoDoCorpo = { readonly ok: true; readonly corpo: CorpoLido } | { readonly ok: false; readonly motivo: "nao_encontrado" } | FalhaDeLeitura;
+export type ResultadoDoCorpo = { readonly ok: true; readonly corpo: CorpoLido } | { readonly ok: false; readonly motivo: "nao_encontrado" } | FalhaDeLeitura | FalhaEmEspera;
 
 export interface EmailLido {
   readonly id: string;

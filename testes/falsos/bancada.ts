@@ -51,6 +51,7 @@ export interface Bancada {
   /**
    * Sobe os conectores de produção sobre esta bancada. `outroCofre` troca o cofre, para simular um chaveiro com defeito.
    * A sincronização automática vem desligada: conectar é preparação nos outros testes, e só o teste dela a liga.
+   * O intervalo entre conexões ao mesmo servidor de e-mail vem zerado: só o teste dele o liga.
    */
   ligar(opcoes?: OpcoesDosConectores, outroCofre?: Cofre): Conectores;
   /**
@@ -139,7 +140,8 @@ export function montarBancada(alvos: Alvos = {}): Bancada {
       const supervisor =
         opcoes.supervisor ??
         criarSupervisor({ registro, politica: { "whatsapp.espelho": POLITICA_RAPIDA, "whatsapp.pareamento": POLITICA_RAPIDA } });
-      const conectores = criarConectores(ambiente, banco, outroCofre, { registro, sincronizacaoAutomatica: false, ...opcoes, supervisor });
+      const limites = { intervaloEntreConexoesDeEmailMs: 0, ...opcoes.limites };
+      const conectores = criarConectores(ambiente, banco, outroCofre, { registro, sincronizacaoAutomatica: false, ...opcoes, limites, supervisor });
       ligados.push(conectores);
       return conectores;
     },

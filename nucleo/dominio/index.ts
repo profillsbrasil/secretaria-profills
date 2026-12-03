@@ -4,6 +4,7 @@ export * from "./maquina";
 export * from "./whatsapp";
 export * from "./crm";
 export * from "./email";
+export * from "./email-espera";
 export * from "./dia";
 export * from "./tarefa";
 export * from "./crm-leitura";

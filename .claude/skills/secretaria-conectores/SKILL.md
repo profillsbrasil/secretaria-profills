@@ -12,7 +12,7 @@ description: Explica o estado dos conectores da Secretária (WhatsApp, CRM e cad
 
 ## Ler o estado
 
-`bun secretaria status --json` devolve `estado.fase` e `acoes` do WhatsApp e do CRM em `conectores`, e o e-mail em `email`: `pulado` e a lista `contas`, cada uma com `id`, `rotulo`, `provedor`, `config` (endereço, servidor, porta e segurança, sem senha), `janelaDias`, `estado` e `acoes`. `acoes` são os botões que valem agora no painel. Fases e problemas estão em `nucleo/dominio/tipos.ts` (`FASES` e `PROBLEMAS`). Cada problema traz `mensagem` e `acao`: conte a `acao` ao vendedor em palavras.
+`bun secretaria status --json` devolve `estado.fase` e `acoes` do WhatsApp e do CRM em `conectores`, e o e-mail em `email`: `pulado` e a lista `contas`, cada uma com `id`, `rotulo`, `provedor`, `config` (endereço, servidor, porta e segurança, sem senha), `janelaDias`, `estado`, `acoes` e `proximaTentativaEm`. `acoes` são os botões que valem agora no painel. Fases e problemas estão em `nucleo/dominio/tipos.ts` (`FASES` e `PROBLEMAS`). Cada problema traz `mensagem` e `acao`: conte a `acao` ao vendedor em palavras.
 
 Fale da conta de e-mail pelo rótulo ("a conta Pessoal"), nunca só por "o e-mail". O e-mail é opcional: sem conta, ou com `pulado: true`, não há nada a resolver, e você não insiste.
 
@@ -28,8 +28,14 @@ Fale da conta de e-mail pelo rótulo ("a conta Pessoal"), nunca só por "o e-mai
 |---|---|
 | `email_gmail_senha_de_app` | O Gmail recusou a senha. Ele só aceita senha de app: verificação em duas etapas ligada e a senha criada em https://myaccount.google.com/apppasswords, digitada no painel. |
 | `email_senha_recusada` | O servidor recusou a senha. O vendedor digita de novo no painel. |
-| `email_servidor_inacessivel` | O servidor não respondeu. Confira servidor, porta e internet. |
+| `email_servidor_inacessivel` | Só o servidor desta conta não respondeu (na conta da Profills, nem o outro servidor dela, que a Secretária tenta sozinha), e ele fica em espera até `proximaTentativaEm`. Não teste de novo: tentativas seguidas podem fazer o provedor bloquear o endereço de internet do escritório, que é de todos os vendedores. Diga a hora ao vendedor. |
 | `email_certificado_invalido` | O certificado do servidor não vale. Confira o endereço do servidor. |
+
+`proximaTentativaEm` preenchido quer dizer que o servidor da conta não respondeu há pouco, e, na conta da Profills, o outro servidor dela também não; enquanto um deles responde, a Secretária passa sozinha para ele e grava a troca. Até essa hora, a Secretária não abre conexão com ele, e o `email testar`, a coleta e o `email ler` dessa conta respondem o erro `email_servidor_em_espera`, com a hora em `erro.proximaTentativaEm`. A espera cresce a cada falha seguida (2, 15, 30 e 60 minutos) e acaba quando o servidor responde. A conta pode seguir `conectado` nesse tempo.
+
+| Erro de e-mail | Faça |
+|---|---|
+| `email_servidor_em_espera` | Não teste de novo e não sonde o servidor por fora da Secretária (openssl, nc, curl, ping, telnet). Diga ao vendedor a hora da próxima tentativa, no horário de Brasília, e que, se continuar, quem cuida do e-mail pergunta ao provedor se o endereço de internet do escritório está bloqueado. |
 
 Para detalhes de processo, versão e cofre, rode `bun secretaria diagnostico --json`. Com a Secretária parada, ele responde só versão, sistema e wacli, com `servidor: null`.
 
@@ -64,7 +70,7 @@ Estas ações são do vendedor. A API responde `so_no_painel` ao seu Bearer, mas
 | E-mail | adicionar conta, `conectar`, `desconectar`, remover | A senha entra só no painel, e desligar ou apagar uma conta é decisão dele. |
 | CRM | `conectar` | O login acontece no navegador dele. |
 
-No painel, o vendedor faz essas ações no cartão E-mail, em Conexões: abre a conta e usa Conectar, Desconectar ou Remover. Diga qual é a conta pelo rótulo e não faça a ação por ele. O `email testar` do agente tem intervalo de 30 segundos por conta: `testar_cedo_demais` pede para esperar, não repita em laço.
+No painel, o vendedor faz essas ações no cartão E-mail, em Conexões: abre a conta e usa Conectar, Desconectar ou Remover. Diga qual é a conta pelo rótulo e não faça a ação por ele. O `email testar` do agente tem intervalo de 30 segundos por conta: `testar_cedo_demais` pede para esperar, não repita em laço. Com `email_servidor_em_espera`, nem depois dos 30 segundos: espere a hora de `erro.proximaTentativaEm`.
 
 `bun secretaria abrir` abre o painel no navegador do vendedor e não mostra o link de entrada a você. O endereço do painel não serve ao vendedor: sem o link de entrada, a página só mostra um aviso. Deixe de fora o `endereco` que o `abrir --sem-navegador` devolve. Para ver o painel, ele abre o terminal nesta pasta e digita `bun secretaria abrir`. O painel e o QR são dele.
 

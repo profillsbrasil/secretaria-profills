@@ -22,6 +22,7 @@ import {
   lerIdContaEmail,
   lerRotulo,
   ok,
+  servidorEmEspera,
   type Acao,
   type ColetaDaConta,
   type ContaEmail,
@@ -35,7 +36,7 @@ import {
 } from "../../dominio";
 import type { Dependencias } from "../dependencias";
 import type { Motor } from "../motor";
-import { SERVIDOR_IMAP, criarCascaDaConta, type CascaDaConta } from "./casca";
+import { SERVIDOR_IMAP, criarCascaDaConta, esperaDosServidores, type CascaDaConta } from "./casca";
 
 const JANELA = z.literal(JANELAS_DE_EMAIL);
 
@@ -139,7 +140,8 @@ export function criarContasDeEmail(deps: Dependencias, aoMudar: () => void): Con
   }
 
   function comEstado(casca: CascaDaConta): ContaEmailComEstado {
-    return { ...casca.conta(), estado: casca.motor.estado() };
+    const conta = casca.conta();
+    return { ...conta, estado: casca.motor.estado(), proximaTentativaEm: esperaDosServidores(deps, conta.provedor, conta.config) };
   }
 
   function achar(id: string): CascaDaConta | null {
@@ -190,6 +192,9 @@ export function criarContasDeEmail(deps: Dependencias, aoMudar: () => void): Con
           const pedido = await repetido.agir("conectar", { senha, servidor, porta, seguranca });
           return pedido.ok ? ok(comEstado(repetido)) : pedido;
         }
+        // A conta nova já começa testando: com todos os servidores dela em espera, ela nem é criada.
+        const ate = esperaDosServidores(deps, conta.provedor, conta.config);
+        if (ate !== null) return servidorEmEspera(ate);
         const inserida = inserirContaEmail(banco, conta, ambiente.agora());
         if (!inserida.ok) return inserida;
         pulado = false;

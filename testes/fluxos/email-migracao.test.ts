@@ -94,10 +94,14 @@ describe("migração da senha da conta única", () => {
     const [conta] = conectores.estado().email.contas;
     expect(conta).toMatchObject({ rotulo: "Profills", janelaDias: 30, estado: { fase: "conectado" } });
     await conectores.pronto;
-    expect(conectores.estado().email.contas[0]?.estado).toMatchObject({ fase: "conectado", caixaDeEntrada: { mensagens: 7 } });
+    // O boot só confere o cofre: nenhum login.
+    expect(conectores.estado().email.contas[0]?.estado).toMatchObject({ fase: "conectado", caixaDeEntrada: null });
+    expect(imap.logins().cifrados).toBe(0);
     expect(await senhaDe(inst.cofre, chaveDaSenhaDoEmail(conta!.id))).toBe(SENHA);
     expect(await senhaDe(inst.cofre, "email.senha")).toBeNull();
     expect(listarContasEmail(inst.banco!)[0]?.senhaLegada).toBe(false);
+    // O teste usa a senha que veio da chave antiga.
+    expect(await conectores.email.agir(conta!.id, "testar")).toMatchObject({ ok: true, dados: { estado: { fase: "conectado", caixaDeEntrada: { mensagens: 7 } } } });
     expect(imap.logins().cifrados).toBe(1);
   });
 

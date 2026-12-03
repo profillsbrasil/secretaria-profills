@@ -1,7 +1,9 @@
 import {
   LIMITE_DE_CONTAS_DE_EMAIL,
+  chaveDoServidor,
   PREDEFINICOES_DE_EMAIL,
   PROBLEMAS,
+  type ConfigEmail,
   type ErroOperacao,
   type EstadoEmail,
   type Instante,
@@ -56,7 +58,7 @@ export const TEXTOS_DO_PROVEDOR: { readonly [P in ProvedorEmail]: TextosDoProved
     nome: "E-mail da Profills",
     resumo: "Só o endereço e a senha.",
     rotuloSugerido: "Profills",
-    exemplo: "nome@profills.com.br",
+    exemplo: "nome@profills.com",
     nomeDaSenha: "Senha do e-mail",
   },
   gmail: {
@@ -84,6 +86,25 @@ export function problemaDaConta(conta: VisaoDaContaEmail): { readonly mensagem: 
     return { mensagem: PROBLEMAS[codigo].mensagem, acao: "Ative a verificação em duas etapas, crie uma senha de app no Google e conecte de novo com ela.", ajuda: PREDEFINICOES_DE_EMAIL.gmail?.ajuda ?? null };
   }
   return { mensagem: PROBLEMAS[codigo].mensagem, acao: PROBLEMAS[codigo].acao, ajuda: null };
+}
+
+/**
+ * Até quando o servidor da conta está em espera, se a hora ainda não chegou. O painel segura Conectar
+ * e Testar até lá, e o relógio da tela os solta sozinho quando ela passa.
+ */
+export function esperaDaConta(conta: VisaoDaContaEmail, agora: Date): Instante | null {
+  const ate = conta.proximaTentativaEm;
+  return ate !== null && Date.parse(ate) > agora.getTime() ? ate : null;
+}
+
+/**
+ * O formulário aponta outro servidor que o da conta: a espera é de cada servidor, e o Conectar com
+ * servidor ou porta trocados nas opções avançadas não espera.
+ */
+export function outroServidor(config: ConfigEmail, campos: { readonly servidor: string; readonly porta: string }): boolean {
+  const porta = Number(campos.porta.trim());
+  if (campos.servidor.trim() === "" || !Number.isInteger(porta)) return false;
+  return chaveDoServidor({ servidor: campos.servidor.trim(), porta }) !== chaveDoServidor(config);
 }
 
 /**

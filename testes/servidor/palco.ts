@@ -161,7 +161,7 @@ export interface OpcoesDoPalco {
 const SEM_RELEASE: FonteDasVersoes = { endereco: new URL("http://127.0.0.1:9/versao.json"), chaves: [], prazoMs: 300, pacote: () => new URL("http://127.0.0.1:9/pacote.tar.gz") };
 
 export async function subirPalco(alvos: Alvos = {}, opcoes: OpcoesDoPalco = {}): Promise<Palco> {
-  const doServidor = { sincronizacaoAutomatica: opcoes.sincronizacaoAutomatica ?? false, versoes: opcoes.versoes ?? SEM_RELEASE };
+  const doServidor = { sincronizacaoAutomatica: opcoes.sincronizacaoAutomatica ?? false, versoes: opcoes.versoes ?? SEM_RELEASE, intervaloEntreConexoesDeEmailMs: 0 };
   const bancada = montarBancada({ ...alvos, porta: 0 });
   // O cofre do teste é sempre o arquivo: o servidor nunca toca o chaveiro de quem roda o teste.
   definirBackendDoCofre(bancada.banco, "arquivo");

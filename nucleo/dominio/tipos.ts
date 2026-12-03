@@ -164,8 +164,8 @@ export const PROBLEMAS = {
   email_servidor_inacessivel: {
     conector: "email",
     saida: ["conectar"],
-    mensagem: "O servidor de e-mail não respondeu.",
-    acao: "Confira o servidor, a porta e a internet, e clique em Conectar.",
+    mensagem: "Só o servidor deste e-mail não respondeu.",
+    acao: "Não repita: tentativas seguidas podem fazer o provedor bloquear o endereço de internet do escritório. Conectar volta na hora da próxima tentativa.",
   },
   email_certificado_invalido: {
     conector: "email",
@@ -300,6 +300,8 @@ export interface ContaEmail {
 
 export interface ContaEmailComEstado extends ContaEmail {
   readonly estado: EstadoEmail;
+  /** O servidor da conta não respondeu, e a Secretária não abre conexão com ele antes disto. `null` fora da espera. */
+  readonly proximaTentativaEm: Instante | null;
 }
 
 /** O e-mail inteiro. Opcional: sem conta ou pulado, nada aqui é problema. */

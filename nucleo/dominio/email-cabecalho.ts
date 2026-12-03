@@ -1,4 +1,5 @@
 import type { FalhaDoImap } from "./email";
+import type { FalhaEmEspera } from "./email-espera";
 import { sinaisDeInjecao, type Sinal } from "./injecao";
 import { instante } from "./maquina";
 import { lerEnderecoEmail, textoExterno, type EnderecoEmail, type IdContaEmail, type Instante, type TextoExterno } from "./tipos";
@@ -315,4 +316,4 @@ export interface FalhaDeLeitura {
   readonly detalhe: TextoExterno;
 }
 
-export type ResultadoDaColeta = { readonly ok: true; readonly coleta: ColetaDaConta } | FalhaDeLeitura;
+export type ResultadoDaColeta = { readonly ok: true; readonly coleta: ColetaDaConta } | FalhaDeLeitura | FalhaEmEspera;

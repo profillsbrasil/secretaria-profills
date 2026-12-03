@@ -41,7 +41,7 @@ Cada conector tem uma função pura `transicionar(estado, evento, agora)` em `nu
 | CRM | `desconectado`, `conectado`, `atencao` | `autorizando` |
 | E-mail, uma máquina por conta | `desconectado`, `conectado`, `atencao` | `testando` |
 
-O `CHECK` das tabelas `conector` e `email_conta` recusa fase transitória, então um restart nunca acha um conector ou uma conta presa. No boot, cada casca sonda a fonte de verdade (`wacli auth status`, token do CRM, login IMAP de cada conta) e reconcilia. `PROBLEMAS` dá a cada problema de `atencao` uma ação de saída, e `acoesPossiveis` é a única fonte dos botões. `testes/conferencias/sem-saida.test.ts` explora todos os estados alcançáveis e prova que cada ação chega a `conectado` ou `desconectado` em até três passos.
+O `CHECK` das tabelas `conector` e `email_conta` recusa fase transitória, então um restart nunca acha um conector ou uma conta presa. No boot, cada casca sonda a fonte de verdade (`wacli auth status`, token do CRM, a senha de cada conta de e-mail no cofre, sem login IMAP) e reconcilia. `PROBLEMAS` dá a cada problema de `atencao` uma ação de saída, e `acoesPossiveis` é a única fonte dos botões. `testes/conferencias/sem-saida.test.ts` explora todos os estados alcançáveis e prova que cada ação chega a `conectado` ou `desconectado` em até três passos.
 
 O WhatsApp pareia, para em `confirmar_conta` até o vendedor confirmar no painel que o número é o do trabalho, e só então liga o espelho (`wacli sync --follow`).
 
@@ -84,18 +84,19 @@ Quem precisa de isolamento de verdade roda o agente com outro usuário do sistem
 
 O e-mail é opcional. `onboardingCompleto` vale com o WhatsApp em `conectado` e o CRM em `conectado` ou em `crm_app_nao_liberado`, a mesma regra de abrir no Meu dia. E-mail sem conta ou pulado não vira problema em lugar nenhum: o `status` diz "É opcional." e o Meu dia deixa a fonte `email` fora do rodapé.
 
-O vendedor adiciona, conecta, desconecta e remove conta no painel, no cartão E-mail, em Conexões: essas ações são só dele. O agente lê o estado, testa, cancela, troca rótulo e janela, pula e retoma pelo CLI. O `testar` do agente tem intervalo de 30 segundos por conta (`INTERVALO_DO_TESTE_DO_AGENTE_MS`), para um laço não fazer o provedor bloquear a conta; o painel não tem esse intervalo. As skills e o `AGENTS.md` mandam o agente oferecer o e-mail uma vez e aceitar "agora não" com `email pular`.
+O vendedor adiciona, conecta, desconecta e remove conta no painel, no cartão E-mail, em Conexões: essas ações são só dele. O agente lê o estado, testa, cancela, troca rótulo e janela, pula e retoma pelo CLI. O `testar` do agente tem intervalo de 30 segundos por conta (`INTERVALO_DO_TESTE_DO_AGENTE_MS`), para um laço não fazer o provedor bloquear a conta; o painel não tem esse intervalo. Por cima dele, para o painel e para o agente, vale a espera do servidor que não respondeu (seção "Espera do servidor de e-mail"). As skills e o `AGENTS.md` mandam o agente oferecer o e-mail uma vez e aceitar "agora não" com `email pular`.
 
 | Peça | Onde |
 |---|---|
 | Conta: `id` (UUID), `rotulo`, `provedor`, `config` (endereço, servidor, porta, segurança), `janelaDias` | `ContaEmail`, `nucleo/dominio/tipos.ts` |
-| Predefinições por provedor | `PREDEFINICOES_DE_EMAIL` e `configDoProvedor`, `nucleo/dominio/email.ts` |
+| Predefinições por provedor e servidores alternativos | `PREDEFINICOES_DE_EMAIL`, `configDoProvedor`, `servidoresDoProvedor` e `servidoresParaTentar`, `nucleo/dominio/email.ts` |
 | Máquina de uma conta | `transicionarEmail(estado, evento, agora, provedor)`, `nucleo/dominio/email.ts` |
 | Tabelas `email_conta` e `evento_email`, coluna `instalacao.email_pulado_em` | `nucleo/banco/esquema.ts`, `nucleo/banco/email.ts` |
 | Casca de uma conta e o conjunto das contas | `nucleo/conectores/email/casca.ts`, `nucleo/conectores/email/contas.ts` |
+| Espera e fila de cada servidor | `nucleo/dominio/email-espera.ts`, `nucleo/conectores/email/portao.ts`, tabela `email_servidor_espera` (`nucleo/banco/email-espera.ts`) |
 
 - Até 5 contas (`LIMITE_DE_CONTAS_DE_EMAIL`). Rótulo de 1 a 30 caracteres, sem caractere de controle; rótulo e endereço não se repetem, sem diferença de maiúscula. O código confere numa transação, e os índices únicos `COLLATE NOCASE` seguram quem escrever direto.
-- A configuração gravada da conta é a digitada ao adicionar, depois a do último login que passou. `conectar` com outro servidor ou porta só troca a configuração quando o login passa, na mesma transação que grava `conectado`.
+- A configuração gravada da conta é a digitada ao adicionar, depois a do último login que passou. `conectar` com outro servidor ou porta só troca a configuração quando o login passa, na mesma transação que grava `conectado`. O servidor alternativo da predefinição que respondeu no lugar do da conta também vira o da conta (seção "Servidor alternativo").
 - `testando` vive só em memória. Um restart nele volta a conta à fase durável de antes; a conta adicionada e nunca conectada volta `desconectada`, com o rótulo e a configuração, para o vendedor digitar a senha de novo ou remover.
 - Remover: a casca para, os efeitos em voo terminam, a senha sai do cofre e só depois a linha sai, com a trilha em cascata. Uma queda no meio deixa no máximo a linha sem senha, que o boot leva a `desconectado`. Cofre fora do ar no remover devolve `interno` e mantém a conta.
 - Pular grava `instalacao.email_pulado_em` e só vale sem conta (`email_pular_com_contas`). Adicionar uma conta desfaz o pular.
@@ -103,8 +104,8 @@ O vendedor adiciona, conecta, desconecta e remove conta no painel, no cartão E-
 
 | Provedor | Predefinição | Recusa de senha |
 |---|---|---|
-| `profills` | `imap.kinghost.net`, 993, TLS. Veio de um manual de terceiros e não foi conferida com conta real (`conferida: false`); o campo segue editável | `email_senha_recusada` |
-| `gmail` | `imap.gmail.com`, 993, TLS, com senha de app | `email_gmail_senha_de_app`, com a ação apontando https://myaccount.google.com/apppasswords e a verificação em duas etapas |
+| `profills` | `mail.kinghost.net`, 993, TLS, conferida com conta real em 03/12/2026 (login, caixa de entrada e pasta de enviados); o campo segue editável. Alternativo: `imap.kinghost.net`, o nome antigo, que parou de responder. A migração `0018` troca o servidor das contas `profills` que ainda estavam nele; a senha, no cofre, não muda | `email_senha_recusada` |
+| `gmail` | `imap.gmail.com`, 993, TLS, com senha de app, sem alternativo | `email_gmail_senha_de_app`, com a ação apontando https://myaccount.google.com/apppasswords e a verificação em duas etapas |
 | `outro` | nenhuma: servidor, porta e segurança são obrigatórios | `email_senha_recusada` |
 
 O Gmail com verificação em duas etapas recusa a senha da conta Google com `[ALERT] Application-specific password required`, e a senha errada com `[AUTHENTICATIONFAILED]`. `imap.ts` reconhece o primeiro texto como `senha_de_app_exigida`; numa conta `gmail`, as duas recusas viram `email_gmail_senha_de_app`. O IMAP falso (`testes/falsos/imap.ts`, opção `gmail`) responde assim.
@@ -134,7 +135,40 @@ Cofre fora do ar nessa hora não muda nada: a conta fica com o estado gravado, e
 
 `id` é o UUID que o painel escolhe para a conta e manda em toda tentativa do mesmo formulário. Pedido repetido com o mesmo `id` (clique duplo, resposta perdida, nova tentativa depois de um erro) cai na mesma conta: se a fase dela aceita `conectar`, o servidor conecta com a senha do pedido; senão, devolve a conta como está. Nunca responde `email_rotulo_repetido` para o próprio pedido. `id` de outro endereço responde `entrada_invalida`. Sem `id`, o servidor gera um, e dois pedidos iguais são duas contas: o segundo recebe `email_rotulo_repetido`.
 
-`GET /api/estado` e o SSE trazem `email: {pulado, contas}`, cada conta com `acoes`, igual para o painel e para o agente: o estado de uma conta não tem segredo. `POST /api/conectores/email/...` responde `nao_encontrado`. O CLI acha a conta pelo rótulo (`email testar <rótulo>`, `esperar email:<rótulo>=<fase>`).
+`GET /api/estado` e o SSE trazem `email: {pulado, contas}`, cada conta com `acoes` e `proximaTentativaEm`, igual para o painel e para o agente: o estado de uma conta não tem segredo. `conectar`, `testar` e adicionar com o servidor em espera respondem 429 `email_servidor_em_espera`, com `erro.proximaTentativaEm`. `POST /api/conectores/email/...` responde `nao_encontrado`. O CLI acha a conta pelo rótulo (`email testar <rótulo>`, `esperar email:<rótulo>=<fase>`).
+
+### Espera do servidor de e-mail
+
+Os vendedores de um escritório saem para a internet pelo mesmo endereço, e o provedor de e-mail (o KingHost, na conta da Profills) pode bloquear o endereço que insiste num servidor que não responde. Por isso a Secretária abre poucas conexões IMAP e para de tentar quando o servidor some.
+
+| Peça | O que faz |
+|---|---|
+| `chaveDoServidor` | `host:porta` em minúsculas, a partir de `ConfigEmail`. Duas contas no mesmo servidor dividem a chave |
+| `ESPERAS_APOS_FALHA_MS` e `esperaAposFalha` | a espera depois de cada falha seguida: 2, 15, 30 e 60 minutos, e a última repete |
+| `email_servidor_espera` | uma linha por servidor em espera: `servidor`, `falhas` (1 ou mais) e `ate`. A espera sobrevive ao reinício |
+| O portão (`criarPortao`) | um por processo, injetado nas cascas por `Dependencias`. `comConexao`, em `imap.ts`, passa por ele: é o único caminho para abrir conexão IMAP (teste, coleta e corpo) |
+
+O portão, a cada conexão:
+
+1. Põe o pedido na fila do servidor: uma conexão por vez a cada servidor, de qualquer conta, e 2 s (`INTERVALO_ENTRE_CONEXOES_MS`) entre o começo de uma e o da seguinte. O sinal de aborto corta a espera na fila. O teste troca o intervalo por `limites.intervaloEntreConexoesDeEmailMs`.
+2. Com o servidor em espera, não abre a conexão e devolve `em_espera` com o `ate`.
+3. No fim, conta o desfecho. `servidor_inacessivel` antes do login grava a espera ou a aumenta. Qualquer resposta do servidor apaga a espera: login que passou, senha recusada, certificado inválido, ou falha depois do login. Conexão cortada pelo sinal de aborto não conta. Falha que nunca chegou ao servidor também não: `ENOTFOUND`, `EAI_AGAIN`, `ENETUNREACH` e `ENETDOWN`, que o `imapflow` 2.11.0 repassa do soquete em `code`. O vendedor vê `email_servidor_inacessivel` nos dois casos.
+
+Com o servidor do pedido e os alternativos dele (seção seguinte) em espera, `conectar`, `testar` e adicionar recusam com `email_servidor_em_espera` antes de entrar em `testando`, com a menor hora entre eles; com algum livre, passam. O `conectar` com outro servidor ou outra porta no formulário é outra chave e passa. A coleta e a leitura do corpo dessa conta falham com o mesmo erro, e a sondagem com `em_espera` não muda o estado da conta. Cada conta leva `proximaTentativaEm` no estado, no SSE, no `status` e no `diagnostico`: a menor hora de espera, quando todos os servidores que ela tentaria estão em espera, e `null` quando algum está livre. O painel mostra "Próxima tentativa às 9h05" na gaveta da conta e segura Conectar e Testar até a hora; o relógio da tela os solta sozinho.
+
+O boot não faz login IMAP: a reconciliação de cada conta confere só o cofre. Senha ausente desconecta, e a presente mantém a fase gravada, com `caixaDeEntrada: null`. O login fica no `testar` e na coleta. A coleta ou a leitura do corpo que esbarra em senha recusada, senha de app ou certificado entrega esse resultado à máquina da conta como sondagem, sem outro login com a mesma senha.
+
+### Servidor alternativo
+
+A predefinição pode ter `alternativos`: outros nomes do mesmo serviço, com a mesma porta e segurança. A da Profills tem `imap.kinghost.net` atrás de `mail.kinghost.net`; a do Gmail, nenhum. `servidoresParaTentar` diz onde uma operação tenta a conexão: o servidor da conta primeiro e, quando ele é um dos servidores da predefinição do provedor (servidor, porta e segurança iguais, sem diferença de maiúscula no nome), os outros na ordem da tabela, nos dois sentidos. Servidor, porta ou segurança que o vendedor digitou fora da predefinição ficam sozinhos.
+
+O teste do Conectar, o `testar` e a coleta e a leitura do corpo passam por `pelosServidores`, na casca: tentam um servidor por vez, cada um no máximo uma vez, sempre pelo portão, e passam ao seguinte só quando o servidor tentado ficou em espera, porque não respondeu agora ou já estava. Senha recusada, senha de app, certificado inválido, falta de rede desta máquina e conexão cortada pelo sinal não põem o servidor em espera, e por isso não trocam. O alternativo em espera é pulado sem conexão.
+
+Quando um alternativo dá certo, ele vira o servidor da conta pela máquina: no Conectar, o `teste_ok` leva a configuração que passou; na conta já conectada, o evento `servidor_trocado` grava a configuração nova sem mudar a fase. A troca vai para o registro como `email.servidor_trocado`, só com o id da conta e os dois servidores. Quando nenhum responde, o resultado é o do servidor da conta, sem mudar a configuração. Como o Conectar pode testar dois servidores, a fase `testando` tem prazo de 60 s (`PRAZOS_MS.testeDoEmail`).
+
+O teste aponta a predefinição para IMAP falsos por `limites.servidoresDoEmail`.
+
+`testes/fluxos/email-espera.test.ts` prova a espera, o crescimento, o reinício, a fila, o aborto e o servidor alternativo contra o IMAP falso, e `testes/servidor/email-espera.test.ts`, o erro e o estado pela API.
 
 ## E-mail: coleta de cabeçalhos e leitura
 
@@ -199,7 +233,7 @@ A fonte roda depois de `conversas`, na mesma rodada, com o mesmo prazo e o mesmo
 | `leu` | alguma conta lida | `itens` (total de cabeçalhos guardados das contas lidas), `cortado` (alguma conta cortou) e `contas` |
 | `falhou` | todas as contas tentadas falharam | `erro` da primeira e `contas` |
 
-`contas` tem uma linha por conta, na ordem da lista: `leu` (`novos`, `cortado`, `semEnviados`, `ilegiveis`), `falhou` (`erro`, com o código do problema da conta por `problemaDaFalha`) ou `pulada` (`desconectado`, `em_atencao`, `testando` ou `prazo`). Conta que falha não derruba as outras. Senha recusada e certificado inválido pedem `reconciliar()` da própria conta, sem esperar: a máquina da conta decide se ela vai para `atencao`, e a coleta não escreve o estado da conta. O evento SSE da fonte segue o formato das outras, sem dado de e-mail.
+`contas` tem uma linha por conta, na ordem da lista: `leu` (`novos`, `cortado`, `semEnviados`, `ilegiveis`), `falhou` (`erro`, com o código do problema da conta por `problemaDaFalha`, ou `email_servidor_em_espera`) ou `pulada` (`desconectado`, `em_atencao`, `testando` ou `prazo`). Conta que falha não derruba as outras. Senha recusada e certificado inválido vão à máquina da própria conta como sondagem, com o resultado do login da coleta, sem outro login: ela decide se a conta vai para `atencao`, e a coleta não escreve o estado da conta. O evento SSE da fonte segue o formato das outras, sem dado de e-mail.
 
 ### E-mail automático
 
@@ -228,7 +262,7 @@ Com `threadId` do servidor (`OBJECTID` ou `X-GM-EXT-1`), a chave é `t:<threadId
 | `POST /api/email/ler` | só agente | `{ conta, id }` | o corpo lido agora, ou só `{ aviso, id, conta, em, quarentena }` |
 | `GET /api/email/corpo` | só painel; o agente recebe `so_no_painel` | `?conta=<id>&id=<id do e-mail>` | `{ id, conta, de, em, sinais, assunto, nomeDoRemetente, texto, origem, cortado }` |
 
-Cada leitura do corpo abre uma conexão IMAP e fecha no fim. Na mesma conta, as leituras entram numa fila e abrem uma conexão por vez, porque o provedor limita os logins simultâneos e o painel pode mandar vários cliques. Conta ou id que o banco não tem: `nao_encontrado`. Conta fora de `conectado`: `email_conta_desconectada`. Falha do IMAP: o código do problema da conta (`email_senha_recusada`, `email_servidor_inacessivel` e os outros). A entrada é validada por zod na borda: `entrada_invalida`.
+Cada leitura do corpo abre uma conexão IMAP e fecha no fim. Ela passa pelo portão do servidor, como o teste e a coleta: uma conexão por vez a cada servidor, de qualquer conta, porque o provedor limita os logins simultâneos e o painel pode mandar vários cliques. Conta ou id que o banco não tem: `nao_encontrado`. Conta fora de `conectado`: `email_conta_desconectada`. Servidor em espera: `email_servidor_em_espera`. Falha do IMAP: o código do problema da conta (`email_senha_recusada`, `email_servidor_inacessivel` e os outros). A entrada é validada por zod na borda: `entrada_invalida`.
 
 O CLI chama as duas primeiras, e `GET /api/email/corpo` é só do painel: `bun secretaria email mensagens [--conta <rótulo>] [--de <endereço>] [--limite <n>]` e `bun secretaria email ler <rótulo> <id>`. O CLI acha a conta pelo rótulo, imprime o JSON como o `wa`, e `--de` ou `--limite` fora da regra saem com `uso_invalido` (saída 2).
 
@@ -242,9 +276,11 @@ O texto de um e-mail é o `text/plain`, ou o texto visível do HTML quando a men
 
 O IMAP falso foi escrito a partir das linhas que o `imapflow` 2.11.0 manda e dos tipos instalados. Nenhum servidor real confirmou:
 
-- A pasta de enviados do KingHost e do Gmail por `specialUse`. Nenhum dos dois foi conferido: sem a marca do servidor, o `imapflow` tenta o nome da pasta (`specialUseSource: "name"`), e a conta que não casar lê só a entrada (`semEnviados: true`).
+- A pasta de enviados do Gmail por `specialUse`. A do KingHost foi achada numa conta real em `mail.kinghost.net`, em 03/12/2026 (`semEnviados: false`); a do Gmail não foi conferida: sem a marca do servidor, o `imapflow` tenta o nome da pasta (`specialUseSource: "name"`), e a conta que não casar lê só a entrada (`semEnviados: true`).
 - `threadId` no Gmail (`X-GM-THRID`). O falso só devolve `THREADID` de `OBJECTID`.
 - O limite de logins do provedor quando o agente lê vários corpos em seguida: cada leitura abre e fecha uma conexão.
+- Por que `imap.kinghost.net` parou de responder ao escritório em 03/12/2026 (a 993 não abria nem por outro caminho de rede do mesmo endereço, e de um nó de fora no Brasil abria devagar), e se o KingHost bloqueia endereço por excesso de conexões. A espera de 2 a 60 minutos e os 2 s entre conexões são escolha da Secretária, não número publicado pelo provedor.
+- Como o Bun numa máquina sem rede ou sem DNS entrega o erro do soquete. `ENOTFOUND` foi conferido com um host `.invalid`; os outros três códigos vêm da documentação do `imapflow`.
 - O tempo da primeira coleta de 90 dias numa caixa grande, e se o fuso do servidor no `SINCE` deixa algo de fora (a coleta pede um dia a mais e corta pelo `instante`).
 - Se o `UID SEARCH` e o `UID FETCH` aceitam as listas de uids que a coleta manda, até 100 por comando.
 
@@ -371,6 +407,7 @@ A Secretária sincroniza sozinha em dois momentos, os dois disparados por uma a�
 - O painel chama `POST /api/painel/aberto` uma vez a cada carga da página (`nucleo/painel/App.tsx`). A reconexão do SSE não chama. A rota espera a reconciliação de boot, decide e responde a decisão sem esperar a rodada. O andamento chega pelo `event: sincronizacao`, e o rodapé do Meu dia mostra Sincronizando, como numa rodada pedida pelo agente.
 - O Bearer do agente recebe `nao_autorizado` nessa rota. Nenhum comando do CLI dispara rodada automática: o agente que precisa de leitura fresca roda `sincronizar`.
 - A idade de cada fonte é a do `lido_em` dela: `agenda`, `propostas` e `carteira` com o CRM conectado, `conversas` com o WhatsApp conectado, e `email` pela conta conectada lida há mais tempo. A fonte de um conector fora de `conectado` não conta.
+- A espera de um servidor de e-mail não segura a rodada: a conta sai `falhou` com `email_servidor_em_espera`, sem abrir conexão, e as outras fontes seguem.
 - A rodada que falhou não se repete sozinha. O começo da última rodada, de qualquer gatilho, fica em memória, e o painel aberto até 30 minutos depois dele não sincroniza, nem com fonte sem leitura. A maior `erro.esperaS` da última rodada (`esperaPedidaNaRodada`, `nucleo/conectores/sincronizacao.ts`) segura os dois gatilhos até passar.
 - Os dois gatilhos seguem a regra de uma rodada por vez. A rodada de conectar espera os efeitos da transição assentarem (a senha da conta no cofre, o espelho do WhatsApp). A conexão que chega com uma rodada em voo, que pode ter começado sem o conector novo, espera essa rodada acabar e decide de novo: a espera que a rodada em voo levou do CRM segura a seguinte. As conexões que chegam durante a mesma rodada viram uma rodada só, depois dela.
 - O reinício apaga a memória da última rodada, e o primeiro painel aberto depois dele decide pelo `lido_em` guardado.
