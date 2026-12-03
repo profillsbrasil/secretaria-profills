@@ -1125,7 +1125,7 @@ Para publicar uma versão, o PR da versão sobe o `version` do `package.json` e 
 
 A tag `vX.Y.Z-teste` publica uma release de teste: sai marcada como pré-release, o endereço da última versão não a enxerga, e o manifesto dela aponta para a própria tag, que nenhuma instalação aceita (`endereco_fora_do_canonico`). Ela serve para ver o workflow rodar nos três sistemas, e também precisa da aprovação e da chave.
 
-Não verificado: o workflow ainda não rodou no GitHub. A montagem, a conferência, a assinatura com chave de teste e o `bun install` e o `tipos` na pasta extraída rodaram no Linux, pelos testes e pelo comando.
+O workflow rodou no GitHub nas tags `v0.1.0-teste`, `v0.2.0`, `v0.3.0` e `v0.4.0`, todas com sucesso.
 
 ## Descoberta de versão nova
 
