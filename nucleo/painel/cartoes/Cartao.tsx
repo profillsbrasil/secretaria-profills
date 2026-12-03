@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "cn";
 import { SELO_DO_TOM, type Descricao, type Tom } from "../descrever";
-import { restante } from "../tempo";
+import { hora, restante } from "../tempo";
 
 const ESTILO_DO_SELO: { readonly [T in Tom]: string } = {
   neutro: "bg-muted text-muted-foreground",
@@ -116,6 +116,7 @@ export function AlertaDeErro({ erro }: { erro: ErroOperacao }) {
     <div role="alert" className="rounded-lg border border-destructive/40 px-3 py-2.5 text-sm leading-snug">
       <p className="font-medium text-destructive">{erro.mensagem}</p>
       <p className="text-muted-foreground">{erro.acao}</p>
+      {erro.proximaTentativaEm && <p className="text-foreground tabular-nums">Próxima tentativa às {hora(erro.proximaTentativaEm)}.</p>}
     </div>
   );
 }

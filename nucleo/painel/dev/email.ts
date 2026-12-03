@@ -13,6 +13,7 @@ import {
   lerJanela,
   lerRotulo,
   ok,
+  servidorEmEspera,
   somar,
   type ContaEmailComEstado,
   type EstadoDoEmail,
@@ -87,6 +88,8 @@ export function agir(email: EstadoDoEmail, idTexto: string, acao: string, dados:
   if (id === null || conta === undefined) return { email, resultado: falha("nao_encontrado") };
   const corpo = objeto(dados);
   const fase = conta.estado.fase;
+  const espera = conta.proximaTentativaEm !== null && Date.parse(conta.proximaTentativaEm) > Date.parse(agora) ? conta.proximaTentativaEm : null;
+  const mesmoServidor = (corpo.servidor === undefined || corpo.servidor === conta.config.servidor) && (corpo.porta === undefined || corpo.porta === conta.config.porta);
   const com = (novo: EstadoDoEmail, testar?: Passo<unknown>["testar"]): Passo<unknown> => ({
     email: novo,
     resultado: ok(novo.contas.find((candidata) => candidata.id === id)),
@@ -104,11 +107,13 @@ export function agir(email: EstadoDoEmail, idTexto: string, acao: string, dados:
     }
     case "testar":
       if (fase !== "conectado") return { email, resultado: falha("acao_indisponivel") };
+      if (espera !== null) return { email, resultado: servidorEmEspera(espera) };
       return com(trocar(email, id, (atual) => ({ ...atual, estado: testando(atual, agora) })), { id, passa: true });
     case "conectar": {
       if (fase !== "desconectado" && fase !== "atencao") return { email, resultado: falha("acao_indisponivel") };
       const senha = texto(corpo.senha) ?? "";
       if (senha === "") return { email, resultado: falha("entrada_invalida") };
+      if (espera !== null && mesmoServidor) return { email, resultado: servidorEmEspera(espera) };
       return com(trocar(email, id, (atual) => ({ ...atual, estado: testando(atual, agora) })), { id, passa: senha !== "errada" });
     }
     case "cancelar":

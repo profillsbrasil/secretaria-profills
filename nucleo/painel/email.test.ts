@@ -2,7 +2,19 @@ import { describe, expect, test } from "bun:test";
 import { instante, lerIdContaEmail, type ErroOperacao, type Instante, type VisaoDaContaEmail } from "../dominio";
 import { NOMES_DAS_CENAS, montarCena } from "./dev/cenas";
 import * as emailDev from "./dev/email";
-import { ENVIO_INICIAL, contagemDasContas, podeAdicionar, podeEnviar, problemaDaConta, reduzirEnvio, situacaoDoCartao, vistaDoEnvio, type EnvioDaConta } from "./email";
+import {
+  ENVIO_INICIAL,
+  contagemDasContas,
+  esperaDaConta,
+  outroServidor,
+  podeAdicionar,
+  podeEnviar,
+  problemaDaConta,
+  reduzirEnvio,
+  situacaoDoCartao,
+  vistaDoEnvio,
+  type EnvioDaConta,
+} from "./email";
 import { hashDaRota, lerRota } from "./rota";
 
 const agora = new Date("2026-11-13T12:00:00Z");
@@ -34,6 +46,33 @@ describe("cartão do e-mail", () => {
     expect(problemaDaConta(contas("email-gmail-senha-de-app")[0]!)?.ajuda).toBe("https://myaccount.google.com/apppasswords");
     expect(problemaDaConta(contas("email-uma-em-atencao")[0]!)?.ajuda).toBeNull();
     expect(problemaDaConta(contas("email-uma-conta")[0]!)).toBeNull();
+  });
+});
+
+describe("servidor em espera", () => {
+  const conta = contas("email-servidor-em-espera")[0]!;
+  const ate = conta.proximaTentativaEm!;
+
+  test("segura a conta até a hora da próxima tentativa, e a solta quando ela passa", () => {
+    expect(esperaDaConta(conta, agora)).toBe(ate);
+    expect(esperaDaConta(conta, new Date(Date.parse(ate) - 1))).toBe(ate);
+    expect(esperaDaConta(conta, new Date(ate))).toBeNull();
+    expect(esperaDaConta(contas("email-uma-conta")[0]!, agora)).toBeNull();
+  });
+
+  test("o formulário com outro servidor ou outra porta não espera; o mesmo servidor, escrito de outro jeito, espera", () => {
+    const { config } = conta;
+    expect(outroServidor(config, { servidor: config.servidor.toUpperCase(), porta: ` ${config.porta} ` })).toBe(false);
+    expect(outroServidor(config, { servidor: "imap.outro.test", porta: String(config.porta) })).toBe(true);
+    expect(outroServidor(config, { servidor: config.servidor, porta: "143" })).toBe(true);
+    expect(outroServidor(config, { servidor: "", porta: "" })).toBe(false);
+  });
+
+  test("no servidor de desenvolvimento, testar e conectar a conta em espera recusam com a hora", () => {
+    const email = cena("email-servidor-em-espera").email;
+    const iso = instante(agora);
+    expect(emailDev.agir(email, conta.id, "conectar", { senha: "x" }, iso).resultado).toMatchObject({ ok: false, erro: { codigo: "email_servidor_em_espera", proximaTentativaEm: ate } });
+    expect(emailDev.agir(email, conta.id, "conectar", { senha: "x", porta: 143 }, iso).resultado.ok).toBe(true);
   });
 });
 

@@ -164,8 +164,8 @@ export const PROBLEMAS = {
   email_servidor_inacessivel: {
     conector: "email",
     saida: ["conectar"],
-    mensagem: "O servidor de e-mail não respondeu.",
-    acao: "Confira o servidor, a porta e a internet, e clique em Conectar.",
+    mensagem: "Só o servidor deste e-mail não respondeu.",
+    acao: "Não repita: tentativas seguidas fazem o provedor bloquear o endereço de internet do escritório. Conectar volta na hora da próxima tentativa.",
   },
   email_certificado_invalido: {
     conector: "email",

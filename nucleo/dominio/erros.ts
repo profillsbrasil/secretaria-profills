@@ -214,7 +214,7 @@ export const ERROS = {
     http: 429,
     saida: 1,
     mensagem: "Este servidor de e-mail não respondeu há pouco, e a Secretária espera antes de tentar de novo.",
-    acao: "Espere a hora da próxima tentativa, que aparece no cartão E-mail.",
+    acao: "Espere a hora da próxima tentativa para conectar ou testar de novo.",
     acaoDoAgente:
       "Não teste de novo nem sonde o servidor por fora da Secretária (openssl, nc, curl, ping): tentativas seguidas fazem o provedor bloquear o endereço de internet do escritório. Diga ao vendedor a hora de `erro.proximaTentativaEm`, no horário de Brasília, e que quem cuida do e-mail pergunte ao provedor se o endereço do escritório está bloqueado.",
   },

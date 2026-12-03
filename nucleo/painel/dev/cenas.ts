@@ -37,9 +37,9 @@ export function qrDaRodada(rodada: number) {
 type Cena = (agora: Instante) => Partial<RetratoDosConectores>;
 
 /** Uma conta "Profills" no estado pedido. */
-function umaConta(estado: EstadoEmail): EstadoDoEmail {
+function umaConta(estado: EstadoEmail, proximaTentativaEm: Instante | null = null): EstadoDoEmail {
   const id = "00000000-0000-4000-8000-000000000001" as IdContaEmail;
-  return { pulado: false, contas: [{ id, rotulo: "Profills", provedor: "profills", config, janelaDias: 30, estado, proximaTentativaEm: null }] };
+  return { pulado: false, contas: [{ id, rotulo: "Profills", provedor: "profills", config, janelaDias: 30, estado, proximaTentativaEm }] };
 }
 
 const minutosAtras = (agora: Instante, minutos: number) => somar(agora, -minutos * 60_000);
@@ -166,10 +166,18 @@ const CENAS_DE_FASE = {
         contaDe(1, "Profills", "profills", "vendedor@profills.test", conectada(agora)),
         contaDe(2, "Pessoal", "gmail", "vendedor@gmail.com", conectada(agora, 30)),
         contaDe(3, "Vendas", "outro", "vendas@loja.test", { fase: "desconectado" }),
-        contaDe(4, "Suporte", "outro", "suporte@loja.test", { fase: "atencao", problema: { codigo: "email_servidor_inacessivel", desde: minutosAtras(agora, 20) } }),
+        { ...contaDe(4, "Suporte", "outro", "suporte@loja.test", { fase: "atencao", problema: { codigo: "email_servidor_inacessivel", desde: minutosAtras(agora, 20) } }), proximaTentativaEm: somar(agora, 10 * 60_000) },
         contaDe(5, "Antigo", "outro", "antigo@loja.test", conectada(agora, 90)),
       ],
     },
+  }),
+  "email-servidor-em-espera": (agora) => ({
+    ...baseConectada(agora),
+    email: umaConta({ fase: "atencao", problema: { codigo: "email_servidor_inacessivel", desde: minutosAtras(agora, 1) } }, somar(agora, 14 * 60_000)),
+  }),
+  "email-conectada-em-espera": (agora) => ({
+    ...baseConectada(agora),
+    email: umaConta(conectada(agora, 40), somar(agora, 2 * 60_000)),
   }),
   "dois-de-tres": (agora) => ({
     whatsapp: { fase: "conectado", conta, verificadoEm: agora, espelho: "reconectando", ultimaAtividade: null },
@@ -199,8 +207,11 @@ function cenaDoProblema(codigo: CodigoProblema): Cena {
       }
       case "crm":
         return { crm: { fase: "atencao", problema: { codigo: codigo as ProblemaDe<"crm">, desde } } };
-      case "email":
-        return { email: umaConta({ fase: "atencao", problema: { codigo: codigo as ProblemaDe<"email">, desde } }) };
+      case "email": {
+        // O servidor que não respondeu fica em espera: a cena mostra a hora da próxima tentativa.
+        const espera = codigo === "email_servidor_inacessivel" ? somar(agora, 2 * 60_000) : null;
+        return { email: umaConta({ fase: "atencao", problema: { codigo: codigo as ProblemaDe<"email">, desde } }, espera) };
+      }
     }
   };
 }
@@ -215,6 +226,8 @@ export const GAVETAS_DE_EXEMPLO = {
   detalheComProblema: `/?cena=email-uma-em-atencao#/conexoes/email/${idDaConta(1)}`,
   detalheDoGmail: `/?cena=email-gmail-senha-de-app#/conexoes/email/${idDaConta(2)}`,
   detalheTestando: `/?cena=email-testando-conta#/conexoes/email/${idDaConta(1)}`,
+  detalheEmEspera: `/?cena=email-servidor-em-espera#/conexoes/email/${idDaConta(1)}`,
+  conectadaEmEspera: `/?cena=email-conectada-em-espera#/conexoes/email/${idDaConta(1)}`,
   provedor: "/?cena=email-sem-conta#/conexoes/email/nova",
   profills: "/?cena=email-sem-conta#/conexoes/email/nova/profills",
   gmail: "/?cena=email-sem-conta#/conexoes/email/nova/gmail",

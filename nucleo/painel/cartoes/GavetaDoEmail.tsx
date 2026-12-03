@@ -1,4 +1,4 @@
-import { ChevronDown, ExternalLink, LoaderCircle, X } from "lucide-react";
+import { ChevronDown, Clock, ExternalLink, LoaderCircle, X } from "lucide-react";
 import { useEffect, useId, useReducer, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   JANELAS_DE_EMAIL,
@@ -10,6 +10,7 @@ import {
   type ConfigEmail,
   type ErroOperacao,
   type IdContaEmail,
+  type Instante,
   type JanelaDias,
   type ProvedorEmail,
   type VisaoDaContaEmail,
@@ -25,12 +26,15 @@ import {
   ENVIO_INICIAL,
   SELO_DA_CONTA,
   TEXTOS_DO_PROVEDOR,
+  esperaDaConta,
+  outroServidor,
   podeEnviar,
   problemaDaConta,
   reduzirEnvio,
   vistaDoEnvio,
 } from "../email";
 import { lerContaNova, lerReconexao, type CamposDaConta, type Erros } from "../formularios";
+import { hora } from "../tempo";
 import { AlertaDeErro, Etiqueta, Prazo, Selo } from "./Cartao";
 
 export const apiDoEmail = criarApiDoEmail();
@@ -199,6 +203,19 @@ function AvisoDoProblema({ conta, alerta = false }: { conta: VisaoDaContaEmail; 
   );
 }
 
+/** O servidor da conta não respondeu: até a hora, nada sai para ele, e Conectar e Testar esperam. */
+function AvisoDaEspera({ ate }: { ate: Instante }) {
+  return (
+    <div role="status" className="flex items-start gap-3 rounded-lg bg-accent px-3 py-2.5 text-sm leading-snug">
+      <Clock aria-hidden className="mt-0.5 size-4 shrink-0" />
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <p className="font-medium tabular-nums">Próxima tentativa às {hora(ate)}.</p>
+        <p className="text-muted-foreground">Até lá, a Secretária não fala com este servidor de e-mail.</p>
+      </div>
+    </div>
+  );
+}
+
 function Andamento({ conta, agora }: { conta: VisaoDaContaEmail | undefined; agora: Date }) {
   return (
     <div role="status" className="flex items-start gap-3 rounded-lg bg-accent px-3 py-2.5 text-sm leading-snug">
@@ -296,6 +313,9 @@ export function DetalheDaConta(props: { conta: VisaoDaContaEmail; contas: readon
   const selo = SELO_DA_CONTA[conta.estado.fase];
   const podeConectar = conta.acoes.includes("conectar");
   const situacao = descrever("email", conta.estado, agora);
+  const espera = esperaDaConta(conta, agora);
+  /** A espera é do servidor: Conectar com outro servidor nas opções avançadas não espera. */
+  const segurada = (acao: Acao) => espera !== null && (acao === "testar" || (acao === "conectar" && !(avancadas && outroServidor(conta.config, servidor))));
 
   const agir = async (pedido: PedidoDoEmail): Promise<boolean> => {
     setOcupado(true);
@@ -308,6 +328,7 @@ export function DetalheDaConta(props: { conta: VisaoDaContaEmail; contas: readon
 
   const reconectar = (evento: FormEvent<HTMLFormElement>) => {
     evento.preventDefault();
+    if (segurada("conectar")) return;
     const campo = senha.current;
     const leitura = lerReconexao({ ...servidor, avancadas }, campo?.value ?? "");
     if (!leitura.ok) return setErrosDaSenha(leitura.erros);
@@ -330,6 +351,7 @@ export function DetalheDaConta(props: { conta: VisaoDaContaEmail; contas: readon
       </Cabecalho>
       <Corpo>
         <AvisoDoProblema conta={conta} />
+        {espera !== null && <AvisoDaEspera ate={espera} />}
         {conta.estado.fase === "testando" && <Andamento conta={conta} agora={agora} />}
         {conta.estado.fase === "conectado" && (
           <div className="flex flex-col gap-0.5 text-sm text-muted-foreground tabular-nums">
@@ -383,7 +405,7 @@ export function DetalheDaConta(props: { conta: VisaoDaContaEmail; contas: readon
               Remover
             </Button>
             {ordemNoRodape(conta.acoes).map((acao) => (
-              <BotaoDaConta key={acao} acao={acao} desabilitado={!livre} formulario={idDoFormulario} agir={(pedido) => void agir(pedido)} />
+              <BotaoDaConta key={acao} acao={acao} desabilitado={!livre || segurada(acao)} formulario={idDoFormulario} agir={(pedido) => void agir(pedido)} />
             ))}
           </>
         )}
