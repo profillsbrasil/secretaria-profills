@@ -7,6 +7,7 @@ import {
   lerIdContaEmail,
   motivoDoPulo,
   ok,
+  servidoresDoProvedor,
   type Acao,
   type Dia,
   type ContaEmailComEstado,
@@ -28,8 +29,10 @@ import {
   type Conversa,
   type Mensagem,
   type ParDeIdentidade,
+  type ProvedorEmail,
   type Resultado,
   type RetratoDosConectores,
+  type ServidorImap,
 } from "../dominio";
 import type { DesfechoDaGravacao, Escrita } from "../escritas";
 import { criarSupervisor, type Supervisor } from "../processos";
@@ -163,10 +166,16 @@ export interface OpcoesDosConectores {
   readonly supervisor?: Supervisor;
   readonly armar?: Temporizador;
   /**
-   * Só o teste troca: o teto de e-mails por pasta e por rodada, o prazo da rodada de sincronização e o intervalo
-   * entre duas conexões ao mesmo servidor de e-mail (`INTERVALO_ENTRE_CONEXOES_MS`).
+   * Só o teste troca: o teto de e-mails por pasta e por rodada, o prazo da rodada de sincronização, o intervalo
+   * entre duas conexões ao mesmo servidor de e-mail (`INTERVALO_ENTRE_CONEXOES_MS`) e os servidores da predefinição
+   * de um provedor (`servidoresDoProvedor`), para apontá-los a IMAP falsos.
    */
-  readonly limites?: { readonly tetoDeEmailPorPasta?: number; readonly prazoDaRodadaMs?: number; readonly intervaloEntreConexoesDeEmailMs?: number };
+  readonly limites?: {
+    readonly tetoDeEmailPorPasta?: number;
+    readonly prazoDaRodadaMs?: number;
+    readonly intervaloEntreConexoesDeEmailMs?: number;
+    readonly servidoresDoEmail?: { readonly [P in ProvedorEmail]?: readonly ServidorImap[] };
+  };
   /** Prazo de `atendimentosDesde`, em ms. O padrão é 60 s. */
   readonly prazoDosAtendimentosMs?: number;
   /**
@@ -200,6 +209,7 @@ export function criarConectores(ambiente: Ambiente, banco: BancoAberto, cofre: C
       aoMudar: avisar,
       ...(limites.intervaloEntreConexoesDeEmailMs === undefined ? {} : { intervaloMs: limites.intervaloEntreConexoesDeEmailMs }),
     }),
+    servidoresDoEmail: (provedor) => limites.servidoresDoEmail?.[provedor] ?? servidoresDoProvedor(provedor),
     ...(limites.tetoDeEmailPorPasta === undefined ? {} : { tetoDeEmailPorPasta: limites.tetoDeEmailPorPasta }),
   };
 

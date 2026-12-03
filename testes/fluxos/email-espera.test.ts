@@ -228,3 +228,136 @@ describe("e-mail: uma conexão por vez a cada servidor", () => {
     for (const intervalo of intervalos) expect(intervalo).toBeGreaterThanOrEqual(200);
   });
 });
+
+describe("e-mail: servidor alternativo da predefinição", () => {
+  /**
+   * A conta `profills` com a predefinição apontada a dois IMAP falsos: `padrao` é o servidor da
+   * predefinição e `alternativo`, o outro nome do mesmo serviço.
+   */
+  function ligarComDois(padrao: ImapFalso | { readonly servidor: string; readonly porta: number }, alternativo: ImapFalso): OpcoesDosConectores {
+    const primeiro = "servidor" in padrao ? padrao : { servidor: "127.0.0.1", porta: padrao.porta };
+    return { limites: { servidoresDoEmail: { profills: [{ ...primeiro, seguranca: "tls" }, { servidor: "127.0.0.1", porta: alternativo.porta, seguranca: "tls" }] } } };
+  }
+
+  async function adicionarNaProfills(conectores: Conectores, servidor: string, porta: number, senha = SENHA): Promise<ContaEmailComEstado> {
+    const pedido = await conectores.email.adicionar({ rotulo: "Profills", provedor: "profills", endereco: PROFILLS, servidor, porta, senha });
+    if (!pedido.ok) throw new Error(`adicionar falhou: ${pedido.erro.codigo}`);
+    await esperar(conectores, (e) => e.email.contas.some((c) => c.id === pedido.dados.id && c.estado.fase !== "testando"), "fim do teste");
+    await contaAssentada(conectores, pedido.dados.id);
+    return conta(conectores, pedido.dados.id);
+  }
+
+  test("o Conectar com o padrão fora conecta pelo alternativo, grava a troca e a mantém no reinício", async () => {
+    const b = nova();
+    const padrao = await imap({ modo: "fecha_na_saudacao" });
+    const alternativo = await imap();
+    const opcoes = ligarComDois(padrao, alternativo);
+    const conectores = ligar(opcoes);
+    await conectores.pronto;
+
+    const adicionada = await adicionarNaProfills(conectores, "127.0.0.1", padrao.porta);
+    expect(adicionada).toMatchObject({ estado: { fase: "conectado" }, config: { porta: alternativo.porta }, proximaTentativaEm: null });
+    expect(padrao.conexoes().length).toBe(1);
+    expect(alternativo.logins()).toEqual({ cifrados: 1, emTextoPuro: 0 });
+    const troca = b.linhasDoRegistro.filter((linha) => linha.includes("email.servidor_trocado"));
+    expect(troca.length).toBe(1);
+    expect(JSON.parse(troca[0]!).campos).toEqual({ conta: adicionada.id, de: `127.0.0.1:${padrao.porta}`, para: `127.0.0.1:${alternativo.porta}` });
+
+    await conectores.parar();
+    const depois = b.ligar(opcoes);
+    await depois.pronto;
+    expect(conta(depois, adicionada.id)).toMatchObject({ estado: { fase: "conectado" }, config: { porta: alternativo.porta } });
+    // O padrão segue em espera, e a conta, no alternativo, testa sem esperar.
+    expect(await depois.email.agir(adicionada.id, "testar")).toMatchObject({ ok: true, dados: { estado: { fase: "conectado" }, proximaTentativaEm: null } });
+    expect(padrao.conexoes().length).toBe(1);
+  });
+
+  test("a conta conectada cujo servidor para lê pelo alternativo na coleta e passa a usá-lo", async () => {
+    const b = nova();
+    const padrao = await imap();
+    const alternativo = await imap();
+    const opcoes = ligarComDois(padrao, alternativo);
+    const conectores = ligar(opcoes);
+    await conectores.pronto;
+    const { id } = await adicionarNaProfills(conectores, "127.0.0.1", padrao.porta);
+    expect(conta(conectores, id).config.porta).toBe(padrao.porta);
+    padrao.trocarModo("fecha_na_saudacao");
+
+    const rodada = await conectores.sincronizar();
+    expect(rodada.fontes.find((f) => f.fonte === "email")).toMatchObject({ situacao: "leu" });
+    expect(alternativo.comandos()).toContain("UID SEARCH");
+    await contaAssentada(conectores, id);
+    expect(conta(conectores, id)).toMatchObject({ estado: { fase: "conectado" }, config: { porta: alternativo.porta }, proximaTentativaEm: null });
+
+    await conectores.parar();
+    const depois = b.ligar(opcoes);
+    await depois.pronto;
+    expect(conta(depois, id).config.porta).toBe(alternativo.porta);
+  });
+
+  test("senha recusada no padrão não tenta o alternativo", async () => {
+    nova();
+    const padrao = await imap();
+    const alternativo = await imap();
+    const conectores = ligar(ligarComDois(padrao, alternativo));
+    await conectores.pronto;
+    const recusada = await adicionarNaProfills(conectores, "127.0.0.1", padrao.porta, "senha-errada");
+    expect(recusada).toMatchObject({ estado: { fase: "atencao", problema: { codigo: "email_senha_recusada" } }, config: { porta: padrao.porta } });
+    expect(alternativo.conexoes().length).toBe(0);
+  });
+
+  test("com os dois fora, a falha é a de sempre, a configuração fica, e os dois entram em espera", async () => {
+    const b = nova();
+    const padrao = await imap({ modo: "fecha_na_saudacao" });
+    const alternativo = await imap({ modo: "fecha_na_saudacao" });
+    const conectores = ligar(ligarComDois(padrao, alternativo));
+    await conectores.pronto;
+    const falhou = await adicionarNaProfills(conectores, "127.0.0.1", padrao.porta);
+    expect(falhou).toMatchObject({ estado: { fase: "atencao", problema: { codigo: "email_servidor_inacessivel" } }, config: { porta: padrao.porta } });
+    expect([padrao.conexoes().length, alternativo.conexoes().length]).toEqual([1, 1]);
+    expect(minutosAte(b, falhou.proximaTentativaEm)).toBe(2);
+
+    // Os dois em espera: o Conectar é recusado antes de testar, e nenhum dos dois recebe conexão.
+    expect(erroDe(await conectores.email.agir(falhou.id, "conectar", { senha: SENHA }))).toMatchObject({ codigo: "email_servidor_em_espera", proximaTentativaEm: falhou.proximaTentativaEm });
+    expect([padrao.conexoes().length, alternativo.conexoes().length]).toEqual([1, 1]);
+  });
+
+  test("com só o alternativo em espera, a conta no padrão não espera por ele", async () => {
+    const b = nova();
+    const padrao = await imap();
+    const alternativo = await imap({ modo: "fecha_na_saudacao" });
+    const conectores = ligar(ligarComDois(padrao, alternativo));
+    await conectores.pronto;
+    // Outra conta, no alternativo digitado como servidor, põe ele em espera.
+    const pessoal = await conectores.email.adicionar({ rotulo: "Pessoal", provedor: "outro", endereco: PESSOAL, servidor: "127.0.0.1", porta: alternativo.porta, seguranca: "tls", senha: SENHA });
+    if (!pessoal.ok) throw new Error(pessoal.erro.codigo);
+    await esperar(conectores, (e) => e.email.contas.some((c) => c.id === pessoal.dados.id && c.estado.fase === "atencao"), "pessoal em atenção");
+    expect(minutosAte(b, conta(conectores, pessoal.dados.id).proximaTentativaEm)).toBe(2);
+
+    const profills = await adicionarNaProfills(conectores, "127.0.0.1", padrao.porta);
+    expect(profills).toMatchObject({ estado: { fase: "conectado" }, config: { porta: padrao.porta }, proximaTentativaEm: null });
+    expect(alternativo.conexoes().length).toBe(1);
+  });
+
+  test("servidor digitado à mão nunca troca", async () => {
+    nova();
+    const padrao = await imap();
+    const alternativo = await imap();
+    const digitado = await imap({ modo: "fecha_na_saudacao" });
+    const conectores = ligar(ligarComDois(padrao, alternativo));
+    await conectores.pronto;
+    const falhou = await adicionarNaProfills(conectores, "127.0.0.1", digitado.porta);
+    expect(falhou).toMatchObject({ estado: { fase: "atencao", problema: { codigo: "email_servidor_inacessivel" } }, config: { porta: digitado.porta } });
+    expect([padrao.conexoes().length, alternativo.conexoes().length]).toEqual([0, 0]);
+  });
+
+  test("sem rede nesta máquina não troca: o pedido nunca chegou ao servidor", async () => {
+    nova();
+    const alternativo = await imap();
+    const conectores = ligar(ligarComDois({ servidor: "naoexiste.invalid", porta: 993 }, alternativo));
+    await conectores.pronto;
+    const falhou = await adicionarNaProfills(conectores, "naoexiste.invalid", 993);
+    expect(falhou).toMatchObject({ estado: { fase: "atencao", problema: { codigo: "email_servidor_inacessivel" } }, config: { servidor: "naoexiste.invalid" }, proximaTentativaEm: null });
+    expect(alternativo.conexoes().length).toBe(0);
+  });
+});
