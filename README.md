@@ -73,6 +73,8 @@ A Secretária fica pronta para o dia com o WhatsApp e o CRM. O e-mail é opciona
 
 A senha de cada conta fica no chaveiro do sistema, numa chave só dela. Sem chaveiro, fica num arquivo que só o usuário lê, na pasta de dados. A Secretária só lê: ela não envia mensagem nem e-mail.
 
+Os vendedores do escritório saem para a internet pelo mesmo endereço, e o provedor de e-mail bloqueia o endereço que insiste num servidor que não responde. Por isso a Secretária abre uma conexão por vez a cada servidor de e-mail e não faz login ao subir. Quando o servidor de uma conta não responde, ela espera 2, 15, 30 e depois 60 minutos antes de tentar de novo, e a conta mostra a hora da próxima tentativa. Até lá, Conectar e Testar ficam parados.
+
 ## O dia do vendedor
 
 Diga "bom dia" ao agente (no Claude Code, `/bom-dia`; no Codex, `$bom-dia`). Ele abre a Secretária, avisa se algum conector precisa de atenção, lê o CRM e conta as tarefas atrasadas, as de hoje e as sem data, os cartões que esperam o OK dele para ir ao CRM, os compromissos de hoje, as propostas enviadas sem retorno e os clientes sem atendimento há 30 dias ou mais. Tarefa sem data fica sem data. Ao concluir, o vendedor pode escrever o próximo passo e a data, e a tarefa seguinte nasce junto. Tarefa concluída só ele reabre, no painel. Concluir a tarefa criada de uma conversa de Responder ou de Esperando cliente tira essa conversa do Meu dia até chegar mensagem nova; reabrir a tarefa a traz de volta.
