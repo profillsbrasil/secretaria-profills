@@ -28,10 +28,10 @@ Fale da conta de e-mail pelo rótulo ("a conta Pessoal"), nunca só por "o e-mai
 |---|---|
 | `email_gmail_senha_de_app` | O Gmail recusou a senha. Ele só aceita senha de app: verificação em duas etapas ligada e a senha criada em https://myaccount.google.com/apppasswords, digitada no painel. |
 | `email_senha_recusada` | O servidor recusou a senha. O vendedor digita de novo no painel. |
-| `email_servidor_inacessivel` | Só o servidor desta conta não respondeu, e ele fica em espera até `proximaTentativaEm`. Não teste de novo: tentativas seguidas podem fazer o provedor bloquear o endereço de internet do escritório, que é de todos os vendedores. Diga a hora ao vendedor. |
+| `email_servidor_inacessivel` | Só o servidor desta conta não respondeu (na conta da Profills, nem o outro servidor dela, que a Secretária tenta sozinha), e ele fica em espera até `proximaTentativaEm`. Não teste de novo: tentativas seguidas podem fazer o provedor bloquear o endereço de internet do escritório, que é de todos os vendedores. Diga a hora ao vendedor. |
 | `email_certificado_invalido` | O certificado do servidor não vale. Confira o endereço do servidor. |
 
-`proximaTentativaEm` preenchido quer dizer que o servidor da conta não respondeu há pouco. Até essa hora, a Secretária não abre conexão com ele, e o `email testar`, a coleta e o `email ler` dessa conta respondem o erro `email_servidor_em_espera`, com a hora em `erro.proximaTentativaEm`. A espera cresce a cada falha seguida (2, 15, 30 e 60 minutos) e acaba quando o servidor responde. A conta pode seguir `conectado` nesse tempo.
+`proximaTentativaEm` preenchido quer dizer que o servidor da conta não respondeu há pouco, e, na conta da Profills, o outro servidor dela também não; enquanto um deles responde, a Secretária passa sozinha para ele e grava a troca. Até essa hora, a Secretária não abre conexão com ele, e o `email testar`, a coleta e o `email ler` dessa conta respondem o erro `email_servidor_em_espera`, com a hora em `erro.proximaTentativaEm`. A espera cresce a cada falha seguida (2, 15, 30 e 60 minutos) e acaba quando o servidor responde. A conta pode seguir `conectado` nesse tempo.
 
 | Erro de e-mail | Faça |
 |---|---|

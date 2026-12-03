@@ -67,13 +67,13 @@ A Secretária fica pronta para o dia com o WhatsApp e o CRM. O e-mail é opciona
 
 | Provedor | Servidor que o painel preenche | Senha |
 |---|---|---|
-| Profills | `mail.kinghost.net`, porta 993, TLS, conferido com conta real. O campo fica editável | a do e-mail |
+| Profills | `mail.kinghost.net`, porta 993, TLS, conferido com conta real. Se ele não responde, a Secretária passa sozinha para `imap.kinghost.net` e grava a troca. O campo fica editável | a do e-mail |
 | Gmail | `imap.gmail.com`, porta 993, TLS | uma senha de app, criada em https://myaccount.google.com/apppasswords com a verificação em duas etapas ligada. A senha da conta Google não funciona |
 | Outro | o vendedor digita servidor, porta e segurança | a do e-mail |
 
 A senha de cada conta fica no chaveiro do sistema, numa chave só dela. Sem chaveiro, fica num arquivo que só o usuário lê, na pasta de dados. A Secretária só lê: ela não envia mensagem nem e-mail.
 
-Os vendedores do escritório saem para a internet pelo mesmo endereço, e o provedor de e-mail pode bloquear o endereço que insiste num servidor que não responde. Por isso a Secretária abre uma conexão por vez a cada servidor de e-mail e não faz login ao subir. Quando o servidor de uma conta não responde, ela espera 2, 15, 30 e depois 60 minutos antes de tentar de novo, e a conta mostra a hora da próxima tentativa. Até lá, Conectar e Testar ficam parados.
+Os vendedores do escritório saem para a internet pelo mesmo endereço, e o provedor de e-mail pode bloquear o endereço que insiste num servidor que não responde. Por isso a Secretária abre uma conexão por vez a cada servidor de e-mail e não faz login ao subir. Quando o servidor de uma conta não responde, ela espera 2, 15, 30 e depois 60 minutos antes de tentar de novo, e a conta mostra a hora da próxima tentativa. Na conta da Profills, ela tenta antes o outro servidor da Profills e passa a usar o que responde. Até lá, Conectar e Testar ficam parados.
 
 ## O dia do vendedor
 

@@ -89,14 +89,14 @@ O vendedor adiciona, conecta, desconecta e remove conta no painel, no cartão E-
 | Peça | Onde |
 |---|---|
 | Conta: `id` (UUID), `rotulo`, `provedor`, `config` (endereço, servidor, porta, segurança), `janelaDias` | `ContaEmail`, `nucleo/dominio/tipos.ts` |
-| Predefinições por provedor | `PREDEFINICOES_DE_EMAIL` e `configDoProvedor`, `nucleo/dominio/email.ts` |
+| Predefinições por provedor e servidores alternativos | `PREDEFINICOES_DE_EMAIL`, `configDoProvedor`, `servidoresDoProvedor` e `servidoresParaTentar`, `nucleo/dominio/email.ts` |
 | Máquina de uma conta | `transicionarEmail(estado, evento, agora, provedor)`, `nucleo/dominio/email.ts` |
 | Tabelas `email_conta` e `evento_email`, coluna `instalacao.email_pulado_em` | `nucleo/banco/esquema.ts`, `nucleo/banco/email.ts` |
 | Casca de uma conta e o conjunto das contas | `nucleo/conectores/email/casca.ts`, `nucleo/conectores/email/contas.ts` |
 | Espera e fila de cada servidor | `nucleo/dominio/email-espera.ts`, `nucleo/conectores/email/portao.ts`, tabela `email_servidor_espera` (`nucleo/banco/email-espera.ts`) |
 
 - Até 5 contas (`LIMITE_DE_CONTAS_DE_EMAIL`). Rótulo de 1 a 30 caracteres, sem caractere de controle; rótulo e endereço não se repetem, sem diferença de maiúscula. O código confere numa transação, e os índices únicos `COLLATE NOCASE` seguram quem escrever direto.
-- A configuração gravada da conta é a digitada ao adicionar, depois a do último login que passou. `conectar` com outro servidor ou porta só troca a configuração quando o login passa, na mesma transação que grava `conectado`.
+- A configuração gravada da conta é a digitada ao adicionar, depois a do último login que passou. `conectar` com outro servidor ou porta só troca a configuração quando o login passa, na mesma transação que grava `conectado`. O servidor alternativo da predefinição que respondeu no lugar do da conta também vira o da conta (seção "Servidor alternativo").
 - `testando` vive só em memória. Um restart nele volta a conta à fase durável de antes; a conta adicionada e nunca conectada volta `desconectada`, com o rótulo e a configuração, para o vendedor digitar a senha de novo ou remover.
 - Remover: a casca para, os efeitos em voo terminam, a senha sai do cofre e só depois a linha sai, com a trilha em cascata. Uma queda no meio deixa no máximo a linha sem senha, que o boot leva a `desconectado`. Cofre fora do ar no remover devolve `interno` e mantém a conta.
 - Pular grava `instalacao.email_pulado_em` e só vale sem conta (`email_pular_com_contas`). Adicionar uma conta desfaz o pular.
@@ -104,8 +104,8 @@ O vendedor adiciona, conecta, desconecta e remove conta no painel, no cartão E-
 
 | Provedor | Predefinição | Recusa de senha |
 |---|---|---|
-| `profills` | `mail.kinghost.net`, 993, TLS, conferida com conta real em 03/12/2026 (login, caixa de entrada e pasta de enviados); o campo segue editável. A migração `0018` troca o servidor das contas `profills` que ainda estavam em `imap.kinghost.net`, o nome antigo, que parou de responder; a senha, no cofre, não muda | `email_senha_recusada` |
-| `gmail` | `imap.gmail.com`, 993, TLS, com senha de app | `email_gmail_senha_de_app`, com a ação apontando https://myaccount.google.com/apppasswords e a verificação em duas etapas |
+| `profills` | `mail.kinghost.net`, 993, TLS, conferida com conta real em 03/12/2026 (login, caixa de entrada e pasta de enviados); o campo segue editável. Alternativo: `imap.kinghost.net`, o nome antigo, que parou de responder. A migração `0018` troca o servidor das contas `profills` que ainda estavam nele; a senha, no cofre, não muda | `email_senha_recusada` |
+| `gmail` | `imap.gmail.com`, 993, TLS, com senha de app, sem alternativo | `email_gmail_senha_de_app`, com a ação apontando https://myaccount.google.com/apppasswords e a verificação em duas etapas |
 | `outro` | nenhuma: servidor, porta e segurança são obrigatórios | `email_senha_recusada` |
 
 O Gmail com verificação em duas etapas recusa a senha da conta Google com `[ALERT] Application-specific password required`, e a senha errada com `[AUTHENTICATIONFAILED]`. `imap.ts` reconhece o primeiro texto como `senha_de_app_exigida`; numa conta `gmail`, as duas recusas viram `email_gmail_senha_de_app`. O IMAP falso (`testes/falsos/imap.ts`, opção `gmail`) responde assim.
@@ -154,11 +154,21 @@ O portão, a cada conexão:
 2. Com o servidor em espera, não abre a conexão e devolve `em_espera` com o `ate`.
 3. No fim, conta o desfecho. `servidor_inacessivel` antes do login grava a espera ou a aumenta. Qualquer resposta do servidor apaga a espera: login que passou, senha recusada, certificado inválido, ou falha depois do login. Conexão cortada pelo sinal de aborto não conta. Falha que nunca chegou ao servidor também não: `ENOTFOUND`, `EAI_AGAIN`, `ENETUNREACH` e `ENETDOWN`, que o `imapflow` 2.11.0 repassa do soquete em `code`. O vendedor vê `email_servidor_inacessivel` nos dois casos.
 
-Com o servidor em espera, `conectar`, `testar` e adicionar recusam com `email_servidor_em_espera` antes de entrar em `testando`, pelo servidor do pedido: o `conectar` com outro servidor ou outra porta no formulário é outra chave e passa. A coleta e a leitura do corpo dessa conta falham com o mesmo erro, e a sondagem com `em_espera` não muda o estado da conta. Cada conta leva `proximaTentativaEm` no estado, no SSE, no `status` e no `diagnostico`. O painel mostra "Próxima tentativa às 9h05" na gaveta da conta e segura Conectar e Testar até a hora; o relógio da tela os solta sozinho.
+Com o servidor do pedido e os alternativos dele (seção seguinte) em espera, `conectar`, `testar` e adicionar recusam com `email_servidor_em_espera` antes de entrar em `testando`, com a menor hora entre eles; com algum livre, passam. O `conectar` com outro servidor ou outra porta no formulário é outra chave e passa. A coleta e a leitura do corpo dessa conta falham com o mesmo erro, e a sondagem com `em_espera` não muda o estado da conta. Cada conta leva `proximaTentativaEm` no estado, no SSE, no `status` e no `diagnostico`: a menor hora de espera, quando todos os servidores que ela tentaria estão em espera, e `null` quando algum está livre. O painel mostra "Próxima tentativa às 9h05" na gaveta da conta e segura Conectar e Testar até a hora; o relógio da tela os solta sozinho.
 
 O boot não faz login IMAP: a reconciliação de cada conta confere só o cofre. Senha ausente desconecta, e a presente mantém a fase gravada, com `caixaDeEntrada: null`. O login fica no `testar` e na coleta. A coleta ou a leitura do corpo que esbarra em senha recusada, senha de app ou certificado entrega esse resultado à máquina da conta como sondagem, sem outro login com a mesma senha.
 
-`testes/fluxos/email-espera.test.ts` prova a espera, o crescimento, o reinício, a fila e o aborto contra o IMAP falso, e `testes/servidor/email-espera.test.ts`, o erro e o estado pela API.
+### Servidor alternativo
+
+A predefinição pode ter `alternativos`: outros nomes do mesmo serviço, com a mesma porta e segurança. A da Profills tem `imap.kinghost.net` atrás de `mail.kinghost.net`; a do Gmail, nenhum. `servidoresParaTentar` diz onde uma operação tenta a conexão: o servidor da conta primeiro e, quando ele é um dos servidores da predefinição do provedor (servidor, porta e segurança iguais, sem diferença de maiúscula no nome), os outros na ordem da tabela, nos dois sentidos. Servidor, porta ou segurança que o vendedor digitou fora da predefinição ficam sozinhos.
+
+O teste do Conectar, o `testar` e a coleta e a leitura do corpo passam por `pelosServidores`, na casca: tentam um servidor por vez, cada um no máximo uma vez, sempre pelo portão, e passam ao seguinte só quando o servidor tentado ficou em espera, porque não respondeu agora ou já estava. Senha recusada, senha de app, certificado inválido, falta de rede desta máquina e conexão cortada pelo sinal não põem o servidor em espera, e por isso não trocam. O alternativo em espera é pulado sem conexão.
+
+Quando um alternativo dá certo, ele vira o servidor da conta pela máquina: no Conectar, o `teste_ok` leva a configuração que passou; na conta já conectada, o evento `servidor_trocado` grava a configuração nova sem mudar a fase. A troca vai para o registro como `email.servidor_trocado`, só com o id da conta e os dois servidores. Quando nenhum responde, o resultado é o do servidor da conta, sem mudar a configuração. Como o Conectar pode testar dois servidores, a fase `testando` tem prazo de 60 s (`PRAZOS_MS.testeDoEmail`).
+
+O teste aponta a predefinição para IMAP falsos por `limites.servidoresDoEmail`.
+
+`testes/fluxos/email-espera.test.ts` prova a espera, o crescimento, o reinício, a fila, o aborto e o servidor alternativo contra o IMAP falso, e `testes/servidor/email-espera.test.ts`, o erro e o estado pela API.
 
 ## E-mail: coleta de cabeçalhos e leitura
 
