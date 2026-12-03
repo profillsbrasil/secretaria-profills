@@ -1,4 +1,4 @@
-import { PROBLEMAS, type CodigoProblema } from "./tipos";
+import { PROBLEMAS, type CodigoProblema, type Instante } from "./tipos";
 
 interface DefinicaoDeErro {
   /** Status da resposta HTTP. `null` quando só o CLI produz o erro. */
@@ -210,6 +210,14 @@ export const ERROS = {
     acao: "Espere um pouco e teste de novo.",
     acaoDoAgente: "Não repita o teste em laço: o provedor pode bloquear a conta. Espere 30 segundos e olhe `bun secretaria status` antes de testar de novo.",
   },
+  email_servidor_em_espera: {
+    http: 429,
+    saida: 1,
+    mensagem: "Este servidor de e-mail não respondeu há pouco, e a Secretária espera antes de tentar de novo.",
+    acao: "Espere a hora da próxima tentativa, que aparece no cartão E-mail.",
+    acaoDoAgente:
+      "Não teste de novo nem sonde o servidor por fora da Secretária (openssl, nc, curl, ping): tentativas seguidas fazem o provedor bloquear o endereço de internet do escritório. Diga ao vendedor a hora de `erro.proximaTentativaEm`, no horário de Brasília, e que quem cuida do e-mail pergunte ao provedor se o endereço do escritório está bloqueado.",
+  },
   conferir_cedo_demais: {
     http: 429,
     saida: 1,
@@ -403,6 +411,8 @@ export interface ErroOperacao {
   readonly atual?: unknown;
   /** No limite de chamadas, os segundos que o CRM pediu de espera. */
   readonly esperaS?: number;
+  /** Com o servidor de e-mail em espera, o instante a partir do qual a Secretária tenta de novo. */
+  readonly proximaTentativaEm?: Instante;
 }
 
 export type Resultado<T> = { readonly ok: true; readonly dados: T } | { readonly ok: false; readonly erro: ErroOperacao };
@@ -438,9 +448,22 @@ export type Leitor = "vendedor" | "agente";
 export function paraOLeitor(erro: ErroOperacao, leitor: Leitor): ErroOperacao {
   if (!ehCodigoErro(erro.codigo)) return erro;
   const definicao: DefinicaoDeErro = ERROS[erro.codigo];
-  const extras = { ...(erro.atual === undefined ? {} : { atual: erro.atual }), ...(erro.esperaS === undefined ? {} : { esperaS: erro.esperaS }) };
+  const extras = {
+    ...(erro.atual === undefined ? {} : { atual: erro.atual }),
+    ...(erro.esperaS === undefined ? {} : { esperaS: erro.esperaS }),
+    ...(erro.proximaTentativaEm === undefined ? {} : { proximaTentativaEm: erro.proximaTentativaEm }),
+  };
   if (leitor === "vendedor") return { codigo: erro.codigo, mensagem: definicao.mensagem, acao: definicao.acao, ...extras };
   return { codigo: erro.codigo, mensagem: erro.mensagem, acao: definicao.acaoDoAgente ?? definicao.acao, ...extras };
+}
+
+/** O servidor de e-mail está em espera: nenhuma conexão sai para ele antes de `ate`. */
+export function servidorEmEspera(ate: Instante): Resultado<never> {
+  const definicao = ERROS.email_servidor_em_espera;
+  return {
+    ok: false,
+    erro: { codigo: "email_servidor_em_espera", mensagem: `${definicao.mensagem} Próxima tentativa: ${ate}.`, acao: definicao.acao, proximaTentativaEm: ate },
+  };
 }
 
 /** Conflito de versão com o recurso atual no corpo: quem chamou sempre tem como recarregar e repetir. */

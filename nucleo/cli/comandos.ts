@@ -111,8 +111,9 @@ function linhaDoConector(id: IdConectorUnico, visao: { readonly estado: { readon
   return `${NOMES[id]}: ${visao.estado.fase}. Ações: ${visao.acoes.join(", ")}.`;
 }
 
-function linhaDaConta(conta: Pick<ContaNoDiagnostico, "rotulo" | "endereco" | "fase" | "acoes" | "janelaDias">): string {
-  return `E-mail "${conta.rotulo}" (${conta.endereco}, ${conta.janelaDias} dias): ${conta.fase}. Ações: ${conta.acoes.join(", ")}.`;
+function linhaDaConta(conta: Pick<ContaNoDiagnostico, "rotulo" | "endereco" | "fase" | "acoes" | "janelaDias" | "proximaTentativaEm">): string {
+  const espera = conta.proximaTentativaEm === null ? "" : ` O servidor não respondeu e fica em espera até ${conta.proximaTentativaEm}: não teste antes.`;
+  return `E-mail "${conta.rotulo}" (${conta.endereco}, ${conta.janelaDias} dias): ${conta.fase}.${espera} Ações: ${conta.acoes.join(", ")}.`;
 }
 
 /** E-mail é opcional: sem conta ou pulado, a linha só informa, sem pedir ação. */

@@ -67,7 +67,7 @@ export function adicionar(email: EstadoDoEmail, dados: unknown, agora: Instante)
   if (email.contas.some((conta) => conta.rotulo.toLowerCase() === rotulo.toLowerCase())) return { email, resultado: falha("email_rotulo_repetido") };
   if (email.contas.some((conta) => conta.config.endereco.toLowerCase() === endereco.toLowerCase())) return { email, resultado: falha("email_endereco_repetido") };
   const base = { id, rotulo, provedor, config, janelaDias };
-  const conta: ContaEmailComEstado = { ...base, estado: testando({ ...base, estado: { fase: "desconectado" } }, agora) };
+  const conta: ContaEmailComEstado = { ...base, estado: testando({ ...base, estado: { fase: "desconectado" }, proximaTentativaEm: null }, agora), proximaTentativaEm: null };
   return { email: { pulado: false, contas: [...email.contas, conta] }, resultado: ok(conta), testar: { id, passa: senha !== "errada" } };
 }
 

@@ -213,7 +213,7 @@ const CONECTORES_PARADOS: RetratoDosConectores = {
 
 function conta(rotulo: string, estado: ContaEmailComEstado["estado"]): ContaEmailComEstado {
   const config = { endereco: `${rotulo.toLowerCase()}@exemplo.com.br` as EnderecoEmail, servidor: "imap.exemplo.com.br", porta: 993, seguranca: "tls" as const };
-  return { id: crypto.randomUUID() as IdContaEmail, rotulo, provedor: "outro", config, janelaDias: 30, estado };
+  return { id: crypto.randomUUID() as IdContaEmail, rotulo, provedor: "outro", config, janelaDias: 30, estado, proximaTentativaEm: null };
 }
 
 describe("Meu dia", () => {

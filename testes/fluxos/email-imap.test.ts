@@ -7,6 +7,7 @@ import {
   lerCorpoDoEmail,
   type EntradaDaColeta,
 } from "../../nucleo/conectores/email/imap";
+import type { PortaoDoEmail } from "../../nucleo/conectores/email/portao";
 import type { ConhecidoDaConta, ConfigEmail, EnderecoEmail, Instante } from "../../nucleo/dominio";
 import { gerarCertificado } from "../falsos/certificado";
 import { iniciarImapFalso, type ImapFalso, type MensagemDoFalso, type PastaDoFalso } from "../falsos/imap";
@@ -18,6 +19,8 @@ const ENDERECO = "vendedor@exemplo.test";
 const SENHA = "CANARIO-senha-imap-leitura-4d8";
 const AGORA = "2026-11-13T12:00:00.000Z" as Instante;
 const servidores: ImapFalso[] = [];
+/** Estes testes olham só o IMAP: o portão deixa toda conexão passar na hora. A espera tem os testes dela. */
+const LIVRE: PortaoDoEmail = { esperaAte: () => null, passar: async (_config, _sinal, conectar) => (await conectar()).resultado };
 
 afterEach(async () => {
   await Promise.all(servidores.splice(0).map((servidor) => servidor.parar()));
@@ -57,7 +60,7 @@ function entradaDaColeta(config: ConfigEmail, extra: Partial<EntradaDaColeta> = 
 }
 
 async function coletar(config: ConfigEmail, extra: Partial<EntradaDaColeta> = {}, sinal?: AbortSignal) {
-  const resultado = await coletarCabecalhos(entradaDaColeta(config, extra), sinal);
+  const resultado = await coletarCabecalhos(LIVRE, entradaDaColeta(config, extra), sinal);
   if (!resultado.ok) throw new Error(`coleta falhou: ${resultado.motivo}`);
   return resultado.coleta;
 }
@@ -186,7 +189,7 @@ describe("coleta de cabeçalhos pelo IMAP", () => {
   test("só leitura: depois de coletar e de ler um corpo, só EXAMINE e comandos de leitura", async () => {
     const { servidor, config } = await subir([entrada([mensagem(1)]), enviados([mensagem(1)])]);
     await coletar(config);
-    const lido = await lerCorpoDoEmail({ config, senha: Segredo.de(SENHA), caExtra: certificado.certificado, caminho: "INBOX", uidValidity: "1731500000", uid: 1 });
+    const lido = await lerCorpoDoEmail(LIVRE, { config, senha: Segredo.de(SENHA), caExtra: certificado.certificado, caminho: "INBOX", uidValidity: "1731500000", uid: 1 });
     expect(lido.ok).toBe(true);
     const comandos = servidor.comandos();
     expect(comandos).toContain("EXAMINE");
@@ -200,21 +203,21 @@ describe("coleta de cabeçalhos pelo IMAP", () => {
 
   test("senha recusada vira FalhaDoImap, sem a senha no detalhe", async () => {
     const { config } = await subir([entrada([])]);
-    const resultado = await coletarCabecalhos(entradaDaColeta(config, { senha: Segredo.de("CANARIO-senha-errada") }));
+    const resultado = await coletarCabecalhos(LIVRE, entradaDaColeta(config, { senha: Segredo.de("CANARIO-senha-errada") }));
     expect(resultado).toMatchObject({ ok: false, motivo: "senha_recusada" });
     expect(JSON.stringify(resultado)).not.toContain("CANARIO-senha-errada");
   });
 
   test("o sinal de aborto fecha a conexão num FETCH travado", async () => {
     const { servidor, config } = await subir([entrada([mensagem(1)])], { modo: "trava_no_fetch" });
-    const resultado = await coletarCabecalhos(entradaDaColeta(config), AbortSignal.timeout(1500));
+    const resultado = await coletarCabecalhos(LIVRE, entradaDaColeta(config), AbortSignal.timeout(1500));
     expect(resultado.ok).toBe(false);
     expect(servidor.comandos()).toContain("UID FETCH");
   });
 
   test("sinal já abortado não abre conexão", async () => {
     const { servidor, config } = await subir([entrada([mensagem(1)])]);
-    const resultado = await coletarCabecalhos(entradaDaColeta(config), AbortSignal.abort());
+    const resultado = await coletarCabecalhos(LIVRE, entradaDaColeta(config), AbortSignal.abort());
     expect(resultado.ok).toBe(false);
     expect(servidor.comandos()).toEqual([]);
   });
@@ -223,7 +226,7 @@ describe("coleta de cabeçalhos pelo IMAP", () => {
 describe("leitura do corpo pelo IMAP", () => {
   async function corpo(m: MensagemDoFalso, uidValidity = "1731500000", uid = m.uid) {
     const { config } = await subir([entrada([m])]);
-    return lerCorpoDoEmail({ config, senha: Segredo.de(SENHA), caExtra: certificado.certificado, caminho: "INBOX", uidValidity, uid });
+    return lerCorpoDoEmail(LIVRE, { config, senha: Segredo.de(SENHA), caExtra: certificado.certificado, caminho: "INBOX", uidValidity, uid });
   }
 
   test("text/plain", async () => {
@@ -268,7 +271,7 @@ describe("leitura do corpo pelo IMAP", () => {
 
   test("UIDVALIDITY diferente do id: nao_encontrado, sem ler a mensagem", async () => {
     const { servidor, config } = await subir([entrada([mensagem(1)])]);
-    const lido = await lerCorpoDoEmail({ config, senha: Segredo.de(SENHA), caExtra: certificado.certificado, caminho: "INBOX", uidValidity: "1", uid: 1 });
+    const lido = await lerCorpoDoEmail(LIVRE, { config, senha: Segredo.de(SENHA), caExtra: certificado.certificado, caminho: "INBOX", uidValidity: "1", uid: 1 });
     expect(lido).toEqual({ ok: false, motivo: "nao_encontrado" });
     expect(servidor.comandos()).not.toContain("UID FETCH");
   });
@@ -279,7 +282,7 @@ describe("leitura do corpo pelo IMAP", () => {
 
   test("pasta que sumiu do servidor vira falha, não nao_encontrado", async () => {
     const { config } = await subir([entrada([mensagem(1)])]);
-    const lido = await lerCorpoDoEmail({ config, senha: Segredo.de(SENHA), caExtra: certificado.certificado, caminho: "Outra", uidValidity: "1", uid: 1 });
+    const lido = await lerCorpoDoEmail(LIVRE, { config, senha: Segredo.de(SENHA), caExtra: certificado.certificado, caminho: "Outra", uidValidity: "1", uid: 1 });
     expect(lido.ok).toBe(false);
   });
 });

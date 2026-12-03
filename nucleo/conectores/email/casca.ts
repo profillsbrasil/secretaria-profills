@@ -2,9 +2,12 @@ import { z } from "zod";
 import { conhecidoDaConta, gravarContaEmail } from "../../banco";
 import { Segredo, chaveDaSenhaDoEmail } from "../../cofre";
 import {
+  acoesPossiveis,
   falha,
   ok,
   problemaDaFalha,
+  servidorEmEspera,
+  textoExterno,
   transicionarEmail,
   type Acao,
   type ColetaDaConta,
@@ -16,6 +19,7 @@ import {
   type EstadoEmail,
   type EventoEmail,
   type FalhaDeLeitura,
+  type FalhaEmEspera,
   type Instante,
   type Resultado,
   type SondagemEmail,
@@ -81,14 +85,12 @@ export interface OpcoesDaConta {
 
 /** Uma conta de e-mail: a máquina dela, o teste IMAP e a senha na chave dela no cofre. */
 export function criarCascaDaConta(deps: Dependencias, opcoes: OpcoesDaConta): CascaDaConta {
-  const { ambiente, cofre, registro } = deps;
+  const { ambiente, cofre, registro, portaoDoEmail: portao } = deps;
   let conta = opcoes.conta;
   const chave = chaveDaSenhaDoEmail(conta.id);
   const fim = new AbortController();
   /** Teste de credencial em voo. O estado `testando` que o abriu é a identidade da tentativa. */
   let emTeste: { readonly estado: EstadoEmail; readonly aborto: AbortController } | null = null;
-  /** A leitura do corpo da vez. Cliques repetidos no painel não abrem uma conexão cada: o provedor limita os logins simultâneos. */
-  let leituraDoCorpo: Promise<unknown> = Promise.resolve();
 
   const motor = criarMotor<"email", EventoEmail, EfeitoEmail>({
     id: "email",
@@ -122,14 +124,13 @@ export function criarCascaDaConta(deps: Dependencias, opcoes: OpcoesDaConta): Ca
     if (tentativa.fase !== "testando") return;
     const aborto = new AbortController();
     emTeste = { estado: tentativa, aborto };
-    void testarImap(efeito.config, efeito.senha, ambiente.caExtra, AbortSignal.any([fim.signal, aborto.signal])).then((teste) => {
+    void testarImap(portao, efeito.config, efeito.senha, ambiente.caExtra, AbortSignal.any([fim.signal, aborto.signal])).then((teste) => {
       if (motor.estado() !== tentativa) return;
       emTeste = null;
-      motor.despachar(
-        teste.ok
-          ? { tipo: "teste_ok", mensagens: teste.mensagens, naoLidas: teste.naoLidas, senha: efeito.senha }
-          : { tipo: "teste_falhou", motivo: teste.motivo, detalhe: teste.detalhe },
-      );
+      if (teste.ok) motor.despachar({ tipo: "teste_ok", mensagens: teste.mensagens, naoLidas: teste.naoLidas, senha: efeito.senha });
+      // O pedido passou antes de outra conta pôr o servidor em espera: nenhuma conexão saiu, e a conta mostra a próxima tentativa.
+      else if (teste.motivo === "em_espera") motor.despachar({ tipo: "teste_falhou", motivo: "servidor_inacessivel", detalhe: textoExterno("O servidor está em espera depois de não responder.") });
+      else motor.despachar({ tipo: "teste_falhou", motivo: teste.motivo, detalhe: teste.detalhe });
     });
   }
 
@@ -137,7 +138,7 @@ export function criarCascaDaConta(deps: Dependencias, opcoes: OpcoesDaConta): Ca
     await opcoes.senhaAntigaMigrada();
     const senha = await cofre.ler(chave);
     const resultado: SondagemEmail =
-      senha === null ? { senha: "ausente" } : { senha: "presente", resultado: await testarImap(conta.config, senha, ambiente.caExtra, fim.signal) };
+      senha === null ? { senha: "ausente" } : { senha: "presente", resultado: await testarImap(portao, conta.config, senha, ambiente.caExtra, fim.signal) };
     if (motor.geracao() !== geracao) {
       registro.info("email.sondagem_descartada", {});
       return;
@@ -163,9 +164,11 @@ export function criarCascaDaConta(deps: Dependencias, opcoes: OpcoesDaConta): Ca
     return motor.enfileirar(() => sondar(geracao));
   }
 
-  /** Conta fora de `conectado` não abre conexão: a senha pode nem existir mais. */
+  /** Conta fora de `conectado` não abre conexão: a senha pode nem existir mais. Servidor em espera também não. */
   async function prepararLeitura(): Promise<Resultado<Segredo>> {
     if (motor.estado().fase !== "conectado") return falha("email_conta_desconectada");
+    const ate = portao.esperaAte(conta.config);
+    if (ate !== null) return servidorEmEspera(ate);
     await opcoes.senhaAntigaMigrada();
     const senha = await cofre.ler(chave);
     if (senha === null) {
@@ -175,9 +178,10 @@ export function criarCascaDaConta(deps: Dependencias, opcoes: OpcoesDaConta): Ca
     return ok(senha);
   }
 
-  function falhaDaLeitura(leitura: FalhaDeLeitura, sinalDoPedido: AbortSignal | undefined): Resultado<never> {
+  function falhaDaLeitura(leitura: FalhaDeLeitura | FalhaEmEspera, sinalDoPedido: AbortSignal | undefined): Resultado<never> {
     if (fim.signal.aborted) return falha("servidor_fora_do_ar", "A Secretária parou no meio da leitura.");
     if (sinalDoPedido?.aborted === true) return falha("email_prazo_da_leitura");
+    if (leitura.motivo === "em_espera") return servidorEmEspera(leitura.ate);
     const { motivo } = leitura;
     registro.aviso("email.leitura_falhou", { conta: conta.id, motivo });
     // Senha ou certificado: a máquina da conta confere e decide se ela vai para `atencao`. Sem esperar.
@@ -185,13 +189,11 @@ export function criarCascaDaConta(deps: Dependencias, opcoes: OpcoesDaConta): Ca
     return falha(problemaDaFalha(conta.provedor, motivo));
   }
 
-  async function lerCorpoAgora(local: Parameters<CascaDaConta["lerCorpo"]>[0], sinal: AbortSignal | undefined): Promise<Resultado<CorpoLido>> {
-    const preparo = await prepararLeitura();
-    if (!preparo.ok) return preparo;
-    const lido = await lerCorpoDoEmail({ config: conta.config, senha: preparo.dados, caExtra: ambiente.caExtra, ...local }, sinal === undefined ? fim.signal : AbortSignal.any([sinal, fim.signal]));
-    if (lido.ok) return ok(lido.corpo);
-    if (lido.motivo === "nao_encontrado") return falha("nao_encontrado", "Este e-mail não está mais nesta pasta do servidor. Sincronize e liste de novo.");
-    return falhaDaLeitura(lido, sinal);
+  /** O pedido do vendedor ou do agente que abriria conexão com um servidor em espera não passa. */
+  function recusaPelaEspera(acao: Acao, config: ConfigEmail): Resultado<never> | null {
+    if (!acoesPossiveis(motor.estado()).includes(acao)) return null;
+    const ate = portao.esperaAte(config);
+    return ate === null ? null : servidorEmEspera(ate);
   }
 
   return {
@@ -200,26 +202,34 @@ export function criarCascaDaConta(deps: Dependencias, opcoes: OpcoesDaConta): Ca
     async coletar(agora, sinal) {
       const preparo = await prepararLeitura();
       if (!preparo.ok) return preparo;
+      const senha = preparo.dados;
       const lida = await coletarCabecalhos(
-        { config: conta.config, senha: preparo.dados, caExtra: ambiente.caExtra, janelaDias: conta.janelaDias, agora, conhecido: conhecidoDaConta(deps.banco, conta.id), ...(deps.tetoDeEmailPorPasta === undefined ? {} : { teto: deps.tetoDeEmailPorPasta }) },
+        portao,
+        { config: conta.config, senha, caExtra: ambiente.caExtra, janelaDias: conta.janelaDias, agora, conhecido: conhecidoDaConta(deps.banco, conta.id), ...(deps.tetoDeEmailPorPasta === undefined ? {} : { teto: deps.tetoDeEmailPorPasta }) },
         AbortSignal.any([sinal, fim.signal]),
       );
       return lida.ok ? ok(lida.coleta) : falhaDaLeitura(lida, sinal);
     },
-    lerCorpo(local, sinal) {
-      const vez = leituraDoCorpo.then(() => lerCorpoAgora(local, sinal));
-      leituraDoCorpo = vez.catch(() => {});
-      return vez;
+    async lerCorpo(local, sinal) {
+      const preparo = await prepararLeitura();
+      if (!preparo.ok) return preparo;
+      const senha = preparo.dados;
+      const lido = await lerCorpoDoEmail(portao, { config: conta.config, senha, caExtra: ambiente.caExtra, ...local }, sinal === undefined ? fim.signal : AbortSignal.any([sinal, fim.signal]));
+      if (lido.ok) return ok(lido.corpo);
+      if (lido.motivo === "nao_encontrado") return falha("nao_encontrado", "Este e-mail não está mais nesta pasta do servidor. Sincronize e liste de novo.");
+      return falhaDaLeitura(lido, sinal);
     },
     ajustar(mudanca) {
       conta = { ...conta, ...mudanca };
       opcoes.aoMudar();
     },
     async agir(acao, dados) {
+      if (acao === "testar") return recusaPelaEspera(acao, conta.config) ?? pedir(motor, acao, { tipo: "pedido_testar" });
       if (acao !== "conectar") return pedir(motor, acao, { tipo: `pedido_${acao}` });
       const entrada = lerEntrada(conta, dados);
       if (entrada === null) return falha("entrada_invalida", "Informe a senha e, se mudou, servidor, porta e segurança (tls ou starttls).");
-      return pedir(motor, acao, { tipo: "pedido_conectar", entrada });
+      // O servidor do pedido: trocar servidor ou porta no formulário é outro servidor, fora desta espera.
+      return recusaPelaEspera(acao, entrada.config) ?? pedir(motor, acao, { tipo: "pedido_conectar", entrada });
     },
     reconciliar,
     parar: () => fim.abort(),

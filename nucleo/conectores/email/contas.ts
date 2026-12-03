@@ -22,6 +22,7 @@ import {
   lerIdContaEmail,
   lerRotulo,
   ok,
+  servidorEmEspera,
   type Acao,
   type ColetaDaConta,
   type ContaEmail,
@@ -87,7 +88,7 @@ export interface ContasDeEmail {
 }
 
 export function criarContasDeEmail(deps: Dependencias, aoMudar: () => void): ContasDeEmail {
-  const { banco, cofre, ambiente } = deps;
+  const { banco, cofre, ambiente, portaoDoEmail: portao } = deps;
   const cascas = new Map<IdContaEmail, CascaDaConta>();
   let pulado = lerEmailPulado(banco);
   /** A conta que veio da conta única antiga, enquanto a senha dela não saiu da chave `email.senha`. */
@@ -139,7 +140,8 @@ export function criarContasDeEmail(deps: Dependencias, aoMudar: () => void): Con
   }
 
   function comEstado(casca: CascaDaConta): ContaEmailComEstado {
-    return { ...casca.conta(), estado: casca.motor.estado() };
+    const conta = casca.conta();
+    return { ...conta, estado: casca.motor.estado(), proximaTentativaEm: portao.esperaAte(conta.config) };
   }
 
   function achar(id: string): CascaDaConta | null {
@@ -190,6 +192,9 @@ export function criarContasDeEmail(deps: Dependencias, aoMudar: () => void): Con
           const pedido = await repetido.agir("conectar", { senha, servidor, porta, seguranca });
           return pedido.ok ? ok(comEstado(repetido)) : pedido;
         }
+        // A conta nova já começa testando: com o servidor em espera, ela nem é criada.
+        const ate = portao.esperaAte(conta.config);
+        if (ate !== null) return servidorEmEspera(ate);
         const inserida = inserirContaEmail(banco, conta, ambiente.agora());
         if (!inserida.ok) return inserida;
         pulado = false;

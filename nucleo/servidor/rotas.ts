@@ -161,6 +161,8 @@ export interface ContaNoDiagnostico {
   readonly janelaDias: JanelaDias;
   readonly fase: string;
   readonly acoes: readonly Acao[];
+  /** O servidor da conta está em espera até aqui. `null` fora da espera. */
+  readonly proximaTentativaEm: Instante | null;
 }
 
 /** O último backup diário. Falha de backup não derruba o servidor: vira `aviso` aqui. */

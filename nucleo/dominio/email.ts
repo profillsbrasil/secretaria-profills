@@ -10,6 +10,7 @@ import {
   type Pedido,
   type Transicao,
 } from "./maquina";
+import type { FalhaEmEspera } from "./email-espera";
 import type {
   ConfigEmail,
   EnderecoEmail,
@@ -24,10 +25,11 @@ import type {
 
 export type FalhaDoImap = "senha_recusada" | "senha_de_app_exigida" | "servidor_inacessivel" | "certificado_invalido";
 
-/** Login, `STATUS INBOX` e logout. É o que a casca do IMAP devolve. */
+/** Login, `STATUS INBOX` e logout. É o que a casca do IMAP devolve. `em_espera` não abriu conexão. */
 export type ResultadoDoTesteImap =
   | { readonly ok: true; readonly mensagens: number; readonly naoLidas: number }
-  | { readonly ok: false; readonly motivo: FalhaDoImap; readonly detalhe: TextoExterno };
+  | { readonly ok: false; readonly motivo: FalhaDoImap; readonly detalhe: TextoExterno }
+  | FalhaEmEspera;
 
 export type SondagemEmail =
   | { readonly senha: "ausente" }
@@ -128,6 +130,8 @@ function aplicarSondagem(estado: EstadoEmail, resultado: SondagemEmail, agora: I
     return { estado: DESCONECTADO, efeitos: [{ tipo: "gravar", estado: DESCONECTADO }, { tipo: "apagar_senha" }] };
   }
   const teste = resultado.resultado;
+  // Sem conexão por causa da espera do servidor: nada novo sobre a senha.
+  if (!teste.ok && teste.motivo === "em_espera") return parado(estado);
   if (teste.ok) {
     const novo: EstadoDuravel<"email"> = {
       fase: "conectado",

@@ -113,6 +113,7 @@ describe("visões do estado", () => {
         config,
         janelaDias: 30,
         estado: { fase: "atencao", problema: { codigo: "email_senha_recusada", desde: AGORA } },
+        proximaTentativaEm: null,
       },
     ],
   };

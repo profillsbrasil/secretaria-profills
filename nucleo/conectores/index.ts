@@ -38,6 +38,7 @@ import { lerAtendimentos } from "./atendimentos";
 import { criarCascaCrm } from "./crm/casca";
 import type { Dependencias } from "./dependencias";
 import { criarContasDeEmail } from "./email/contas";
+import { criarPortao } from "./email/portao";
 import { criarSincronizador, esperaPedidaNaRodada, type AndamentoDaSincronizacao, type OpcoesDaSincronizacao, type Sincronizacao } from "./sincronizacao";
 import { temporizadorPadrao, type Temporizador } from "./motor";
 import { criarCascaWhatsapp, type OpcoesDasConversas } from "./whatsapp/casca";
@@ -161,8 +162,11 @@ export interface OpcoesDosConectores {
   /** Supervisor com outra política de reinício. Os conectores o encerram em `parar()`. */
   readonly supervisor?: Supervisor;
   readonly armar?: Temporizador;
-  /** Só o teste troca: o teto de e-mails por pasta e por rodada, e o prazo da rodada de sincronização. */
-  readonly limites?: { readonly tetoDeEmailPorPasta?: number; readonly prazoDaRodadaMs?: number };
+  /**
+   * Só o teste troca: o teto de e-mails por pasta e por rodada, o prazo da rodada de sincronização e o intervalo
+   * entre duas conexões ao mesmo servidor de e-mail (`INTERVALO_ENTRE_CONEXOES_MS`).
+   */
+  readonly limites?: { readonly tetoDeEmailPorPasta?: number; readonly prazoDaRodadaMs?: number; readonly intervaloEntreConexoesDeEmailMs?: number };
   /** Prazo de `atendimentosDesde`, em ms. O padrão é 60 s. */
   readonly prazoDosAtendimentosMs?: number;
   /**
@@ -180,6 +184,9 @@ export interface OpcoesDosConectores {
 export function criarConectores(ambiente: Ambiente, banco: BancoAberto, cofre: Cofre, opcoes: OpcoesDosConectores = {}): Conectores {
   const registro = opcoes.registro ?? registroPadrao;
   const supervisor = opcoes.supervisor ?? criarSupervisor({ plataforma: ambiente.plataforma, registro });
+  const ouvintes = new Set<(estados: RetratoDosConectores) => void>();
+  let parando: Promise<void> | null = null;
+  const limites = opcoes.limites ?? {};
   const deps: Dependencias = {
     ambiente,
     banco,
@@ -187,10 +194,14 @@ export function criarConectores(ambiente: Ambiente, banco: BancoAberto, cofre: C
     supervisor,
     registro,
     armar: opcoes.armar ?? temporizadorPadrao,
-    ...(opcoes.limites?.tetoDeEmailPorPasta === undefined ? {} : { tetoDeEmailPorPasta: opcoes.limites.tetoDeEmailPorPasta }),
+    portaoDoEmail: criarPortao({
+      banco,
+      agora: ambiente.agora,
+      aoMudar: avisar,
+      ...(limites.intervaloEntreConexoesDeEmailMs === undefined ? {} : { intervaloMs: limites.intervaloEntreConexoesDeEmailMs }),
+    }),
+    ...(limites.tetoDeEmailPorPasta === undefined ? {} : { tetoDeEmailPorPasta: limites.tetoDeEmailPorPasta }),
   };
-  const ouvintes = new Set<(estados: RetratoDosConectores) => void>();
-  let parando: Promise<void> | null = null;
 
   function avisar(): void {
     const retrato = estado();

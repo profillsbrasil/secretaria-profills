@@ -39,7 +39,7 @@ type Cena = (agora: Instante) => Partial<RetratoDosConectores>;
 /** Uma conta "Profills" no estado pedido. */
 function umaConta(estado: EstadoEmail): EstadoDoEmail {
   const id = "00000000-0000-4000-8000-000000000001" as IdContaEmail;
-  return { pulado: false, contas: [{ id, rotulo: "Profills", provedor: "profills", config, janelaDias: 30, estado }] };
+  return { pulado: false, contas: [{ id, rotulo: "Profills", provedor: "profills", config, janelaDias: 30, estado, proximaTentativaEm: null }] };
 }
 
 const minutosAtras = (agora: Instante, minutos: number) => somar(agora, -minutos * 60_000);
@@ -48,7 +48,7 @@ const idDaConta = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(1
 
 function contaDe(n: number, rotulo: string, provedor: ProvedorEmail, endereco: string, estado: EstadoEmail): ContaEmailComEstado {
   const servidor = provedor === "gmail" ? "imap.gmail.com" : provedor === "profills" ? "imap.kinghost.net" : "imap.exemplo.com.br";
-  return { id: idDaConta(n), rotulo, provedor, config: { endereco: lerEnderecoEmail(endereco)!, servidor, porta: 993, seguranca: "tls" }, janelaDias: 30, estado };
+  return { id: idDaConta(n), rotulo, provedor, config: { endereco: lerEnderecoEmail(endereco)!, servidor, porta: 993, seguranca: "tls" }, janelaDias: 30, estado, proximaTentativaEm: null };
 }
 
 const conectada = (agora: Instante, minutos = 2): EstadoEmail => ({ fase: "conectado", verificadoEm: minutosAtras(agora, minutos), caixaDeEntrada: { mensagens: 1250, naoLidas: 7 } });
@@ -107,6 +107,7 @@ const CENAS_DE_FASE = {
           config: { endereco: lerEnderecoEmail("vendedor@gmail.com")!, servidor: "imap.gmail.com", porta: 993, seguranca: "tls" },
           janelaDias: 90,
           estado: { fase: "atencao", problema: { codigo: "email_gmail_senha_de_app", desde: minutosAtras(agora, 5) } },
+          proximaTentativaEm: null,
         },
       ],
     },

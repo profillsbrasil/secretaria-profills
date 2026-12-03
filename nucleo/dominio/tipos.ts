@@ -300,6 +300,8 @@ export interface ContaEmail {
 
 export interface ContaEmailComEstado extends ContaEmail {
   readonly estado: EstadoEmail;
+  /** O servidor da conta não respondeu, e a Secretária não abre conexão com ele antes disto. `null` fora da espera. */
+  readonly proximaTentativaEm: Instante | null;
 }
 
 /** O e-mail inteiro. Opcional: sem conta ou pulado, nada aqui é problema. */

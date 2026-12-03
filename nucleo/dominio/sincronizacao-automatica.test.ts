@@ -27,7 +27,7 @@ const ID_A = "00000000-0000-4000-8000-00000000000a" as IdContaEmail;
 const ID_B = "00000000-0000-4000-8000-00000000000b" as IdContaEmail;
 
 function conta(id: IdContaEmail, estado: EstadoEmail): ContaEmailComEstado {
-  return { id, rotulo: id.slice(-1), provedor: "outro", config: { endereco: `${id.slice(-1)}@exemplo.com` as EnderecoEmail, servidor: "imap.exemplo.com", porta: 993, seguranca: "tls" }, janelaDias: 30, estado };
+  return { id, rotulo: id.slice(-1), provedor: "outro", config: { endereco: `${id.slice(-1)}@exemplo.com` as EnderecoEmail, servidor: "imap.exemplo.com", porta: 993, seguranca: "tls" }, janelaDias: 30, estado, proximaTentativaEm: null };
 }
 
 function retrato(parcial: { crm?: EstadoCrm; whatsapp?: EstadoWhatsapp; contas?: readonly ContaEmailComEstado[] } = {}): RetratoDosConectores {

@@ -17,6 +17,7 @@ import {
   type EnderecoCru,
   type FalhaDeLeitura,
   type FalhaDoImap,
+  type FalhaEmEspera,
   type Instante,
   type JanelaDias,
   type PastaDeEmail,
@@ -24,6 +25,7 @@ import {
   type ResultadoDoCorpo,
   type ResultadoDoTesteImap,
 } from "../../dominio";
+import type { DesfechoDaConexao, PortaoDoEmail } from "./portao";
 
 /** Cada espera cabe no prazo de 30 s que a máquina dá à fase `testando`. */
 const ESPERAS_MS = { conexao: 12_000, saudacao: 8_000, soquete: 15_000 } as const;
@@ -100,44 +102,68 @@ function falhaDe(erro: unknown, senha: Segredo): FalhaDeLeitura {
 }
 
 /**
- * Abre a conexão, roda o trabalho e fecha. O sinal de aborto fecha a conexão em voo, e o trabalho
- * que estava esperando o servidor falha. Falha vira `FalhaDoImap`, sem a senha no texto.
+ * Falha de DNS ou da rede desta máquina. O `imapflow` 2.11.0 rejeita o `connect` com o erro do
+ * soquete como veio do runtime, com o código do sistema em `code`.
  */
-async function comConexao<T>(
+const SEM_REDE = new Set(["ENOTFOUND", "EAI_AGAIN", "ENETUNREACH", "ENETDOWN"]);
+
+/** `logado`: o `connect` do `imapflow` só resolve depois do login, e o servidor que aceitou a senha respondeu. */
+function desfechoDe(erro: unknown, falha: FalhaDeLeitura, sinal: AbortSignal | undefined, logado: boolean): DesfechoDaConexao {
+  if (sinal?.aborted === true) return "cortada";
+  if (logado || falha.motivo !== "servidor_inacessivel") return "respondeu";
+  return SEM_REDE.has(codigoDe((erro ?? {}) as ErroDoImap)) ? "sem_rede" : "nao_respondeu";
+}
+
+type ComConexao<T> = { readonly ok: true; readonly valor: T } | FalhaDeLeitura | FalhaEmEspera;
+
+/**
+ * Passa pelo portão do servidor, abre a conexão, roda o trabalho e fecha. É o único lugar que abre
+ * conexão IMAP. O sinal de aborto fecha a conexão em voo, e o trabalho que estava esperando o
+ * servidor falha. Falha vira `FalhaDoImap`, sem a senha no texto.
+ */
+function comConexao<T>(
+  portao: PortaoDoEmail,
   config: ConfigEmail,
   senha: Segredo,
   caExtra: string | null,
   sinal: AbortSignal | undefined,
   trabalho: (cliente: ImapFlow) => Promise<T>,
-): Promise<{ readonly ok: true; readonly valor: T } | FalhaDeLeitura> {
-  let cliente: ImapFlow | null = null;
-  const abortar = () => cliente?.close();
-  sinal?.addEventListener("abort", abortar, { once: true });
-  try {
-    if (sinal?.aborted) throw new Error("leitura cancelada");
-    cliente = criarCliente(config, senha, caExtra);
-    await cliente.connect();
-    const valor = await trabalho(cliente);
-    await cliente.logout().catch(() => {});
-    return { ok: true, valor };
-  } catch (erro) {
-    cliente?.close();
-    return falhaDe(erro, senha);
-  } finally {
-    sinal?.removeEventListener("abort", abortar);
-  }
+): Promise<ComConexao<T>> {
+  return portao.passar<{ readonly ok: true; readonly valor: T } | FalhaDeLeitura>(config, sinal, async () => {
+    let cliente: ImapFlow | null = null;
+    let logado = false;
+    const abortar = () => cliente?.close();
+    sinal?.addEventListener("abort", abortar, { once: true });
+    try {
+      // O portão chama mesmo com o sinal cortado na fila: aqui a conexão nem abre.
+      if (sinal?.aborted) throw new Error("leitura cancelada");
+      cliente = criarCliente(config, senha, caExtra);
+      await cliente.connect();
+      logado = true;
+      const valor = await trabalho(cliente);
+      await cliente.logout().catch(() => {});
+      return { resultado: { ok: true, valor }, desfecho: "respondeu" };
+    } catch (erro) {
+      cliente?.close();
+      const falha = falhaDe(erro, senha);
+      return { resultado: falha, desfecho: desfechoDe(erro, falha, sinal, logado) };
+    } finally {
+      sinal?.removeEventListener("abort", abortar);
+    }
+  });
 }
 
 /**
  * Login, `STATUS INBOX (MESSAGES UNSEEN)` e logout. Não lê mensagem.
  */
 export async function testarImap(
+  portao: PortaoDoEmail,
   config: ConfigEmail,
   senha: Segredo,
   caExtra: string | null,
   sinal?: AbortSignal,
 ): Promise<ResultadoDoTesteImap> {
-  const feito = await comConexao(config, senha, caExtra, sinal, (cliente) => cliente.status("INBOX", { messages: true, unseen: true }));
+  const feito = await comConexao(portao, config, senha, caExtra, sinal, (cliente) => cliente.status("INBOX", { messages: true, unseen: true }));
   if (!feito.ok) return feito;
   const caixa = feito.valor;
   if (caixa === false) return { ok: false, motivo: "servidor_inacessivel", detalhe: textoExterno("o servidor não informou a caixa de entrada") };
@@ -234,9 +260,9 @@ async function coletarPasta(
  * mais novos para os mais antigos, até o teto. Não lê corpo. O que sumiu do servidor continua no
  * banco até sair da janela.
  */
-export async function coletarCabecalhos(entrada: EntradaDaColeta, sinal?: AbortSignal): Promise<ResultadoDaColeta> {
+export async function coletarCabecalhos(portao: PortaoDoEmail, entrada: EntradaDaColeta, sinal?: AbortSignal): Promise<ResultadoDaColeta> {
   const corte = corteDaJanela(entrada.agora, entrada.janelaDias);
-  const feito = await comConexao(entrada.config, entrada.senha, entrada.caExtra, sinal, async (cliente) => {
+  const feito = await comConexao(portao, entrada.config, entrada.senha, entrada.caExtra, sinal, async (cliente) => {
     const pastas = await cliente.list();
     const enviados = pastas.find((pasta) => pasta.specialUse === "\\Sent");
     const alvos = [{ pasta: "entrada" as const, caminho: "INBOX" }, ...(enviados === undefined ? [] : [{ pasta: "enviados" as const, caminho: enviados.path }])];
@@ -280,8 +306,8 @@ async function lerTexto(conteudo: AsyncIterable<unknown>): Promise<Buffer> {
  * `UIDVALIDITY`, escolhe a primeira parte `text/plain` que não é anexo e, sem ela, a primeira
  * `text/html`, e baixa até `MAXIMO_DO_CORPO_BYTES`. Nada de anexo. O texto não é guardado aqui.
  */
-export async function lerCorpoDoEmail(entrada: EntradaDoCorpo, sinal?: AbortSignal): Promise<ResultadoDoCorpo> {
-  const feito = await comConexao(entrada.config, entrada.senha, entrada.caExtra, sinal, async (cliente): Promise<CorpoLido | null> => {
+export async function lerCorpoDoEmail(portao: PortaoDoEmail, entrada: EntradaDoCorpo, sinal?: AbortSignal): Promise<ResultadoDoCorpo> {
+  const feito = await comConexao(portao, entrada.config, entrada.senha, entrada.caExtra, sinal, async (cliente): Promise<CorpoLido | null> => {
     const trava = await cliente.getMailboxLock(entrada.caminho, { readOnly: true });
     try {
       const caixa = cliente.mailbox;
