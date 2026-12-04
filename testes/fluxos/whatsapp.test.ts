@@ -624,10 +624,13 @@ describe("WhatsApp: leituras do servidor, em tipos de domínio", () => {
     const ultimas = await conectores.ultimasMensagens(CLIENTE, 2);
     expect(ultimas).toMatchObject({
       ok: true,
-      dados: [
-        { id: "3EB0CANARIO004", conversa: CLIENTE, daConta: true, em: "2026-11-13T12:00:04.000Z", especie: "texto", texto: "mensagem 4", sinais: [] },
-        { id: "3EB0CANARIO003", daConta: false, texto: "mensagem 3" },
-      ],
+      dados: {
+        mensagens: [
+          { id: "3EB0CANARIO004", conversa: CLIENTE, daConta: true, em: "2026-11-13T12:00:04.000Z", especie: "texto", texto: "mensagem 4", sinais: [] },
+          { id: "3EB0CANARIO003", daConta: false, texto: "mensagem 3" },
+        ],
+        ilegiveis: 0,
+      },
     });
     expect(b.chamadas().at(-1)?.args).toEqual(["--read-only", "--json", "messages", "list", `--chat=${CLIENTE}`, "--limit=2", "--"]);
     expect((await conectores.ultimasMensagens(CLIENTE)).ok).toBe(true);

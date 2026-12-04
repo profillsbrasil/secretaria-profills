@@ -220,3 +220,55 @@ export function mensagemParaOPainel(mensagem: Mensagem): MensagemParaOPainel {
   const texto = cortarParaOPainel(partes.join("\n")).texto;
   return { id: mensagem.id, conversa: mensagem.conversa, daConta: mensagem.daConta, em: mensagem.em, sinais: mensagem.sinais, texto };
 }
+
+/** Quantas mensagens o painel mostra ao abrir uma conversa. */
+export const MENSAGENS_DA_CONVERSA_PARA_LER = 20;
+
+/** Por que uma mensagem chega sem texto: mídia sem legenda nem arquivo, figurinha, apagada, aviso do WhatsApp sem conteúdo, ou reação sem emoji. */
+export type MotivoSemTexto = Exclude<EspecieDeMensagem, "texto">;
+
+/** Uma mensagem da conversa que o vendedor abre no painel. Só a sessão do painel a recebe. */
+export interface MensagemParaLer {
+  readonly id: string;
+  readonly em: Instante;
+  /** O vendedor enviou. */
+  readonly daConta: boolean;
+  readonly especie: EspecieDeMensagem;
+  /** `image`, `audio`, `video`, `document`: o tipo da mídia, também quando ela tem legenda. */
+  readonly midia: string | null;
+  /** O texto como `mensagemParaOPainel` o monta, cada invisível marcado. `null` sem nada para ler, e aí `semTexto` diz por quê. */
+  readonly texto: string | null;
+  readonly semTexto: MotivoSemTexto | null;
+  /** Os sinais de injeção da mensagem. Vazio fora da quarentena; com sinal, o painel mostra o texto como mensagem retida. */
+  readonly sinais: readonly Sinal[];
+}
+
+/** As últimas mensagens de uma conversa, da mais antiga para a mais nova. */
+export interface ConversaParaLer {
+  /** JID da conversa. */
+  readonly conversa: string;
+  readonly mensagens: readonly MensagemParaLer[];
+  /** Mensagens que o wacli devolveu com id, JID ou data fora da regra e que ficaram de fora. */
+  readonly ilegiveis: number;
+}
+
+export function mensagemParaLer(mensagem: Mensagem): MensagemParaLer {
+  const { texto, sinais } = mensagemParaOPainel(mensagem);
+  const legivel = texto.trim() !== "";
+  const { especie } = mensagem;
+  return {
+    id: mensagem.id,
+    em: mensagem.em,
+    daConta: mensagem.daConta,
+    especie,
+    midia: mensagem.midia,
+    texto: legivel ? texto : null,
+    semTexto: legivel ? null : especie === "texto" ? "sistema" : especie,
+    sinais,
+  };
+}
+
+/** `mensagens` vem do wacli da mais nova para a mais antiga; o painel lê de cima para baixo, da mais antiga para a mais nova. */
+export function conversaParaLer(conversa: string, mensagens: readonly Mensagem[], ilegiveis: number): ConversaParaLer {
+  return { conversa, mensagens: [...mensagens].reverse().map(mensagemParaLer), ilegiveis };
+}
