@@ -86,7 +86,7 @@ export type ConteudoDoBloco =
     }
   | { readonly leitura: "nao_lido"; readonly fonte: FonteDoBloco; readonly motivo: MotivoSemLeitura };
 
-export const IDS_DOS_BLOCOS = ["fazer-hoje", "sem-data", "aprovar", "responder", "propostas", "esperando-cliente", "sem-atendimento"] as const;
+export const IDS_DOS_BLOCOS = ["fazer-hoje", "agenda", "sem-data", "aprovar", "responder", "propostas", "esperando-cliente", "sem-atendimento"] as const;
 export type IdDoBloco = (typeof IDS_DOS_BLOCOS)[number];
 
 /**
@@ -212,22 +212,26 @@ export const BLOCOS: readonly DefinicaoDoBloco[] = [
     id: "fazer-hoje",
     nome: "Fazer hoje",
     origem: "local",
-    dica: () => "Tarefas e compromissos",
+    dica: () => "Tarefas de hoje e atrasadas",
     vazio: "Nada para hoje.",
     montar(dia) {
       const atrasadas = dia.fazer_hoje.filter((t) => t.situacao === "atrasada");
       const deHoje = dia.fazer_hoje.filter((t) => t.situacao === "hoje");
+      const itens = [...atrasadas, ...deHoje].map((tarefa): ItemDoDia => ({ tipo: "tarefa", chave: `tarefa:${tarefa.id}`, tarefa }));
+      return { leitura: "lido", itens, notas: [] };
+    },
+  },
+  {
+    id: "agenda",
+    nome: "Agenda de hoje",
+    origem: "crm",
+    dica: () => "Compromissos de hoje, no CRM",
+    vazio: "Nenhum compromisso hoje no CRM.",
+    montar(dia) {
       const agenda = dia.compromissos_de_hoje;
-      const itens: ItemDoDia[] = [
-        ...atrasadas.map((tarefa) => ({ tipo: "tarefa" as const, chave: `tarefa:${tarefa.id}`, tarefa })),
-        ...deHoje.map((tarefa) => ({ tipo: "tarefa" as const, chave: `tarefa:${tarefa.id}`, tarefa })),
-        ...agenda.itens.map((compromisso) => ({ tipo: "compromisso" as const, chave: `compromisso:${compromisso.id}`, compromisso })),
-      ];
-      // As tarefas são locais e sempre lidas; só a parte da agenda depende do CRM.
-      const notas = ehMotivoSemLeitura(agenda.motivo)
-        ? [`Compromissos do CRM: ${MOTIVOS[agenda.motivo].texto}`]
-        : [...(agenda.cortado ? [NOTA_DO_CORTE] : []), ...notaDoCadastroIncompleto(agenda)];
-      return { leitura: "lido", itens, notas };
+      if (ehMotivoSemLeitura(agenda.motivo)) return { leitura: "nao_lido", fonte: "crm", motivo: agenda.motivo };
+      const itens = agenda.itens.map((compromisso): ItemDoDia => ({ tipo: "compromisso", chave: `compromisso:${compromisso.id}`, compromisso }));
+      return { leitura: "lido", itens, notas: [...(agenda.cortado ? [NOTA_DO_CORTE] : []), ...notaDoCadastroIncompleto(agenda)] };
     },
   },
   {
@@ -461,14 +465,14 @@ function frasePorExtenso(nomes: readonly string[]): string {
   return lista.charAt(0).toUpperCase() + lista.slice(1);
 }
 
-/** O bloco sem leitura diz o motivo no corpo; Fazer hoje, na nota dos compromissos. */
+/** O bloco sem leitura diz o motivo no corpo. */
 function cartaoDizOMotivo(dia: MeuDia, lista: ListaDoDia, fonte: FonteDoBloco): boolean {
   switch (lista) {
     case "propostas":
       return fonte === "crm" && ehMotivoSemLeitura(dia.propostas_abertas.motivo);
     case "sem-atendimento":
       return fonte === "crm" && ehMotivoSemLeitura(dia.clientes_sem_atendimento.motivo);
-    case "fazer-hoje":
+    case "agenda":
       return fonte === "crm" && ehMotivoSemLeitura(dia.compromissos_de_hoje.motivo);
     case "responder":
       return fonte === "whatsapp" && blocoSemLeitura(dia.responder);

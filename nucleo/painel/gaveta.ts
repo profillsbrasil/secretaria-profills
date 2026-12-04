@@ -7,6 +7,7 @@ import type { ItemDoDia } from "./meu-dia";
  */
 export type GavetaDoDia =
   | { readonly tipo: "tarefa"; readonly id: string }
+  | { readonly tipo: "compromisso"; readonly id: number }
   | { readonly tipo: "cartao"; readonly id: string }
   | { readonly tipo: "escolher"; readonly canal: CanalDeVinculo; readonly chave: string }
   | { readonly tipo: "quarentena"; readonly canal: "whatsapp"; readonly chave: string }
@@ -19,6 +20,8 @@ export function gavetaDoItem(item: ItemDoDia): GavetaDoDia | null {
   switch (item.tipo) {
     case "tarefa":
       return { tipo: "tarefa", id: item.tarefa.id };
+    case "compromisso":
+      return { tipo: "compromisso", id: item.compromisso.id };
     case "aprovar":
       return { tipo: "cartao", id: item.escrita.id };
     case "responder":

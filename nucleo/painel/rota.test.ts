@@ -7,6 +7,7 @@ const agora = new Date("2026-11-11T12:00:00Z");
 describe("rota por hash", () => {
   test.each<[string, Rota]>([
     ["#/meu-dia", { tela: "meu-dia" }],
+    ["#/meu-dia/agenda", { tela: "meu-dia", lista: "agenda" }],
     ["#/tarefas", { tela: "tarefas" }],
     ["#/tarefas/nova", { tela: "nova" }],
     ["#/tarefas/3f2b-11", { tela: "tarefa", id: "3f2b-11" }],

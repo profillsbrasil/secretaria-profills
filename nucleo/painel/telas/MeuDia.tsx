@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Check, ExternalLink, EyeOff, Mail, MessageSquareWarning, Plus, Undo2, Users } from "lucide-react";
+import { ArrowLeftRight, Check, ExternalLink, Eye, EyeOff, Mail, MessageSquareWarning, Plus, Undo2, Users } from "lucide-react";
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { chaveDoItem, type CanalDeVinculo, type ClienteSemAtendimento, type Compromisso, type Dia, type EstadoPainel, type NaoClienteDoDia, type PropostaAberta } from "../../dominio";
 import type { MeuDia as DadosDoDia } from "../../tarefas";
@@ -23,6 +23,7 @@ import {
   listaEscolhida,
   cidadeDoCliente,
   fantasiaDoCliente,
+  horaDe,
   montarBlocos,
   resumoDaSincronizacao,
   rotuloDaSincronizacao,
@@ -62,10 +63,11 @@ import {
   type RespostaDaEscolha,
 } from "../conversas";
 import { LinhaDaTarefa } from "./AcoesDaTarefa";
-import { NOMES_DAS_ACOES_DE_ESCRITA, acoesDaLinha, nomeDoCliente, fraseDoPortao, motivoDoAprovar, selosDoCartao, vistaDoBotao, type AcaoDeDecisao, type AcaoDoCartao, type PortaoDoCrm } from "../aprovar";
+import { NOMES_DAS_ACOES_DE_ESCRITA, nomeDoTipoDeCompromisso, acoesDaLinha, nomeDoCliente, fraseDoPortao, motivoDoAprovar, selosDoCartao, vistaDoBotao, type AcaoDeDecisao, type AcaoDoCartao, type PortaoDoCrm } from "../aprovar";
 import { AvisoFlutuante, BotaoDoMotivo, CabecalhoDaTela, ErroDeCarga, api, useExecutor, type Carga, type Executor } from "./comum";
 import { BotaoDoCartao, GavetaDoCartao } from "./GavetaDoCartao";
 import { GavetaDaTarefa } from "./DetalheDaTarefa";
+import { GavetaDoCompromisso } from "./GavetaDoCompromisso";
 import type { PassoDaLista } from "./Gaveta";
 import { SeloDaLeituraNaTela } from "./Leitura";
 import { GavetasDasConversas } from "./GavetasDasConversas";
@@ -92,14 +94,36 @@ function AbrirNoCrm({ link }: { link: string | null }) {
   );
 }
 
-function LinhaDoCompromisso({ compromisso }: { compromisso: Compromisso }) {
-  return <LinhaEmColunas lista="fazer-hoje" celulas={[<p className="line-clamp-2">{compromisso.titulo}</p>, compromisso.cliente?.nome, textoDoCompromisso(compromisso)]} acoes={null} />;
+/** O compromisso da agenda do CRM: só Ver compromisso. Mudar a agenda é pelo agente. */
+function LinhaDoCompromisso({ compromisso, acoes }: { compromisso: Compromisso; acoes: AcoesDoDia }) {
+  return (
+    <LinhaEmColunas
+      lista="agenda"
+      celulas={[
+        <span className="tabular-nums">{horaDe(compromisso.inicio)}</span>,
+        <>
+          <p className="text-[15px] font-medium text-foreground">{compromisso.titulo}</p>
+          <p>{textoDoCompromisso(compromisso)}</p>
+        </>,
+        compromisso.cliente?.nome,
+        nomeDoTipoDeCompromisso(compromisso.tipo),
+      ]}
+      acoes={
+        <Button variant="outline" size="sm" onClick={() => acoes.verCompromisso(compromisso.id)}>
+          <Eye aria-hidden />
+          Ver compromisso
+        </Button>
+      }
+    />
+  );
 }
 
 export interface AcoesDoDia {
   readonly ocupado: boolean;
   /** Abre a gaveta da tarefa, com as notas e as ações dela. */
   verTarefa(id: string): void;
+  /** Abre a gaveta do compromisso da agenda do CRM, pelo id dele no CRM. */
+  verCompromisso(id: number): void;
   criarTarefa(alvo: AlvoDoDia): void;
   ignorar(alvo: AlvoDoDia, nome: string): void;
   desfazer(alvo: AlvoDoDia, nome: string): void;
@@ -388,7 +412,7 @@ export function LinhaDoItem({ item, hoje, executor, acoes, etiqueta = false }: {
     case "tarefa":
       return <LinhaDaTarefa tarefa={item.tarefa} hoje={hoje} executor={executor} ver={() => acoes.verTarefa(item.tarefa.id)} />;
     case "compromisso":
-      return <LinhaDoCompromisso compromisso={item.compromisso} />;
+      return <LinhaDoCompromisso compromisso={item.compromisso} acoes={acoes} />;
     case "proposta":
       return <LinhaDaProposta proposta={item.proposta} acoes={acoes} />;
     case "cliente":
@@ -678,6 +702,7 @@ function useAcoesDoDia(hoje: Dia | null, recarregar: () => void, executor: Execu
     fila,
     ocupado,
     verTarefa: (id) => abrir({ tipo: "tarefa", id }),
+    verCompromisso: (id) => abrir({ tipo: "compromisso", id }),
     criarTarefa: (alvo) => {
       const chave = alvo.tipo === "conversa" ? `conversa:${alvo.canal}:${alvo.id}` : `${alvo.tipo}:${alvo.id}`;
       const tarefaId = rascunhos.current.get(chave) ?? crypto.randomUUID();
@@ -845,6 +870,7 @@ export function MeuDia({ carga, mudancas, lista, sincronizacao, estado }: PropsD
       />
       <GavetaDoCartao id={aberta?.tipo === "cartao" ? aberta.id : null} mudancas={mudancas} fila={fila} fechar={fechar} passo={passo} />
       <GavetaDaTarefa id={aberta?.tipo === "tarefa" ? aberta.id : null} mudancas={mudancas} executor={executor} passo={passo} fechar={fechar} />
+      <GavetaDoCompromisso id={aberta?.tipo === "compromisso" ? aberta.id : null} agenda={dia?.compromissos_de_hoje.itens ?? []} passo={passo} fechar={fechar} />
       <AvisoFlutuante aviso={executor.aviso} fechar={executor.fecharAviso} />
     </div>
   );

@@ -22,6 +22,12 @@ const DA_TAREFA = [TAREFA, CLIENTE, PRAZO] as const;
 
 export const COLUNAS = {
   "fazer-hoje": DA_TAREFA,
+  agenda: [
+    { titulo: "Hora", largura: "minmax(4rem,max-content)" },
+    { titulo: "Compromisso", largura: "minmax(12rem,2fr)" },
+    CLIENTE,
+    { titulo: "Tipo", largura: "minmax(6rem,max-content)" },
+  ],
   "sem-data": DA_TAREFA,
   aprovar: [
     { titulo: "O que é", largura: "minmax(9rem,1fr)" },

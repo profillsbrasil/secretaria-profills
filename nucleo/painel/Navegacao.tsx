@@ -1,6 +1,7 @@
 import {
   Calendar,
   CalendarCheck,
+  CalendarClock,
   ChevronUp,
   CircleCheck,
   FileText,
@@ -33,6 +34,7 @@ import { hashDaRota } from "./rota";
 
 const ICONES_DOS_BLOCOS: { readonly [B in IdDoBloco]: LucideIcon } = {
   "fazer-hoje": CircleCheck,
+  agenda: CalendarClock,
   "sem-data": Calendar,
   aprovar: Inbox,
   responder: MessageCircle,

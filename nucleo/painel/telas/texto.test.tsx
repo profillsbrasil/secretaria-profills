@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { Dia, Instante } from "../../dominio";
 import type { Nota, Tarefa } from "../../tarefas";
 import { ListaDeNotas, MioloDaTarefa } from "./DetalheDaTarefa";
+import { MioloDoCompromisso } from "./GavetaDoCompromisso";
 import { AvisoFlutuante } from "./comum";
 import { LinhaDaTarefa } from "./AcoesDaTarefa";
 import { FiltroPorCanal, LinhaDoIgnorado, LinhaDoItem, NaoClientes } from "./MeuDia";
@@ -44,7 +45,7 @@ const tarefa: Tarefa = {
 const nota: Nota = { id: 1, tarefaId: "t1", texto: `${ATAQUE}\nsegunda linha`, autor: "agente", proximoPasso: ATAQUE, criadaEm: ISO };
 
 const fila: FilaDeAprovacao = { pedido: null, portao: null, abertos: new Map(), ver: () => {}, marcarAberto: () => {}, decidir: async () => null, editar: async () => null };
-const acoes = { fila, ocupado: false, verTarefa: () => {}, criarTarefa: () => {}, ignorar: () => {}, desfazer: () => {}, escolherCliente: () => {}, desfazerNaoCliente: () => {}, trocarCliente: () => {}, verMensagens: () => {}, verEmail: () => {} };
+const acoes = { fila, ocupado: false, verTarefa: () => {}, verCompromisso: () => {}, criarTarefa: () => {}, ignorar: () => {}, desfazer: () => {}, escolherCliente: () => {}, desfazerNaoCliente: () => {}, trocarCliente: () => {}, verMensagens: () => {}, verEmail: () => {} };
 const executor = { ocupado: false, aviso: null, executar: async () => true, avisar: () => {}, fecharAviso: () => {} };
 
 /** Só os links que o próprio painel monta, para a tela da tarefa, podem existir no HTML. */
@@ -95,6 +96,25 @@ describe("texto de tarefa e nota sai como texto", () => {
     const rodape = /<footer[^>]*>([\s\S]*)<\/footer>/.exec(html)?.[1] ?? "";
     const botoes = [...rodape.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/g)].map(([, miolo]) => (miolo ?? "").replace(/<[^>]+>/g, "").trim());
     expect(botoes).toEqual(["Descartar", "Adiar 1 dia", "Adiar 3 dias", "Adiar 7 dias", "Escolher outra data", "Concluir"]);
+  });
+
+  test("o compromisso da agenda: a hora, Ver compromisso e nada que leve ao CRM; a gaveta diz quando, o tipo e que a agenda é a do CRM", () => {
+    const compromisso = { id: 7, titulo: textoExterno("CANARIO reunião"), inicio: "2026-11-11T17:00:00.000Z" as InstanteDoCrm, fim: "2026-11-11T18:00:00.000Z" as InstanteDoCrm, tipo: textoExterno("client"), cliente: { id: 9201, nome: textoExterno("CANARIO Cliente 9201") } };
+    const linha = renderToStaticMarkup(<LinhaDoItem item={{ tipo: "compromisso", chave: "compromisso:7", compromisso }} hoje={HOJE} executor={executor} acoes={acoes} />);
+    expect(linha).toContain(">14h</span>");
+    expect(linha).toContain("Compromisso às 14h até 15h, no CRM");
+    expect(linha).toContain("Com cliente");
+    expect([...linha.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/g)].map(([, miolo]) => (miolo ?? "").replace(/<[^>]+>/g, ""))).toEqual(["Ver compromisso"]);
+    expect(linha).not.toContain("<a ");
+    const gaveta = renderToStaticMarkup(
+      <Sheet open>
+        <MioloDoCompromisso compromisso={compromisso} passo={null} fechar={() => {}} />
+      </Sheet>,
+    );
+    expect(gaveta).toContain(">Compromisso, no CRM</p>");
+    expect(gaveta).toContain("Hoje, 14h até 15h");
+    expect(gaveta).toContain("A agenda é a do CRM. Para marcar ou mudar um compromisso, peça ao seu agente.");
+    expect(gaveta).not.toContain("<a ");
   });
 
   test("a linha do dia mostra o selo do agente e o prazo atrasado", () => {

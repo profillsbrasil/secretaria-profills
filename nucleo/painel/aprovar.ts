@@ -215,6 +215,11 @@ export const CAMPOS_DO_CARTAO: { readonly [T in ToolDeEscrita]: { readonly [C in
 
 const TIPOS_DE_COMPROMISSO: { readonly [tipo: string]: string } = { client: "Com cliente", internal: "Interno", operational: "Operacional" };
 
+/** O tipo do compromisso em português; o que a tabela não conhece sai como o CRM mandou. */
+export function nomeDoTipoDeCompromisso(tipo: string): string {
+  return TIPOS_DE_COMPROMISSO[tipo] ?? tipo;
+}
+
 const SEMANA_DIA_MES = new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" });
 const MOMENTO = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})$/;
 

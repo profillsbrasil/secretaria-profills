@@ -161,9 +161,9 @@ const CONECTADO_WHATSAPP_COM_LEITURA: DadosDasConversas = { ...SEM_CONVERSAS, le
 const contagens = (d: MeuDia) => montarBlocos(d).map(({ definicao, conteudo }) => [definicao.id, contador(conteudo).texto]);
 
 describe("tabela de blocos", () => {
-  test("os blocos, nesta ordem, com a Fila de aprovação em terceiro e a dica dela", () => {
-    expect(BLOCOS.map((b) => b.nome)).toEqual(["Fazer hoje", "Sem data", "Fila de aprovação", "Responder", "Propostas abertas", "Esperando cliente", "Sem atendimento"]);
-    expect(BLOCOS[2]?.dica(dia())).toBe("O agente redigiu, você decide");
+  test("os blocos, nesta ordem, com a Agenda de hoje depois de Fazer hoje e a Fila de aprovação com a dica dela", () => {
+    expect(BLOCOS.map((b) => b.nome)).toEqual(["Fazer hoje", "Agenda de hoje", "Sem data", "Fila de aprovação", "Responder", "Propostas abertas", "Esperando cliente", "Sem atendimento"]);
+    expect(BLOCOS.find((b) => b.id === "aprovar")?.dica(dia())).toBe("O agente redigiu, você decide");
     expect(BLOCOS.map((b) => b.id)).toEqual([...IDS_DOS_BLOCOS]);
   });
 
@@ -172,12 +172,14 @@ describe("tabela de blocos", () => {
     expect(BLOCOS.filter((b) => b.id === "responder" || b.id === "esperando-cliente").map((b) => b.dica(d))).toEqual(["Clientes que falaram por último", "Você falou por último"]);
   });
 
-  test("Fazer hoje junta atrasadas, as de hoje e os compromissos do CRM", () => {
+  test("Fazer hoje junta as atrasadas e as de hoje; os compromissos do CRM ficam na Agenda de hoje, por hora", () => {
     const d = dia({ fazer_hoje: [doDia("h", "hoje"), doDia("a", "atrasada")] }, TUDO_LIDO);
-    const [fazer] = montarBlocos(d);
-    expect(fazer?.conteudo.leitura === "lido" && fazer.conteudo.itens.map((i) => i.chave)).toEqual(["tarefa:a", "tarefa:h", "compromisso:1", "compromisso:2"]);
+    const [fazer, agenda] = montarBlocos(d);
+    expect(fazer?.conteudo.leitura === "lido" && fazer.conteudo.itens.map((i) => i.chave)).toEqual(["tarefa:a", "tarefa:h"]);
+    expect(agenda?.conteudo.leitura === "lido" && agenda.conteudo.itens.map((i) => i.chave)).toEqual(["compromisso:1", "compromisso:2"]);
     expect(contagens(d)).toEqual([
-      ["fazer-hoje", "4"],
+      ["fazer-hoje", "2"],
+      ["agenda", "2"],
       ["sem-data", "0"],
       ["aprovar", "0"],
       ["responder", "–"],
@@ -191,6 +193,7 @@ describe("tabela de blocos", () => {
     const naoLido = dia({}, SEM_LEITURAS, NAO_LIBERADO);
     expect(contagens(naoLido)).toEqual([
       ["fazer-hoje", "0"],
+      ["agenda", "–"],
       ["sem-data", "0"],
       ["aprovar", "0"],
       ["responder", "–"],
@@ -207,10 +210,10 @@ describe("tabela de blocos", () => {
     expect(contador(lidasVazias!.conteudo)).toEqual({ texto: "0", apagado: true, falado: "0 itens" });
   });
 
-  test("Fazer hoje com a agenda sem leitura conta as tarefas e diz o motivo numa nota", () => {
-    const [fazer] = montarBlocos(dia({ fazer_hoje: [doDia("h", "hoje")] }, SEM_LEITURAS, { fase: "desconectado" }));
-    expect(fazer?.conteudo).toMatchObject({ leitura: "lido", notas: ["Compromissos do CRM: O CRM não está conectado."] });
-    expect(contador(fazer!.conteudo).texto).toBe("1");
+  test("com a agenda sem leitura, Fazer hoje conta as tarefas sem nota, e a Agenda de hoje diz o motivo", () => {
+    const [fazer, agenda] = montarBlocos(dia({ fazer_hoje: [doDia("h", "hoje")] }, SEM_LEITURAS, { fase: "desconectado" }));
+    expect(fazer?.conteudo).toEqual({ leitura: "lido", itens: [expect.objectContaining({ chave: "tarefa:h" })], notas: [] });
+    expect(agenda?.conteudo).toEqual({ leitura: "nao_lido", fonte: "crm", motivo: "crm_desconectado" });
   });
 
   test("propostas e clientes dizem quantos estão ignorados e quando o CRM tinha mais", () => {
@@ -234,7 +237,7 @@ describe("tabela de blocos", () => {
       const conteudo = blocos.find((b) => b.definicao.id === id)?.conteudo;
       return conteudo?.leitura === "lido" ? conteudo.notas : null;
     };
-    expect(notas("fazer-hoje")).toEqual(["1 item do CRM ficou de fora por cadastro incompleto. Corrija o cadastro no CRM."]);
+    expect(notas("agenda")).toEqual(["1 item do CRM ficou de fora por cadastro incompleto. Corrija o cadastro no CRM."]);
     expect(notas("propostas")).toEqual(["2 itens do CRM ficaram de fora por cadastro incompleto. Corrija o cadastro no CRM."]);
     expect(notas("sem-atendimento")).toEqual(["3 itens do CRM ficaram de fora por cadastro incompleto. Corrija o cadastro no CRM."]);
     const semFora = montarBlocos(dia({}, { ...TUDO_LIDO, carteira: { ...TUDO_LIDO.carteira!, cortado: false } }));
@@ -390,7 +393,7 @@ describe("rodapé e motivo do CRM", () => {
 
   test("o cartão que já diz o motivo do CRM não ganha a linha repetida embaixo", () => {
     const naoLiberado = dia({}, SEM_LEITURAS, NAO_LIBERADO, CONECTADO_WHATSAPP_COM_LEITURA);
-    for (const lista of ["fazer-hoje", "propostas", "sem-atendimento"] as const) expect(linhasSemLeitura(naoLiberado, lista)).toEqual([]);
+    for (const lista of ["agenda", "propostas", "sem-atendimento"] as const) expect(linhasSemLeitura(naoLiberado, lista)).toEqual([]);
   });
 });
 
@@ -601,7 +604,8 @@ describe("conversas do WhatsApp no Meu dia", () => {
 
   test("os contadores ficam na ordem do dono, com Responder e Esperando cliente entre os outros", () => {
     expect(contagens(doDia(cheio))).toEqual([
-      ["fazer-hoje", "2"],
+      ["fazer-hoje", "0"],
+      ["agenda", "2"],
       ["sem-data", "0"],
       ["aprovar", "0"],
       ["responder", "3"],
