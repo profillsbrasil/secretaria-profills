@@ -7,7 +7,7 @@ export function TextoMarcado({ texto }: { texto: string }) {
     <>
       {partesDoTexto(texto).map((parte, indice) =>
         parte.marca ? (
-          <mark key={indice} className="rounded-sm bg-destaque/20 px-1 font-mono text-xs text-destaque">
+          <mark key={indice} className="rounded-sm bg-destaque/20 px-1 font-mono text-sm text-destaque">
             {parte.texto}
           </mark>
         ) : (
@@ -21,7 +21,7 @@ export function TextoMarcado({ texto }: { texto: string }) {
 /** O bloco do texto de uma mensagem ou de um e-mail, com a quebra das linhas e das palavras longas. */
 export function TextoDaMensagem({ texto, className }: { texto: string; className?: string }) {
   return (
-    <div className={cn("rounded-lg border bg-sidebar px-3 py-2.5 text-sm leading-relaxed break-words whitespace-pre-wrap", className)}>
+    <div className={cn("rounded-lg border bg-sidebar px-3 py-2.5 text-base leading-relaxed break-words whitespace-pre-wrap", className)}>
       <TextoMarcado texto={texto} />
     </div>
   );

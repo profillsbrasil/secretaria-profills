@@ -1,15 +1,14 @@
 import { useEffect, useRef } from "react";
 import type { Compromisso } from "../../dominio";
-import { Button } from "@/components/ui/button";
 import { nomeDoTipoDeCompromisso } from "../aprovar";
 import { horaDe } from "../meu-dia";
-import { CabecalhoDaGaveta, CampoDaFicha, CorpoDaGaveta, Ficha, Gaveta, RodapeDaGaveta, type PassoDaLista } from "./Gaveta";
+import { BotaoFechar, CabecalhoDaGaveta, CampoDaFicha, CorpoDaGaveta, Ficha, Gaveta, RodapeDaGaveta, type PassoDaLista } from "./Gaveta";
 
-export function MioloDoCompromisso({ compromisso, passo, fechar }: { compromisso: Compromisso; passo: PassoDaLista | null; fechar: () => void }) {
+export function MioloDoCompromisso({ compromisso, passo }: { compromisso: Compromisso; passo: PassoDaLista | null }) {
   const fim = compromisso.fim === null ? "" : ` até ${horaDe(compromisso.fim)}`;
   return (
     <>
-      <CabecalhoDaGaveta tipo="Compromisso, no CRM" titulo={compromisso.titulo} passo={passo} />
+      <CabecalhoDaGaveta titulo={compromisso.titulo} passo={passo} />
       <CorpoDaGaveta>
         <Ficha>
           <CampoDaFicha rotulo="Quando">{`Hoje, ${horaDe(compromisso.inicio)}${fim}`}</CampoDaFicha>
@@ -19,9 +18,7 @@ export function MioloDoCompromisso({ compromisso, passo, fechar }: { compromisso
         <p className="leading-snug text-muted-foreground">A agenda é a do CRM. Para marcar ou mudar um compromisso, peça ao seu agente.</p>
       </CorpoDaGaveta>
       <RodapeDaGaveta>
-        <Button variant="outline" onClick={fechar}>
-          Fechar
-        </Button>
+        <BotaoFechar />
       </RodapeDaGaveta>
     </>
   );
@@ -43,7 +40,7 @@ export function GavetaDoCompromisso({ id, agenda, passo, fechar }: { id: number 
 
   return (
     <Gaveta aberta={compromisso !== null} fechar={fechar}>
-      {mostrado !== null && <MioloDoCompromisso compromisso={mostrado} passo={compromisso === null ? null : passo} fechar={fechar} />}
+      {mostrado !== null && <MioloDoCompromisso compromisso={mostrado} passo={compromisso === null ? null : passo} />}
     </Gaveta>
   );
 }

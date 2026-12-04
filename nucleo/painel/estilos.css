@@ -34,6 +34,8 @@
   --ring: #3fc4a2;
   --primary: #3fc4a2;
   --primary-foreground: #0f241e;
+  /* O verde do texto do selo: mais claro que o primário, para ler sobre o selo e sobre a linha marcada (4,5:1). */
+  --selo-ok: #7fdcc3;
   --destaque: #efac8d;
   --destructive: #f4a08c;
   --destructive-foreground: #2a1410;
@@ -68,6 +70,7 @@
   --color-ring: var(--ring);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-selo-ok: var(--selo-ok);
   --color-destaque: var(--destaque);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);

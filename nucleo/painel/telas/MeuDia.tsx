@@ -66,7 +66,7 @@ import { GavetaDoCompromisso } from "./GavetaDoCompromisso";
 import { GavetaDosIgnorados } from "./GavetaDosIgnorados";
 import type { PassoDaLista } from "./Gaveta";
 import { SeloDaLeituraNaTela } from "./Leitura";
-import { GavetasDasConversas } from "./GavetasDasConversas";
+import { GavetasDasConversas, type AcoesDaGavetaDaConversa } from "./GavetasDasConversas";
 import { LinhaEmColunas, ListaEmColunas } from "./Lista";
 import { useFila, type FilaDeAprovacao } from "./useFila";
 
@@ -139,18 +139,21 @@ export interface AcoesDoDia {
   readonly fila: FilaDeAprovacao;
 }
 
-function BotaoCriarTarefa({ acoes, alvo }: { acoes: AcoesDoDia; alvo: AlvoDoDia }) {
+/** O tamanho dos botões: `sm` na linha, o padrão no rodapé da gaveta. */
+type Tamanho = "sm" | "default";
+
+function BotaoCriarTarefa({ acoes, alvo, tamanho = "sm" }: { acoes: AcoesDoDia; alvo: AlvoDoDia; tamanho?: Tamanho }) {
   return (
-    <Button size="sm" disabled={acoes.ocupado} onClick={() => acoes.criarTarefa(alvo)}>
+    <Button size={tamanho} disabled={acoes.ocupado} onClick={() => acoes.criarTarefa(alvo)}>
       <Plus aria-hidden />
       Criar tarefa
     </Button>
   );
 }
 
-function BotaoIgnorar({ acoes, alvo, nome }: { acoes: AcoesDoDia; alvo: AlvoDoDia; nome: string }) {
+function BotaoIgnorar({ acoes, alvo, nome, tamanho = "sm" }: { acoes: AcoesDoDia; alvo: AlvoDoDia; nome: string; tamanho?: Tamanho }) {
   return (
-    <Button variant="outline" size="sm" disabled={acoes.ocupado} onClick={() => acoes.ignorar(alvo, nome)}>
+    <Button variant="outline" size={tamanho} disabled={acoes.ocupado} onClick={() => acoes.ignorar(alvo, nome)}>
       <EyeOff aria-hidden />
       Ignorar por 7 dias
     </Button>
@@ -225,11 +228,11 @@ function alvoDaConversa(conversa: ConversaDaLinha): AlvoDoDia {
 }
 
 /** A ação principal da conversa: Escolher cliente quando falta o cliente, senão Criar tarefa. Sem endereço não há o que escolher, e Criar tarefa recusaria. */
-function PrincipalDaConversa({ conversa, acoes }: { conversa: ConversaDaLinha; acoes: AcoesDoDia }) {
+function PrincipalDaConversa({ conversa, acoes, tamanho = "sm" }: { conversa: ConversaDaLinha; acoes: AcoesDoDia; tamanho?: Tamanho }) {
   if (conversa.canal === "email" && conversa.endereco === null) return null;
-  if (conversa.vinculo !== "ambiguo") return <BotaoCriarTarefa acoes={acoes} alvo={alvoDaConversa(conversa)} />;
+  if (conversa.vinculo !== "ambiguo") return <BotaoCriarTarefa acoes={acoes} alvo={alvoDaConversa(conversa)} tamanho={tamanho} />;
   return (
-    <Button size="sm" disabled={acoes.ocupado} onClick={() => acoes.escolherCliente(conversa.canal, chaveDoItem(conversa))}>
+    <Button size={tamanho} disabled={acoes.ocupado} onClick={() => acoes.escolherCliente(conversa.canal, chaveDoItem(conversa))}>
       <Users aria-hidden />
       Escolher cliente
     </Button>
@@ -254,22 +257,27 @@ function BotaoTrocarCliente({ conversa, acoes }: { conversa: ConversaDaLinha; ac
   );
 }
 
-/** O rodapé da gaveta que lê uma conversa: Ignorar, Não é cliente quando falta o cliente, e a principal. */
-export function AcoesDaConversaNaGaveta({ conversa, acoes }: { conversa: ConversaDaLinha; acoes: AcoesDoDia }) {
+/**
+ * O rodapé da gaveta que lê uma conversa. No canto esquerdo, o que tira a conversa do Meu dia: Ignorar e,
+ * quando falta o cliente, Não é cliente. À direita, a principal.
+ */
+export function acoesDaConversaNaGaveta(conversa: ConversaDaLinha, acoes: AcoesDoDia): AcoesDaGavetaDaConversa {
   const nome = conversa.cliente?.nome ?? (conversa.canal === "email" ? tituloDoEmail(conversa) : tituloDaConversa(conversa));
   const semCliente = conversa.vinculo === "ambiguo" ? alvoDeVinculo(conversa) : null;
-  return (
-    <>
-      <BotaoIgnorar acoes={acoes} alvo={alvoDaConversa(conversa)} nome={nome} />
-      {semCliente !== null && (
-        <Button variant="outline" size="sm" disabled={acoes.ocupado} onClick={() => acoes.naoCliente(semCliente)}>
-          <UserX aria-hidden />
-          Não é cliente
-        </Button>
-      )}
-      <PrincipalDaConversa conversa={conversa} acoes={acoes} />
-    </>
-  );
+  return {
+    esquerda: (
+      <>
+        <BotaoIgnorar acoes={acoes} alvo={alvoDaConversa(conversa)} nome={nome} tamanho="default" />
+        {semCliente !== null && (
+          <Button variant="outline" disabled={acoes.ocupado} onClick={() => acoes.naoCliente(semCliente)}>
+            <UserX aria-hidden />
+            Não é cliente
+          </Button>
+        )}
+      </>
+    ),
+    direita: <PrincipalDaConversa conversa={conversa} acoes={acoes} tamanho="default" />,
+  };
 }
 
 /** Abre as últimas mensagens da conversa do WhatsApp, as em quarentena junto. */
@@ -844,7 +852,7 @@ export function MeuDia({ carga, mudancas, lista, sincronizacao, estado }: PropsD
         fechar={fechar}
         escolheu={escolheu}
         passo={passo}
-        acoes={(conversa) => <AcoesDaConversaNaGaveta conversa={conversa} acoes={acoes} />}
+        acoes={(conversa) => acoesDaConversaNaGaveta(conversa, acoes)}
         foraDoAr={foraDoAr}
       />
       <GavetaDoCartao id={aberta?.tipo === "cartao" ? aberta.id : null} mudancas={mudancas} fila={fila} fechar={fechar} passo={passo} />

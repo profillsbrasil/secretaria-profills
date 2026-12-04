@@ -10,7 +10,7 @@ import { hora, restante } from "../tempo";
 const ESTILO_DO_SELO: { readonly [T in Tom]: string } = {
   neutro: "bg-muted text-muted-foreground",
   andamento: "bg-accent text-foreground",
-  ok: "bg-primary/15 text-primary",
+  ok: "bg-primary/15 text-selo-ok",
   atencao: "bg-destaque/15 text-destaque",
 };
 
@@ -24,7 +24,7 @@ const ICONE_DO_SELO: { readonly [T in Tom]: LucideIcon | null } = {
 export function Selo({ tom, texto = SELO_DO_TOM[tom] }: { tom: Tom; texto?: string }) {
   const Icone = ICONE_DO_SELO[tom];
   return (
-    <span className={cn("inline-flex h-6 shrink-0 items-center gap-1.5 rounded-sm px-2 text-xs font-medium whitespace-nowrap", ESTILO_DO_SELO[tom])}>
+    <span className={cn("inline-flex h-6 shrink-0 items-center gap-1.5 rounded-sm px-2 text-sm font-medium whitespace-nowrap", ESTILO_DO_SELO[tom])}>
       {Icone && <Icone aria-hidden className={cn("size-3.5", tom === "andamento" && "animate-spin")} />}
       {texto}
     </span>
@@ -33,7 +33,7 @@ export function Selo({ tom, texto = SELO_DO_TOM[tom] }: { tom: Tom; texto?: stri
 
 /** O rótulo da conta de e-mail, como etiqueta. */
 export function Etiqueta({ children }: { children: ReactNode }) {
-  return <span className="inline-flex h-6 max-w-40 shrink-0 items-center truncate rounded-full bg-accent px-2.5 text-xs font-semibold">{children}</span>;
+  return <span className="inline-flex h-6 max-w-40 shrink-0 items-center truncate rounded-full bg-accent px-2.5 text-sm font-semibold">{children}</span>;
 }
 
 export function Prazo({ expiraEm, agora, rotulo }: { expiraEm: Instante; agora: Date; rotulo: string }) {

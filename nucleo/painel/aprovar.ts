@@ -61,7 +61,7 @@ export function sinaisDoCartao(sinais: CartaoVisto["sinais"]): Sinal[] {
 }
 
 export type AcaoDeDecisao = "aprovar" | "descartar" | "tentar_de_novo" | "ja_esta_no_crm";
-export type AcaoDoCartao = AcaoDeDecisao | "ver" | "editar" | "salvar" | "cancelar" | "fechar";
+export type AcaoDoCartao = AcaoDeDecisao | "ver" | "editar" | "salvar" | "cancelar";
 
 export const ROTULOS_DAS_ACOES_DO_CARTAO: { readonly [A in AcaoDoCartao]: string } = {
   aprovar: "Aprovar",
@@ -72,12 +72,11 @@ export const ROTULOS_DAS_ACOES_DO_CARTAO: { readonly [A in AcaoDoCartao]: string
   editar: "Editar",
   salvar: "Salvar",
   cancelar: "Cancelar",
-  fechar: "Fechar",
 };
 
 /** A ação que avança leva a cor da ação; as outras ficam em contorno. */
 export function ehPrincipal(acao: AcaoDoCartao): boolean {
-  return acao === "aprovar" || acao === "salvar" || acao === "ja_esta_no_crm" || acao === "fechar";
+  return acao === "aprovar" || acao === "salvar" || acao === "ja_esta_no_crm";
 }
 
 const DECIDE = new Set<AcaoDoCartao>(["aprovar", "descartar", "tentar_de_novo", "ja_esta_no_crm", "editar", "salvar"]);
@@ -88,11 +87,14 @@ export function acoesDaLinha(estado: EstadoDaEscrita): AcaoDoCartao[] {
   return estado === "rascunho" || estado === "falhou" ? ["descartar", "ver", "aprovar"] : ["ver"];
 }
 
-/** O rodapé da gaveta. Estado que já não aceita decisão só deixa fechar. */
-export function acoesDaGaveta(estado: EstadoDaEscrita, editando: boolean): AcaoDoCartao[] {
-  if (estado === "rascunho" || estado === "falhou") return editando ? ["cancelar", "salvar"] : ["editar", "descartar", "aprovar"];
-  if (estado === "falhou_incerto") return ["descartar", "tentar_de_novo", "ja_esta_no_crm"];
-  return ["fechar"];
+/**
+ * O rodapé da gaveta: Descartar ou Cancelar no canto esquerdo, a principal por último à direita. Estado que
+ * já não aceita decisão fica sem nenhuma, e a gaveta mostra só Fechar.
+ */
+export function acoesDaGaveta(estado: EstadoDaEscrita, editando: boolean): { readonly esquerda: AcaoDoCartao[]; readonly direita: AcaoDoCartao[] } {
+  if (estado === "rascunho" || estado === "falhou") return editando ? { esquerda: ["cancelar"], direita: ["salvar"] } : { esquerda: ["descartar"], direita: ["editar", "aprovar"] };
+  if (estado === "falhou_incerto") return { esquerda: ["descartar"], direita: ["tentar_de_novo", "ja_esta_no_crm"] };
+  return { esquerda: [], direita: [] };
 }
 
 export const FRASES_DO_ESTADO_FINAL: { readonly [E in "gravando" | "aprovado" | "gravado" | "descartado"]: string } = {

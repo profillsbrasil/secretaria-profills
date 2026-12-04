@@ -1,5 +1,5 @@
 import { LoaderCircle } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import type { EmailParaOPainel, ErroOperacao, ItemDeEsperandoDeEmail, ItemDeResponderDeEmail } from "../../dominio";
 import { Button } from "@/components/ui/button";
 import { AlertaDeErro, Selo } from "../cartoes/Cartao";
@@ -7,6 +7,7 @@ import { NOMES_DOS_SINAIS, avisoDasMarcas, avisoDosEmailsSemLugar, emailsDaGavet
 import { momento } from "../tempo";
 import { api } from "./comum";
 import { CabecalhoDaGaveta, CorpoDaGaveta, RodapeDaGaveta, type PassoDaLista } from "./Gaveta";
+import type { AcoesDaGavetaDaConversa } from "./GavetasDasConversas";
 import { TextoDaMensagem, TextoMarcado } from "./TextoMarcado";
 
 export type Lido = { readonly tipo: "ok"; readonly email: EmailParaOPainel } | { readonly tipo: "erro"; readonly erro: ErroOperacao };
@@ -43,8 +44,8 @@ export function UmEmail({ email, agora }: { email: EmailParaOPainel; agora: Date
   const aviso = avisoDasMarcas(partes, "e-mail");
   return (
     <section className="flex flex-col gap-2.5">
-      <h3 className="text-xs font-medium text-muted-foreground">E-mail de {momento(email.em, agora)}</h3>
-      <p className="text-xs leading-snug break-words text-muted-foreground">
+      <h3 className="text-sm font-medium text-muted-foreground">E-mail de {momento(email.em, agora)}</h3>
+      <p className="text-sm leading-snug break-words text-muted-foreground">
         E-mail · {email.conta.rotulo} · de {email.de}
       </p>
       {email.sinais.length > 0 && (
@@ -70,8 +71,8 @@ export function UmEmail({ email, agora }: { email: EmailParaOPainel; agora: Date
         </>
       )}
       {email.origem === "nenhum" ? <p className="text-sm text-muted-foreground">Este e-mail não tem texto.</p> : <TextoDaMensagem texto={email.texto} />}
-      {email.cortado && <p className="text-xs leading-snug text-muted-foreground">O e-mail é maior do que a Secretária mostra. Leia o resto no seu programa de e-mail.</p>}
-      {aviso !== null && <p className="text-xs leading-snug text-muted-foreground">{aviso}</p>}
+      {email.cortado && <p className="text-sm leading-snug text-muted-foreground">O e-mail é maior do que a Secretária mostra. Leia o resto no seu programa de e-mail.</p>}
+      {aviso !== null && <p className="text-sm leading-snug text-muted-foreground">{aviso}</p>}
     </section>
   );
 }
@@ -89,14 +90,14 @@ function idsDaGaveta(item: ItemDaGaveta) {
 }
 
 /** A gaveta "Ver e-mail": cada e-mail é lido na hora, do mais antigo para o mais novo. O vendedor lê, e nada libera o texto ao agente. */
-export function LerEmail({ item, passo, acoes }: { item: ItemDaGaveta; passo: PassoDaLista | null; acoes: ReactNode }) {
+export function LerEmail({ item, passo, acoes }: { item: ItemDaGaveta; passo: PassoDaLista | null; acoes: AcoesDaGavetaDaConversa }) {
   const [tentativa, setTentativa] = useState(0);
   const lidos = useEmails(item.conta.id, idsDaGaveta(item).ids, tentativa);
   return <ConteudoDoLerEmail item={item} lidos={lidos} tentarDeNovo={() => setTentativa((n) => n + 1)} passo={passo} acoes={acoes} />;
 }
 
 /** O que a gaveta mostra com os e-mails já lidos. Com erro, "Tentar de novo" lê todos outra vez; as ações da conversa vêm depois. */
-export function ConteudoDoLerEmail({ item, lidos, tentarDeNovo, passo = null, acoes }: { item: ItemDaGaveta; lidos: ReadonlyMap<string, Lido>; tentarDeNovo: () => void; passo?: PassoDaLista | null; acoes: ReactNode }) {
+export function ConteudoDoLerEmail({ item, lidos, tentarDeNovo, passo = null, acoes }: { item: ItemDaGaveta; lidos: ReadonlyMap<string, Lido>; tentarDeNovo: () => void; passo?: PassoDaLista | null; acoes: AcoesDaGavetaDaConversa }) {
   const { ids, semLugar } = idsDaGaveta(item);
   const agora = new Date();
   const faltam = ids.some((id) => !lidos.has(id));
@@ -105,7 +106,7 @@ export function ConteudoDoLerEmail({ item, lidos, tentarDeNovo, passo = null, ac
   const semLugarNaGaveta = avisoDosEmailsSemLugar(semLugar);
   return (
     <>
-      <CabecalhoDaGaveta tipo="E-mail" titulo={tituloDoEmail(item)} apoio={assunto} passo={passo} />
+      <CabecalhoDaGaveta titulo={tituloDoEmail(item)} apoio={assunto} passo={passo} />
       <CorpoDaGaveta>
         {ids.map((id) => {
           const lido = lidos.get(id);
@@ -118,19 +119,16 @@ export function ConteudoDoLerEmail({ item, lidos, tentarDeNovo, passo = null, ac
             Abrindo o e-mail.
           </p>
         )}
-        {semLugarNaGaveta !== null && <p className="text-xs leading-snug text-muted-foreground">{semLugarNaGaveta}</p>}
-        <p className="text-xs leading-snug text-muted-foreground">O texto é lido na hora e não fica guardado na Secretária. Links e imagens não abrem aqui.</p>
+        {semLugarNaGaveta !== null && <p className="text-sm leading-snug text-muted-foreground">{semLugarNaGaveta}</p>}
+        <p className="text-sm leading-snug text-muted-foreground">O texto é lido na hora e não fica guardado na Secretária. Links e imagens não abrem aqui.</p>
       </CorpoDaGaveta>
-      <RodapeDaGaveta
-        esquerda={
-          comErro && (
-            <Button variant="outline" disabled={faltam} onClick={tentarDeNovo}>
-              Tentar de novo
-            </Button>
-          )
-        }
-      >
-        {acoes}
+      <RodapeDaGaveta esquerda={acoes.esquerda}>
+        {comErro && (
+          <Button variant="outline" disabled={faltam} onClick={tentarDeNovo}>
+            Tentar de novo
+          </Button>
+        )}
+        {acoes.direita}
       </RodapeDaGaveta>
     </>
   );

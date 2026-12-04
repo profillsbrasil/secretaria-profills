@@ -8,7 +8,7 @@ import { ListaDeNotas, MioloDaTarefa } from "./DetalheDaTarefa";
 import { MioloDoCompromisso } from "./GavetaDoCompromisso";
 import { AvisoFlutuante } from "./comum";
 import { LinhaDaTarefa } from "./AcoesDaTarefa";
-import { AcoesDaConversaNaGaveta, FiltroPorCanal, LinhaDoItem, NaoClientes } from "./MeuDia";
+import { FiltroPorCanal, LinhaDoItem, NaoClientes, acoesDaConversaNaGaveta } from "./MeuDia";
 import { LinhaDoIgnorado } from "./GavetaDosIgnorados";
 import { MioloDoCartao, type PropsDoMiolo } from "./GavetaDoCartao";
 import { ConteudoDaConversa, EscolherCliente, MensagemDaConversa, type LeituraDaConversa } from "./GavetasDasConversas";
@@ -55,7 +55,7 @@ function linksDe(html: string): string[] {
 }
 
 /** O rodapé que o Meu dia dá à gaveta que lê uma conversa. */
-const ACOES_DA_CONVERSA = <Button>Criar tarefa</Button>;
+const ACOES_DA_CONVERSA = { esquerda: null, direita: <Button>Criar tarefa</Button> };
 
 describe("texto de tarefa e nota sai como texto", () => {
   test.each([
@@ -84,14 +84,14 @@ describe("texto de tarefa e nota sai como texto", () => {
     expect(textos).toEqual(["Ver tarefa", "Descartar", "Adiar 1 dia", "Adiar mais dias", "Concluir"]);
   });
 
-  test("a gaveta da tarefa: o tipo, o título inteiro, Anterior e Próximo, e no rodapé Descartar à esquerda, os três prazos, outra data e Concluir", () => {
+  test("a gaveta da tarefa: o título inteiro sem rótulo de tipo, Anterior e Próximo, e no rodapé Descartar à esquerda, os três prazos, outra data e Concluir", () => {
     const passo = { posicao: 2, total: 8, anterior: () => {}, proximo: null };
     const html = renderToStaticMarkup(
       <Sheet open>
         <MioloDaTarefa tarefa={tarefa} notas={[]} hoje={HOJE} executor={executor} passo={passo} />
       </Sheet>,
     );
-    expect(html).toContain(">Tarefa</p>");
+    expect(html).not.toContain(">Tarefa</p>");
     expect(html).toContain("2 de 8");
     expect(html).not.toContain("truncate");
     const rodape = /<footer[^>]*>([\s\S]*)<\/footer>/.exec(html)?.[1] ?? "";
@@ -109,10 +109,10 @@ describe("texto de tarefa e nota sai como texto", () => {
     expect(linha).not.toContain("<a ");
     const gaveta = renderToStaticMarkup(
       <Sheet open>
-        <MioloDoCompromisso compromisso={compromisso} passo={null} fechar={() => {}} />
+        <MioloDoCompromisso compromisso={compromisso} passo={null} />
       </Sheet>,
     );
-    expect(gaveta).toContain(">Compromisso, no CRM</p>");
+    expect(gaveta).not.toContain("Compromisso, no CRM");
     expect(gaveta).toContain("Hoje, 14h até 15h");
     expect(gaveta).toContain("A agenda é a do CRM. Para marcar ou mudar um compromisso, peça ao seu agente.");
     expect(gaveta).not.toContain("<a ");
@@ -298,7 +298,6 @@ describe("texto de tarefa e nota sai como texto", () => {
         </Sheet>,
       );
       expect(html).toContain("(41) 99999-0002");
-      expect(html).toContain("Qual cliente é este?");
       expect(html).toContain("Este número está em 2 clientes do CRM.");
       expect(html).toContain("No WhatsApp o contato se chama Nome Canário Dois.");
       expect(html).toContain("CANARIO Cliente 9202");
@@ -406,7 +405,10 @@ describe("texto de tarefa e nota sai como texto", () => {
       });
 
       test("o rodapé leva as ações da linha: Ignorar e Criar tarefa, e no número sem cliente Não é cliente e Escolher cliente", () => {
-        const doRodape = (conversa: ItemDeResponder) => acoesDe(renderToStaticMarkup(<AcoesDaConversaNaGaveta conversa={conversa} acoes={acoes} />));
+        const doRodape = (conversa: ItemDeResponder) => {
+          const { esquerda, direita } = acoesDaConversaNaGaveta(conversa, acoes);
+          return acoesDe(renderToStaticMarkup(<>{esquerda}{direita}</>));
+        };
         expect(doRodape(item)).toEqual(["Ignorar por 7 dias (outline)", "Criar tarefa (default)"]);
         const semCliente = (ambigua() as Extract<ItemDoDia, { tipo: "responder" }>).conversa as ItemDeResponder;
         expect(doRodape(semCliente)).toEqual(["Ignorar por 7 dias (outline)", "Não é cliente (outline)", "Escolher cliente (default)"]);
@@ -632,7 +634,7 @@ describe("texto de tarefa e nota sai como texto", () => {
       expect(html).toContain('role="status"');
       expect(html).toContain("Abrindo o e-mail.");
       expect(html).toContain("O texto é lido na hora e não fica guardado na Secretária. Links e imagens não abrem aqui.");
-      expect(html).toContain(">E-mail</p>");
+      expect(html).not.toContain(">E-mail</p>");
       expect(acoesDe(html).slice(-1)).toEqual(["Criar tarefa (default)"]);
       expect(html).not.toContain("Ver e-mail");
     });
@@ -685,7 +687,6 @@ describe("texto de tarefa e nota sai como texto", () => {
         </Sheet>,
       );
       expect(html).toContain("compras@cliente.exemplo.test");
-      expect(html).toContain("Qual cliente é este?");
       expect(html).toContain("Este endereço está em 1 clientes do CRM.");
       expect(html).toContain("No e-mail o remetente se chama Compras Canário.");
       expect(html).toContain("Clientes do CRM com este endereço");
@@ -889,7 +890,6 @@ describe("a fila de aprovação na tela", () => {
       aoSalvar: () => {},
       aoMudarCampo: () => {},
       aoDecidir: () => {},
-      fechar: () => {},
       ...extra,
     });
     const gaveta = (extra: Partial<PropsDoMiolo> = {}) =>
@@ -905,7 +905,7 @@ describe("a fila de aprovação na tela", () => {
       expect(html).toContain("Curitiba · Redigido pelo agente hoje às 9h12");
       expect(selosDe(html)).toEqual(["Confira o cliente"]);
       expect(html).toContain("A Secretária achou este cliente pelo número ou pelo e-mail da conversa. Confira se é este.");
-      expect(html).toContain(">Cartão do agente</p>");
+      expect(html).not.toContain("Cartão do agente");
       expect(html).toContain(">Cliente</dt>");
       expect(html).toContain("CANARIO Cliente 9201</span><span class=\"text-muted-foreground\"> · Curitiba");
       for (const rotulo of ["Assunto", "Situação", "Descrição"]) expect(html).toContain(`>${rotulo}</dt>`);
@@ -913,9 +913,9 @@ describe("a fila de aprovação na tela", () => {
       expect(html).not.toContain("<a ");
     });
 
-    test("rascunho e falhou: Editar, Descartar e Aprovar em destaque", () => {
-      expect(ordem(gaveta())).toEqual(["Editar (outline)", "Descartar (outline)", "Aprovar (default)"]);
-      expect(ordem(gaveta({ cartao: cartao({ estado: "falhou", erro: { codigo: "crm_recusou_a_escrita", mensagem: "O CRM recusou este registro. Nada foi gravado.", acao: "Corrija o texto no cartão e aprove de novo, ou descarte." } }) }))).toEqual(["Editar (outline)", "Descartar (outline)", "Aprovar (default)"]);
+    test("rascunho e falhou: Descartar no canto esquerdo, Editar e Aprovar em destaque por último", () => {
+      expect(ordem(gaveta())).toEqual(["Descartar (outline)", "Editar (outline)", "Aprovar (default)"]);
+      expect(ordem(gaveta({ cartao: cartao({ estado: "falhou", erro: { codigo: "crm_recusou_a_escrita", mensagem: "O CRM recusou este registro. Nada foi gravado.", acao: "Corrija o texto no cartão e aprove de novo, ou descarte." } }) }))).toEqual(["Descartar (outline)", "Editar (outline)", "Aprovar (default)"]);
     });
 
     test("o erro do último pedido aparece dentro da gaveta, no alto do corpo, antes do cliente", () => {
@@ -947,7 +947,7 @@ describe("a fila de aprovação na tela", () => {
       for (const [estado, frase] of Object.entries(frases)) {
         const html = gaveta({ cartao: cartao({ estado: estado as "gravado" }) });
         expect(html).toContain(frase);
-        expect(ordem(html)).toEqual(["Fechar (default)"]);
+        expect(ordem(html)).toEqual(["Fechar (outline)"]);
       }
     });
 
@@ -1004,7 +1004,7 @@ describe("a fila de aprovação na tela", () => {
       expect(html).toContain(frase);
       expect(html).toContain("Abrir Conexões");
       expect(linksDe(html)).toEqual(["#/conexoes"]);
-      expect(botoesDe(html).map((b) => [b.texto, b.desabilitado, b.titulo])).toEqual([["Editar", false, undefined], ["Descartar", false, undefined], ["Aprovar", true, undefined]]);
+      expect(botoesDe(html).map((b) => [b.texto, b.desabilitado, b.titulo])).toEqual([["Descartar", false, undefined], ["Editar", false, undefined], ["Aprovar", true, undefined]]);
       const incerto = gaveta({ portao: DESCONECTADO, cartao: cartao({ estado: "falhou_incerto" }) });
       expect(botoesDe(incerto).map((b) => [b.texto, b.desabilitado])).toEqual([["Descartar", false], ["Não gravou, tentar de novo", true], ["Já está no CRM", false]]);
     });
@@ -1025,7 +1025,7 @@ describe("a fila de aprovação na tela", () => {
       expect(html.match(/<input /g)).toHaveLength(1);
       expect(html.match(/<textarea /g)).toHaveLength(1);
       expect(html).toContain("min-h-20");
-      expect(html).toContain(">Situação</p>");
+      expect(html).toContain(">Situação</dt>");
       expect(ordem(html)).toEqual(["Cancelar (outline)", "Salvar (default)"]);
       expect(botoesDe(html).at(-1)).toMatchObject({ texto: "Salvar", desabilitado: true });
     });

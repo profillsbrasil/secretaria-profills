@@ -78,13 +78,13 @@ describe("selos e ações por estado", () => {
     expect(acoesDaLinha("falhou_incerto")).toEqual(["ver"]);
   });
 
-  test("a gaveta: o rodapé de cada estado e o da edição", () => {
-    expect(acoesDaGaveta("rascunho", false)).toEqual(["editar", "descartar", "aprovar"]);
-    expect(acoesDaGaveta("falhou", false)).toEqual(["editar", "descartar", "aprovar"]);
-    expect(acoesDaGaveta("rascunho", true)).toEqual(["cancelar", "salvar"]);
-    expect(acoesDaGaveta("falhou_incerto", false)).toEqual(["descartar", "tentar_de_novo", "ja_esta_no_crm"]);
-    expect(acoesDaGaveta("falhou_incerto", true)).toEqual(["descartar", "tentar_de_novo", "ja_esta_no_crm"]);
-    for (const estado of ["gravando", "aprovado", "gravado", "descartado"] as const) expect(acoesDaGaveta(estado, false)).toEqual(["fechar"]);
+  test("a gaveta: Descartar ou Cancelar no canto esquerdo, a principal por último à direita, e nada no estado final", () => {
+    expect(acoesDaGaveta("rascunho", false)).toEqual({ esquerda: ["descartar"], direita: ["editar", "aprovar"] });
+    expect(acoesDaGaveta("falhou", false)).toEqual({ esquerda: ["descartar"], direita: ["editar", "aprovar"] });
+    expect(acoesDaGaveta("rascunho", true)).toEqual({ esquerda: ["cancelar"], direita: ["salvar"] });
+    expect(acoesDaGaveta("falhou_incerto", false)).toEqual({ esquerda: ["descartar"], direita: ["tentar_de_novo", "ja_esta_no_crm"] });
+    expect(acoesDaGaveta("falhou_incerto", true)).toEqual({ esquerda: ["descartar"], direita: ["tentar_de_novo", "ja_esta_no_crm"] });
+    for (const estado of ["gravando", "aprovado", "gravado", "descartado"] as const) expect(acoesDaGaveta(estado, false)).toEqual({ esquerda: [], direita: [] });
   });
 
   test("os sinais de todos os campos, sem repetir, na ordem de SINAIS", () => {
@@ -149,7 +149,6 @@ describe("portão do CRM e Aprovar da linha", () => {
     expect(vistaDoBotao("descartar", contexto)).toEqual({ desabilitado: true, motivo: null, gravando: false });
     expect(vistaDoBotao("aprovar", { ...contexto, id: "b" })).toEqual({ desabilitado: true, motivo: null, gravando: false });
     expect(vistaDoBotao("ver", contexto).desabilitado).toBe(false);
-    expect(vistaDoBotao("fechar", contexto).desabilitado).toBe(false);
     expect(vistaDoBotao("tentar_de_novo", { id: "a", pedido: { id: "a", acao: "tentar_de_novo" }, portao: null }).gravando).toBe(true);
     expect(vistaDoBotao("aprovar", { id: "a", pedido: null, portao: null })).toEqual({ desabilitado: false, motivo: null, gravando: false });
   });

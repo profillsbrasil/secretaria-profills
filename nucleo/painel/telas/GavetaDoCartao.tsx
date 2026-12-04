@@ -32,8 +32,8 @@ import {
 import { NOMES_DOS_SINAIS } from "../conversas";
 import type { Aviso } from "../tarefas";
 import { BotaoDoMotivo, CLASSE_DO_CAMPO_DE_TEXTO, api, useCarga } from "./comum";
-import { CabecalhoDaGaveta, CampoDaFicha, CorpoDaGaveta, Ficha, Gaveta, ROTULO_DE_SECAO, RodapeDaGaveta, type PassoDaLista } from "./Gaveta";
-import { TextoDaMensagem } from "./TextoMarcado";
+import { BotaoFechar, CabecalhoDaGaveta, CampoDaFicha, CorpoDaGaveta, Ficha, Gaveta, GavetaCarregando, RodapeDaGaveta, passoParado, type PassoDaLista } from "./Gaveta";
+import { TextoMarcado } from "./TextoMarcado";
 import type { FilaDeAprovacao } from "./useFila";
 
 /** A edição aberta: o texto de cada campo editável como o vendedor o deixou, e o erro que o servidor recusou. */
@@ -52,14 +52,13 @@ export interface PropsDoMiolo {
   readonly erroDeCarga?: ErroOperacao | null;
   /** O erro do último pedido feito daqui: a gaveta fica aberta e o diz no alto do corpo. */
   readonly alerta?: Aviso | null;
-  /** Anterior e Próximo da lista de onde a gaveta abriu. Some com a edição aberta. */
+  /** Anterior e Próximo da lista de onde a gaveta abriu. Com a edição aberta, a faixa fica com os dois apagados. */
   readonly passo?: PassoDaLista | null;
   aoEditar(): void;
   aoCancelar(): void;
   aoSalvar(): void;
   aoMudarCampo(campo: string, texto: string): void;
   aoDecidir(acao: AcaoDeDecisao): void;
-  fechar(): void;
 }
 
 const ATENCAO = "rounded-lg bg-destaque/10 px-3 py-2.5 text-sm leading-snug text-foreground";
@@ -133,11 +132,11 @@ function Campos({ cartao, edicao, aoMudarCampo, desabilitado }: { cartao: Cartao
           {daFicha}
           {visiveis.map((campo) => (
             <CampoDaFicha key={campo.campo} rotulo={campo.rotulo}>
-              {campo.tipo === "leitura" ? campo.valor : <TextoDaMensagem texto={campo.valor ?? ""} />}
+              {campo.tipo === "leitura" ? campo.valor : <TextoMarcado texto={campo.valor ?? ""} />}
             </CampoDaFicha>
           ))}
         </Ficha>
-        {aviso !== null && <p className="text-xs leading-snug text-muted-foreground">{aviso}</p>}
+        {aviso !== null && <p className="text-sm leading-snug text-muted-foreground">{aviso}</p>}
       </>
     );
   }
@@ -150,9 +149,7 @@ function Campos({ cartao, edicao, aoMudarCampo, desabilitado }: { cartao: Cartao
           const valor = edicao.valores[campo.campo] ?? "";
           return (
             <div key={campo.campo} className="flex flex-col gap-1.5">
-              <Label htmlFor={id} className={ROTULO_DE_SECAO}>
-                {campo.rotulo}
-              </Label>
+              <Label htmlFor={id}>{campo.rotulo}</Label>
               {campo.tipo === "linha" ? (
                 <Input id={id} value={valor} disabled={desabilitado} aria-required={campo.obrigatorio} onChange={(evento) => aoMudarCampo(campo.campo, evento.target.value)} />
               ) : (
@@ -162,10 +159,9 @@ function Campos({ cartao, edicao, aoMudarCampo, desabilitado }: { cartao: Cartao
           );
         }
         return (
-          <div key={campo.campo} className="flex flex-col gap-1.5">
-            <p className={ROTULO_DE_SECAO}>{campo.rotulo}</p>
-            <p className="leading-snug break-words">{campo.valor}</p>
-          </div>
+          <Ficha key={campo.campo}>
+            <CampoDaFicha rotulo={campo.rotulo}>{campo.valor}</CampoDaFicha>
+          </Ficha>
         );
       })}
     </>
@@ -187,7 +183,7 @@ export function BotaoDoCartao({ acao, vista, tamanho, descritoPor, aoClicar }: {
  * `GavetaDoCartao`; aqui só se desenha, para a tela poder ser conferida em cada estado.
  */
 export function MioloDoCartao(props: PropsDoMiolo) {
-  const { cartao, agora, portao, pedido, edicao, fechar } = props;
+  const { cartao, agora, portao, pedido, edicao } = props;
   const apoio = apoioDoCartao(cartao, agora);
   const { estado } = cartao;
   const final = estado === "gravando" || estado === "aprovado" || estado === "gravado" || estado === "descartado" ? estado : null;
@@ -196,12 +192,13 @@ export function MioloDoCartao(props: PropsDoMiolo) {
     if (acao === "editar") props.aoEditar();
     else if (acao === "cancelar") props.aoCancelar();
     else if (acao === "salvar") props.aoSalvar();
-    else if (acao === "fechar") fechar();
     else if (acao === "aprovar" || acao === "descartar" || acao === "tentar_de_novo" || acao === "ja_esta_no_crm") props.aoDecidir(acao);
   };
+  const acoes = acoesDaGaveta(estado, edicao !== null);
+  const botao = (acao: AcaoDoCartao) => <BotaoDoCartao key={acao} acao={acao} vista={vistaDoBotao(acao, contexto)} aoClicar={() => clicar(acao)} />;
   return (
     <>
-      <CabecalhoDaGaveta tipo="Cartão do agente" titulo={NOMES_DAS_ACOES_DE_ESCRITA[cartao.tool]} apoio={apoio} passo={edicao === null ? props.passo : null}>
+      <CabecalhoDaGaveta titulo={NOMES_DAS_ACOES_DE_ESCRITA[cartao.tool]} apoio={apoio} passo={edicao === null ? props.passo : passoParado(props.passo ?? null)}>
         {selosDoCartao(cartao).map((selo) => (
           <Selo key={selo} tom="atencao" texto={selo} />
         ))}
@@ -214,17 +211,13 @@ export function MioloDoCartao(props: PropsDoMiolo) {
         <Campos cartao={cartao} edicao={edicao} aoMudarCampo={props.aoMudarCampo} desabilitado={pedido !== null} />
         {edicao?.erro && <AlertaDeErro erro={edicao.erro} />}
       </CorpoDaGaveta>
-      <RodapeDaGaveta>
-        {acoesDaGaveta(estado, edicao !== null).map((acao) => (
-          <BotaoDoCartao key={acao} acao={acao} vista={vistaDoBotao(acao, contexto)} aoClicar={() => clicar(acao)} />
-        ))}
-      </RodapeDaGaveta>
+      <RodapeDaGaveta esquerda={acoes.esquerda.length > 0 && acoes.esquerda.map(botao)}>{acoes.direita.length > 0 ? acoes.direita.map(botao) : <BotaoFechar />}</RodapeDaGaveta>
     </>
   );
 }
 
 /** Carrega o cartão, guarda a edição e liga o miolo à fila. A gaveta fica aberta enquanto ele não sai do pedido. */
-function CartaoNaGaveta({ id, mudancas, fila, fechar, segurar, passo }: { id: string; mudancas: number; fila: FilaDeAprovacao; fechar: () => void; segurar: MutableRefObject<boolean>; passo: PassoDaLista | null }) {
+function CartaoNaGaveta({ id, mudancas, fila, segurar, passo }: { id: string; mudancas: number; fila: FilaDeAprovacao; segurar: MutableRefObject<boolean>; passo: PassoDaLista | null }) {
   const [edicao, setEdicao] = useState<EdicaoDaGaveta | null>(null);
   const [alerta, setAlerta] = useState<Aviso | null>(null);
   // O cartão que uma resposta trouxe (o salvo, ou `erro.atual` de um conflito) vale até chegar um mais novo.
@@ -248,26 +241,7 @@ function CartaoNaGaveta({ id, mudancas, fila, fechar, segurar, passo }: { id: st
     };
   }, [comMudanca]);
 
-  if (cartao === null) {
-    return (
-      <>
-        <CabecalhoDaGaveta titulo="Cartão do agente" passo={passo} />
-        <CorpoDaGaveta>
-          {carga.erro ? (
-            <AlertaDeErro erro={carga.erro} />
-          ) : (
-            <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-              <LoaderCircle aria-hidden className="size-4 animate-spin" />
-              Abrindo o cartão.
-            </p>
-          )}
-        </CorpoDaGaveta>
-        <RodapeDaGaveta>
-          <BotaoDoCartao acao="fechar" vista={{ desabilitado: false, motivo: null, gravando: false }} aoClicar={fechar} />
-        </RodapeDaGaveta>
-      </>
-    );
-  }
+  if (cartao === null) return <GavetaCarregando titulo="Cartão do agente" andamento="Abrindo o cartão." erro={carga.erro} passo={passo} />;
 
   const salvar = async () => {
     if (edicao === null) return;
@@ -303,7 +277,6 @@ function CartaoNaGaveta({ id, mudancas, fila, fechar, segurar, passo }: { id: st
       aoSalvar={() => void salvar()}
       aoMudarCampo={(campo, texto) => setEdicao((atual) => (atual === null ? atual : { valores: { ...atual.valores, [campo]: texto }, erro: atual.erro }))}
       aoDecidir={(acao) => void decidir(acao)}
-      fechar={fechar}
     />
   );
 }
@@ -319,7 +292,7 @@ export function GavetaDoCartao({ id, mudancas, fila, fechar, passo = null }: { i
   const mostrado = id ?? ultimo.current;
   return (
     <Gaveta aberta={id !== null} fechar={fechar} segurar={segurar}>
-      {mostrado !== null && <CartaoNaGaveta key={mostrado} id={mostrado} mudancas={mudancas} fila={fila} fechar={fechar} segurar={segurar} passo={id === null ? null : passo} />}
+      {mostrado !== null && <CartaoNaGaveta key={mostrado} id={mostrado} mudancas={mudancas} fila={fila} segurar={segurar} passo={id === null ? null : passo} />}
     </Gaveta>
   );
 }

@@ -73,7 +73,7 @@ export function EscolherCliente({ item, fechar, escolheu }: { item: Ambigua; fec
   const nomeDoContato = item.canal === "whatsapp" ? nomeNoWhatsapp(item.nome_no_whatsapp) : nomeDoRemetente(item.nome_do_remetente);
   return (
     <>
-      <CabecalhoDaGaveta tipo="Qual cliente é este?" titulo={titulo} />
+      <CabecalhoDaGaveta titulo={titulo} />
       <CorpoDaGaveta>
         <p className="leading-snug break-words">
           <span>{motivo}</span>
@@ -95,7 +95,7 @@ export function EscolherCliente({ item, fechar, escolheu }: { item: Ambigua; fec
                 <input type="radio" name={grupo} value={candidato.id} checked={marcado} onChange={() => setSelecionado(candidato.id)} className="sr-only" />
                 <span aria-hidden className={cn("size-3.5 shrink-0 rounded-full border-[1.5px]", marcado ? "border-primary bg-[radial-gradient(var(--primary)_45%,transparent_50%)]" : "border-input")} />
                 <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate text-[15px] font-medium" title={candidato.nome}>
+                  <span className="truncate text-base font-medium" title={candidato.nome}>
                     {candidato.nome}
                   </span>
                   {lugar !== null && <span className="truncate text-sm text-muted-foreground">{lugar}</span>}
@@ -168,7 +168,7 @@ export function MensagemDaConversa({ mensagem, quem, agora }: { mensagem: Mensag
   const aviso = mensagem.texto === null ? null : avisoDasMarcas(partesDoTexto(mensagem.texto));
   return (
     <li className={cn("flex max-w-[85%] flex-col gap-1.5", mensagem.daConta ? "items-end self-end" : "items-start self-start")}>
-      <p className="text-xs text-muted-foreground">
+      <p className="text-sm text-muted-foreground">
         <span className="font-medium text-foreground">{mensagem.daConta ? "Você" : quem}</span> · {momento(mensagem.em, agora)}
       </p>
       {mensagem.sinais.length > 0 && (
@@ -181,13 +181,13 @@ export function MensagemDaConversa({ mensagem, quem, agora }: { mensagem: Mensag
           </div>
         </>
       )}
-      {midia !== null && <p className="text-xs font-medium text-muted-foreground">{midia}</p>}
+      {midia !== null && <p className="text-sm font-medium text-muted-foreground">{midia}</p>}
       {mensagem.texto !== null ? (
         <TextoDaMensagem texto={mensagem.texto} className={cn(mensagem.daConta && "bg-accent")} />
       ) : (
         <p className={cn("rounded-lg border px-3 py-2 text-sm text-muted-foreground", mensagem.daConta ? "bg-accent" : "bg-sidebar")}>{mensagemSemTexto(mensagem)}</p>
       )}
-      {aviso !== null && <p className="text-xs leading-snug text-muted-foreground">{aviso}</p>}
+      {aviso !== null && <p className="text-sm leading-snug text-muted-foreground">{aviso}</p>}
     </li>
   );
 }
@@ -214,7 +214,7 @@ export function ConteudoDaConversa({
   foraDoAr: WhatsappForaDoAr;
   tentarDeNovo: () => void;
   passo?: PassoDaLista | null;
-  acoes: ReactNode;
+  acoes: AcoesDaGavetaDaConversa;
 }) {
   const agora = new Date();
   const fim = useRef<HTMLParagraphElement>(null);
@@ -229,7 +229,7 @@ export function ConteudoDaConversa({
   const motivo = foraDoAr === null ? null : MOTIVOS_DO_WHATSAPP[foraDoAr];
   return (
     <>
-      <CabecalhoDaGaveta tipo="Conversa do WhatsApp" titulo={tituloDaConversa(item)} passo={passo} />
+      <CabecalhoDaGaveta titulo={tituloDaConversa(item)} apoio="Conversa do WhatsApp" passo={passo} />
       <CorpoDaGaveta>
         {leitura.tipo === "lendo" && (
           <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -249,7 +249,7 @@ export function ConteudoDaConversa({
               <AlertaDeErro key={indice} erro={erro} />
             ))}
             {leitura.mensagens.length === 0 ? (
-              <p className="text-[15px] text-muted-foreground">O WhatsApp não tem mensagens desta conversa nesta máquina.</p>
+              <p className="text-sm text-muted-foreground">O WhatsApp não tem mensagens desta conversa nesta máquina.</p>
             ) : (
               <ol aria-label="Últimas mensagens" className="flex flex-col gap-4">
                 {leitura.mensagens.map((mensagem) => (
@@ -257,36 +257,39 @@ export function ConteudoDaConversa({
                 ))}
               </ol>
             )}
-            {leitura.ilegiveis > 0 && <p className="text-xs leading-snug text-muted-foreground">{avisoDosIlegiveis(leitura.ilegiveis)}</p>}
+            {leitura.ilegiveis > 0 && <p className="text-sm leading-snug text-muted-foreground">{avisoDosIlegiveis(leitura.ilegiveis)}</p>}
           </>
         )}
         <p ref={fim} className="text-sm leading-snug text-muted-foreground">
           A Secretária só lê. Para responder, abra o WhatsApp.
         </p>
       </CorpoDaGaveta>
-      <RodapeDaGaveta
-        esquerda={
-          leitura.tipo === "erro" && (
-            <Button variant="outline" onClick={tentarDeNovo}>
-              Tentar de novo
-            </Button>
-          )
-        }
-      >
-        {acoes}
+      <RodapeDaGaveta esquerda={acoes.esquerda}>
+        {leitura.tipo === "erro" && (
+          <Button variant="outline" onClick={tentarDeNovo}>
+            Tentar de novo
+          </Button>
+        )}
+        {acoes.direita}
       </RodapeDaGaveta>
     </>
   );
 }
 
 /** A gaveta "Ver conversa": as últimas mensagens, lidas na hora. O vendedor lê, e nada libera o texto ao agente. */
-function LerConversa({ item, foraDoAr, passo, acoes }: { item: ItemDaGavetaDoWhatsapp; foraDoAr: WhatsappForaDoAr; passo: PassoDaLista | null; acoes: ReactNode }) {
+function LerConversa({ item, foraDoAr, passo, acoes }: { item: ItemDaGavetaDoWhatsapp; foraDoAr: WhatsappForaDoAr; passo: PassoDaLista | null; acoes: AcoesDaGavetaDaConversa }) {
   const [tentativa, setTentativa] = useState(0);
   const leitura = useConversa(item.conversa, "mensagens_em_quarentena" in item ? item.mensagens_em_quarentena : [], tentativa);
   return <ConteudoDaConversa item={item} leitura={leitura} foraDoAr={foraDoAr} tentarDeNovo={() => setTentativa((n) => n + 1)} passo={passo} acoes={acoes} />;
 }
 
 type ItemDaGaveta = ItemDeResponder | ItemDeEsperando;
+
+/** O rodapé de quem lê uma conversa: o que a tira do Meu dia, no canto esquerdo, e a principal, à direita. */
+export interface AcoesDaGavetaDaConversa {
+  readonly esquerda: ReactNode;
+  readonly direita: ReactNode;
+}
 
 /** O que a gaveta pedida mostra, ou `null` quando o item não tem mais o que ela pede. */
 function conteudoPedido(gaveta: NonNullable<GavetaAberta>, item: ItemDaGaveta): Mostrada | null {
@@ -311,7 +314,7 @@ export function GavetasDasConversas(props: {
   fechar: () => void;
   escolheu: (alvo: AlvoDeVinculo, resposta: RespostaDaEscolha) => void;
   passo: PassoDaLista | null;
-  acoes: (item: ItemDaGaveta) => ReactNode;
+  acoes: (item: ItemDaGaveta) => AcoesDaGavetaDaConversa;
   foraDoAr: WhatsappForaDoAr;
 }) {
   const { gaveta, fechar, passo } = props;

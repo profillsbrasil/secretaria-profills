@@ -82,14 +82,15 @@ export function useAcoesDaTarefa({ tarefa, hoje, executor, arranjo }: PropsDasAc
   };
 
   const naLinha = arranjo === "linha";
+  const tamanho = naLinha ? "sm" : "default";
   const botaoConcluir = (
-    <Button key="concluir" size="sm" disabled={ocupado} aria-expanded={passo.tipo === "concluir"} onClick={() => abrir("abrir_concluir")}>
+    <Button key="concluir" size={tamanho} disabled={ocupado} aria-expanded={passo.tipo === "concluir"} onClick={() => abrir("abrir_concluir")}>
       <Check aria-hidden />
       Concluir
     </Button>
   );
   const botaoDeDias = (dias: number, classe?: string) => (
-    <Button key={`adiar-${dias}`} variant="outline" size="sm" className={classe} disabled={ocupado} onClick={() => void adiar(dias)}>
+    <Button key={`adiar-${dias}`} variant="outline" size={tamanho} className={classe} disabled={ocupado} onClick={() => void adiar(dias)}>
       <CalendarClock aria-hidden />
       {rotuloDeAdiar(dias)}
     </Button>
@@ -102,7 +103,7 @@ export function useAcoesDaTarefa({ tarefa, hoje, executor, arranjo }: PropsDasAc
           <Tooltip>
             <TooltipTrigger asChild>
               <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="sm" className="rounded-l-none border-l-0 px-2" disabled={ocupado} aria-label="Adiar mais dias">
+                <Button variant="outline" size={tamanho} className="rounded-l-none border-l-0 px-2" disabled={ocupado} aria-label="Adiar mais dias">
                   <ChevronDown aria-hidden />
                 </Button>
               </DropdownMenuTrigger>
@@ -127,14 +128,14 @@ export function useAcoesDaTarefa({ tarefa, hoje, executor, arranjo }: PropsDasAc
   ) : (
     [
       ...DIAS_DE_ADIAR.map((dias) => botaoDeDias(dias)),
-      <Button key="outra-data" variant="outline" size="sm" disabled={ocupado} aria-expanded={passo.tipo === "adiar"} onClick={() => abrir("abrir_adiar")}>
+      <Button key="outra-data" variant="outline" size={tamanho} disabled={ocupado} aria-expanded={passo.tipo === "adiar"} onClick={() => abrir("abrir_adiar")}>
         <CalendarDays aria-hidden />
         {ROTULO_DA_DATA}
       </Button>,
     ]
   );
   const botaoDescartar = (
-    <Button key="descartar" variant="outline" size="sm" disabled={ocupado} onClick={() => void descartar(executor, tarefa, hoje)}>
+    <Button key="descartar" variant="outline" size={tamanho} disabled={ocupado} onClick={() => void descartar(executor, tarefa, hoje)}>
       <Trash2 aria-hidden />
       Descartar
     </Button>
