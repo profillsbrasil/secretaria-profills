@@ -161,8 +161,8 @@ const CONECTADO_WHATSAPP_COM_LEITURA: DadosDasConversas = { ...SEM_CONVERSAS, le
 const contagens = (d: MeuDia) => montarBlocos(d).map(({ definicao, conteudo }) => [definicao.id, contador(conteudo).texto]);
 
 describe("tabela de blocos", () => {
-  test("os blocos, nesta ordem, com Aprovar em terceiro e a dica dele", () => {
-    expect(BLOCOS.map((b) => b.nome)).toEqual(["Fazer hoje", "Sem data", "Aprovar", "Responder", "Propostas abertas", "Esperando cliente", "Sem atendimento"]);
+  test("os blocos, nesta ordem, com a Fila de aprovação em terceiro e a dica dela", () => {
+    expect(BLOCOS.map((b) => b.nome)).toEqual(["Fazer hoje", "Sem data", "Fila de aprovação", "Responder", "Propostas abertas", "Esperando cliente", "Sem atendimento"]);
     expect(BLOCOS[2]?.dica(dia())).toBe("O agente redigiu, você decide");
     expect(BLOCOS.map((b) => b.id)).toEqual([...IDS_DOS_BLOCOS]);
   });

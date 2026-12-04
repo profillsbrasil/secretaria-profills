@@ -1,5 +1,5 @@
 import { ArrowLeftRight, Check, ExternalLink, EyeOff, LoaderCircle, Mail, MessageSquareWarning, Plus, RefreshCw, Undo2, Users } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { chaveDoItem, type CanalDeVinculo, type ClienteSemAtendimento, type Compromisso, type Dia, type EstadoCrm, type NaoClienteDoDia, type PropostaAberta } from "../../dominio";
 import type { MeuDia as DadosDoDia } from "../../tarefas";
 import { Button } from "@/components/ui/button";
@@ -62,7 +62,7 @@ import {
   type RespostaDaEscolha,
 } from "../conversas";
 import { LinhaDaTarefa } from "./AcoesDaTarefa";
-import { MOTIVO_DE_ABRIR_O_TEXTO, NOMES_DAS_ACOES_DE_ESCRITA, acoesDaLinha, nomeDoCliente, fraseDoPortao, motivoDoAprovar, selosDoCartao, vistaDoBotao, type AcaoDeDecisao, type AcaoDoCartao, type PortaoDoCrm } from "../aprovar";
+import { NOMES_DAS_ACOES_DE_ESCRITA, acoesDaLinha, nomeDoCliente, fraseDoPortao, motivoDoAprovar, selosDoCartao, vistaDoBotao, type AcaoDeDecisao, type AcaoDoCartao, type PortaoDoCrm } from "../aprovar";
 import { AvisoFlutuante, BotaoDoMotivo, CabecalhoDaTela, ErroDeCarga, api, useExecutor, type Carga, type Executor } from "./comum";
 import { BotaoDoCartao, GavetaDoCartao } from "./GavetaDoCartao";
 import { GavetaDaTarefa } from "./DetalheDaTarefa";
@@ -335,8 +335,8 @@ function LinhaDeEsperando({ item, acoes, etiqueta }: { item: Extract<ItemDoDia, 
 
 /**
  * O cartão da fila: Descartar, Ver o texto e Aprovar. O texto do payload nunca aparece aqui, só na gaveta. O
- * título quebra em duas linhas: o nome do cliente decide o OK. A dica de abrir o texto aparece embaixo, porque o
- * `title` do botão desabilitado não chega ao toque nem ao teclado.
+ * cliente quebra em duas linhas: o nome dele decide o OK. Aprovar desabilitado diz o motivo ao lado, escrito,
+ * porque a dica de um botão desabilitado não chega ao toque nem ao teclado.
  */
 function LinhaDoCartao({ item, acoes }: { item: Extract<ItemDoDia, { tipo: "aprovar" }>; acoes: AcoesDoDia }) {
   const { escrita, apoio } = item;
@@ -363,10 +363,20 @@ function LinhaDoCartao({ item, acoes }: { item: Extract<ItemDoDia, { tipo: "apro
         <p className="line-clamp-2">{nomeDoCliente(escrita.cliente)}</p>,
         apoio,
       ]}
-      embaixo={motivo === MOTIVO_DE_ABRIR_O_TEXTO && <p className="text-xs leading-snug text-muted-foreground">{MOTIVO_DE_ABRIR_O_TEXTO}.</p>}
-      acoes={acoesDaLinha(escrita.estado).map((acao) => (
-        <BotaoDoCartao key={acao} acao={acao} tamanho="sm" vista={vistaDoBotao(acao, { id: escrita.id, pedido: fila.pedido, portao: fila.portao, motivoDoAprovar: motivo })} aoClicar={() => clicar(acao)} />
-      ))}
+      acoes={acoesDaLinha(escrita.estado).map((acao) => {
+        const vista = vistaDoBotao(acao, { id: escrita.id, pedido: fila.pedido, portao: fila.portao, motivoDoAprovar: motivo });
+        const idDoMotivo = `motivo-${escrita.id}`;
+        return (
+          <Fragment key={acao}>
+            {vista.motivo !== null && (
+              <span id={idDoMotivo} className="max-w-52 text-xs leading-snug text-muted-foreground @min-[60rem]:text-right">
+                {vista.motivo}
+              </span>
+            )}
+            <BotaoDoCartao acao={acao} tamanho="sm" vista={vista} descritoPor={vista.motivo === null ? undefined : idDoMotivo} aoClicar={() => clicar(acao)} />
+          </Fragment>
+        );
+      })}
     />
   );
 }

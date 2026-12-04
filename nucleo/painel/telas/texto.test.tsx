@@ -678,6 +678,8 @@ describe("a fila de aprovação na tela", () => {
       .filter((botao) => botao.variante !== "ghost");
   const selosDe = (html: string) => [...html.matchAll(/<span class="inline-flex h-6[^>]*>(?:<svg[\s\S]*?<\/svg>)?([^<]+)<\/span>/g)].map((c) => c[1]);
   const ordem = (html: string) => botoesDe(html).map((botao) => `${botao.texto} (${botao.variante})`);
+  /** O motivo escrito ao lado de Aprovar, ou `null`. */
+  const motivoDe = (html: string) => /<span id="motivo-[^"]*"[^>]*>([^<]*)<\/span>/.exec(html)?.[1] ?? null;
   const itemDe = (r: ResumoDaEscrita): ItemDoDia => ({ tipo: "aprovar", chave: `escrita:${r.id}`, escrita: r, titulo: tituloDoCartao(r), apoio: apoioDoCartao(r, AGORA) });
   const naLinha = (r: ResumoDaEscrita, fila: Partial<FilaDeAprovacao> = {}) =>
     renderToStaticMarkup(<LinhaDoItem item={itemDe(r)} hoje={HOJE} executor={executor} acoes={{ ...acoes, fila: { ...acoes.fila, ...fila } }} />);
@@ -716,19 +718,22 @@ describe("a fila de aprovação na tela", () => {
       expect(botoesDe(naLinha(resumo())).at(-1)).toMatchObject({ texto: "Aprovar", desabilitado: false, titulo: undefined });
     });
 
-    test("confiraOTexto sem a gaveta ter aberto: Aprovar desabilitado, com a dica", () => {
+    test("confiraOTexto sem a gaveta ter aberto: Aprovar desabilitado, com a dica escrita ao lado e ligada ao botão", () => {
       const html = naLinha(resumo({ confiraOTexto: true, hash: null, versao: 2 }));
-      expect(botoesDe(html).at(-1)).toMatchObject({ texto: "Aprovar", desabilitado: true, titulo: "Abra o texto antes de aprovar" });
+      expect(botoesDe(html).at(-1)).toMatchObject({ texto: "Aprovar", desabilitado: true, titulo: undefined });
+      expect(motivoDe(html)).toBe("Abra o texto antes de aprovar");
+      const aprovar = [...html.matchAll(/<button\b([^>]*)>/g)].map(([, atributos]) => atributos ?? "").at(-1) ?? "";
+      expect(aprovar).toContain('aria-describedby="motivo-');
+      expect(aprovar).toContain('disabled=""');
       expect(botoesDe(html)[0]).toMatchObject({ texto: "Descartar", desabilitado: false });
     });
 
-    test("a dica de abrir o texto aparece escrita na linha, fora do title; aberto o texto ou com o CRM barrado, não", () => {
+    test("nenhum motivo vai em title; aberto o texto some, e com o CRM barrado o motivo é o do CRM", () => {
       const r = resumo({ confiraOTexto: true, hash: null, versao: 2 });
-      const semTitle = (html: string) => html.replace(/\btitle="[^"]*"/g, "");
-      expect(semTitle(naLinha(r))).toContain(">Abra o texto antes de aprovar.</p>");
-      expect(semTitle(naLinha(r, { abertos: new Map([[r.id, { versao: 2, hash: HASH }]]) }))).not.toContain("Abra o texto antes de aprovar");
-      expect(semTitle(naLinha(r, { portao: DESCONECTADO }))).not.toContain("Abra o texto antes de aprovar");
-      expect(semTitle(naLinha(resumo()))).not.toContain("Abra o texto antes de aprovar");
+      expect(naLinha(r)).not.toContain("title=");
+      expect(motivoDe(naLinha(r, { abertos: new Map([[r.id, { versao: 2, hash: HASH }]]) }))).toBeNull();
+      expect(motivoDe(naLinha(r, { portao: DESCONECTADO }))).toBe(DESCONECTADO.mensagem);
+      expect(motivoDe(naLinha(resumo()))).toBeNull();
     });
 
     test("o cliente do cartão quebra em até duas linhas, sem cortar na primeira", () => {
@@ -739,8 +744,10 @@ describe("a fila de aprovação na tela", () => {
 
     test("aberto na versão atual habilita; aberto numa versão antiga desabilita de novo", () => {
       const r = resumo({ confiraOTexto: true, hash: null, versao: 2 });
-      expect(botoesDe(naLinha(r, { abertos: new Map([[r.id, { versao: 2, hash: HASH }]]) })).at(-1)).toMatchObject({ desabilitado: false, titulo: undefined });
-      expect(botoesDe(naLinha(r, { abertos: new Map([[r.id, { versao: 1, hash: HASH }]]) })).at(-1)).toMatchObject({ desabilitado: true, titulo: "Abra o texto antes de aprovar" });
+      expect(botoesDe(naLinha(r, { abertos: new Map([[r.id, { versao: 2, hash: HASH }]]) })).at(-1)).toMatchObject({ desabilitado: false });
+      const antiga = naLinha(r, { abertos: new Map([[r.id, { versao: 1, hash: HASH }]]) });
+      expect(botoesDe(antiga).at(-1)).toMatchObject({ desabilitado: true });
+      expect(motivoDe(antiga)).toBe("Abra o texto antes de aprovar");
     });
 
     test("CRM desconectado, autorizando e sem liberação barram Aprovar com a frase; sem estado, não", () => {
@@ -753,7 +760,7 @@ describe("a fila de aprovação na tela", () => {
         expect(portao).not.toBeNull();
         const aprovar = botoesDe(naLinha(resumo(), { portao })).at(-1);
         expect(aprovar).toMatchObject({ texto: "Aprovar", desabilitado: true });
-        expect(aprovar?.titulo).toBe(`${portao?.mensagem} ${portao?.acao}`);
+        expect(motivoDe(naLinha(resumo(), { portao }))).toBe(portao?.mensagem ?? "");
         expect(botoesDe(naLinha(resumo(), { portao }))[0]).toMatchObject({ texto: "Descartar", desabilitado: false });
       }
       expect(casos[2]?.mensagem).toBe("O CRM ainda não liberou a Secretária.");
@@ -896,10 +903,10 @@ describe("a fila de aprovação na tela", () => {
     test("com o CRM barrado: a frase e Abrir Conexões no topo, Aprovar desabilitado com a frase; Editar e Descartar valem", () => {
       const html = gaveta({ portao: DESCONECTADO });
       const frase = `${DESCONECTADO.mensagem} ${DESCONECTADO.acao}`;
-      expect(html).toContain(DESCONECTADO.mensagem);
+      expect(html).toContain(frase);
       expect(html).toContain("Abrir Conexões");
       expect(linksDe(html)).toEqual(["#/conexoes"]);
-      expect(botoesDe(html).map((b) => [b.texto, b.desabilitado, b.titulo])).toEqual([["Editar", false, undefined], ["Descartar", false, undefined], ["Aprovar", true, frase]]);
+      expect(botoesDe(html).map((b) => [b.texto, b.desabilitado, b.titulo])).toEqual([["Editar", false, undefined], ["Descartar", false, undefined], ["Aprovar", true, undefined]]);
       const incerto = gaveta({ portao: DESCONECTADO, cartao: cartao({ estado: "falhou_incerto" }) });
       expect(botoesDe(incerto).map((b) => [b.texto, b.desabilitado])).toEqual([["Descartar", false], ["Não gravou, tentar de novo", true], ["Já está no CRM", false]]);
     });

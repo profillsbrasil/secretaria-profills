@@ -231,7 +231,7 @@ export const BLOCOS: readonly DefinicaoDoBloco[] = [
   },
   {
     id: "aprovar",
-    nome: "Aprovar",
+    nome: "Fila de aprovação",
     dica: () => "O agente redigiu, você decide",
     vazio: "Nada para aprovar. Quando o agente redigir algo para o CRM, aparece aqui.",
     // A fila é local e não depende de sincronização: o bloco é sempre lido.

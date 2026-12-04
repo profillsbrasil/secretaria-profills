@@ -172,15 +172,14 @@ function Campos({ cartao, edicao, aoMudarCampo, desabilitado }: { cartao: Cartao
   );
 }
 
-export function BotaoDoCartao({ acao, vista, tamanho, aoClicar }: { acao: AcaoDoCartao; vista: VistaDoBotao; tamanho?: "sm"; aoClicar: () => void }) {
-  const botao = (
-    <Button variant={ehPrincipal(acao) ? "default" : "outline"} size={tamanho} disabled={vista.desabilitado} title={vista.titulo} onClick={aoClicar}>
+/** `descritoPor` é o id do texto que diz, ao lado, por que o botão está desabilitado. */
+export function BotaoDoCartao({ acao, vista, tamanho, descritoPor, aoClicar }: { acao: AcaoDoCartao; vista: VistaDoBotao; tamanho?: "sm"; descritoPor?: string; aoClicar: () => void }) {
+  return (
+    <Button variant={ehPrincipal(acao) ? "default" : "outline"} size={tamanho} disabled={vista.desabilitado} aria-describedby={descritoPor} onClick={aoClicar}>
       {vista.gravando && <LoaderCircle aria-hidden className="animate-spin" />}
       {vista.gravando ? "Gravando" : ROTULOS_DAS_ACOES_DO_CARTAO[acao]}
     </Button>
   );
-  // O botão desabilitado não recebe o mouse: a dica fica no envoltório.
-  return vista.titulo === undefined ? botao : <span title={vista.titulo} className="inline-flex">{botao}</span>;
 }
 
 /**
@@ -264,7 +263,7 @@ function CartaoNaGaveta({ id, mudancas, fila, fechar, segurar, passo }: { id: st
           )}
         </CorpoDaGaveta>
         <RodapeDaGaveta>
-          <BotaoDoCartao acao="fechar" vista={{ desabilitado: false, titulo: undefined, gravando: false }} aoClicar={fechar} />
+          <BotaoDoCartao acao="fechar" vista={{ desabilitado: false, motivo: null, gravando: false }} aoClicar={fechar} />
         </RodapeDaGaveta>
       </>
     );
