@@ -518,11 +518,15 @@ export function textoSemAtendimento(cliente: ClienteSemAtendimento): string {
   return cliente.ultimo_atendimento_aproximado ? `${base} ou mais` : base;
 }
 
-export function lugarDoCliente(cliente: ClienteSemAtendimento): string | null {
+/** "Curitiba/PR", ou `null` sem cidade nem UF. */
+export function cidadeDoCliente(cliente: ClienteSemAtendimento): string | null {
   const cidade = [cliente.cidade, cliente.uf].filter((parte) => parte !== null).join("/");
-  const partes = [cliente.nome_fantasia !== null && cliente.nome_fantasia !== cliente.nome ? cliente.nome_fantasia : null, cidade === "" ? null : cidade];
-  const texto = partes.filter((parte) => parte !== null).join(" · ");
-  return texto === "" ? null : texto;
+  return cidade === "" ? null : cidade;
+}
+
+/** O nome fantasia, só quando não repete o nome. */
+export function fantasiaDoCliente(cliente: ClienteSemAtendimento): string | null {
+  return cliente.nome_fantasia !== null && cliente.nome_fantasia !== cliente.nome ? cliente.nome_fantasia : null;
 }
 
 /**

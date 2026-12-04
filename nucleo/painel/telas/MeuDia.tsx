@@ -1,7 +1,7 @@
-import { ArrowLeftRight, Check, ChevronRight, ExternalLink, EyeOff, LoaderCircle, Mail, MessageSquareWarning, Plus, RefreshCw, Undo2, Users } from "lucide-react";
+import { ArrowLeftRight, Check, ExternalLink, EyeOff, LoaderCircle, Mail, MessageSquareWarning, Plus, RefreshCw, Undo2, Users } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { chaveDoItem, type CanalDeVinculo, type ClienteSemAtendimento, type Compromisso, type Dia, type EstadoCrm, type NaoClienteDoDia, type PropostaAberta } from "../../dominio";
-import type { MeuDia as DadosDoDia, Tarefa } from "../../tarefas";
+import type { MeuDia as DadosDoDia } from "../../tarefas";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "cn";
@@ -21,7 +21,8 @@ import {
   linhasSemLeitura,
   linkDoCrm,
   listaEscolhida,
-  lugarDoCliente,
+  cidadeDoCliente,
+  fantasiaDoCliente,
   montarBlocos,
   resumoDaSincronizacao,
   rodapeDoDia,
@@ -40,7 +41,6 @@ import {
   type Explicacao,
   type FiltroDeCanal,
   type FiltrosPorBloco,
-  type IdDoBloco,
   type IgnoradoDoDia,
   type ItemDoDia,
   type ListaDoDia,
@@ -58,77 +58,18 @@ import {
   type AlvoDeVinculo,
   type RespostaDaEscolha,
 } from "../conversas";
-import { useAcoesDaTarefa } from "./AcoesDaTarefa";
-import { MOTIVO_DE_ABRIR_O_TEXTO, acoesDaLinha, fraseDoPortao, motivoDoAprovar, selosDoCartao, vistaDoBotao, type AcaoDeDecisao, type AcaoDoCartao, type PortaoDoCrm } from "../aprovar";
-import { AvisoFlutuante, BotaoDoMotivo, CabecalhoDaTela, ErroDeCarga, MetaDaTarefa, api, useExecutor, type Carga, type Executor } from "./comum";
+import { LinhaDaTarefa } from "./AcoesDaTarefa";
+import { MOTIVO_DE_ABRIR_O_TEXTO, NOMES_DAS_ACOES_DE_ESCRITA, acoesDaLinha, nomeDoCliente, fraseDoPortao, motivoDoAprovar, selosDoCartao, vistaDoBotao, type AcaoDeDecisao, type AcaoDoCartao, type PortaoDoCrm } from "../aprovar";
+import { AvisoFlutuante, BotaoDoMotivo, CabecalhoDaTela, ErroDeCarga, api, useExecutor, type Carga, type Executor } from "./comum";
 import { BotaoDoCartao, GavetaDoCartao } from "./GavetaDoCartao";
 import { GavetasDasConversas, type GavetaAberta } from "./GavetasDasConversas";
+import { LinhaEmColunas, ListaEmColunas } from "./Lista";
 import { useFila, type FilaDeAprovacao } from "./useFila";
 
 const SELO = "inline-flex h-6 shrink-0 items-center rounded-sm px-2 text-xs font-medium whitespace-nowrap";
 
 function Selo({ children, atencao = false }: { children: ReactNode; atencao?: boolean }) {
   return <span className={cn(SELO, atencao ? "bg-destaque/15 text-destaque" : "bg-muted text-muted-foreground")}>{children}</span>;
-}
-
-/**
- * Uma linha da lista: título numa linha, a linha de apoio, os selos e as ações à direita, a principal por último.
- * `tituloEmDuasLinhas` deixa o título quebrar uma vez antes das reticências.
- */
-function Linha({
-  titulo,
-  apoio,
-  abrir,
-  selos,
-  acoes,
-  embaixo,
-  tituloEmDuasLinhas = false,
-}: {
-  titulo: string;
-  apoio: ReactNode;
-  abrir?: ReactNode;
-  selos?: ReactNode;
-  acoes: ReactNode;
-  embaixo?: ReactNode;
-  tituloEmDuasLinhas?: boolean;
-}) {
-  return (
-    <li className="flex flex-col gap-3 px-4 py-3 md:px-5">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <div className="flex min-w-0 flex-[1_1_14rem] items-center gap-2">
-          <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <p className={cn("text-[15px] leading-snug font-medium", tituloEmDuasLinhas ? "line-clamp-2 break-words" : "truncate")} title={titulo}>
-              {titulo}
-            </p>
-            <div className="min-w-0 text-sm text-muted-foreground">{apoio}</div>
-          </div>
-          {abrir}
-        </div>
-        {selos && <div className="flex flex-wrap items-center gap-1.5">{selos}</div>}
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">{acoes}</div>
-      </div>
-      {embaixo}
-    </li>
-  );
-}
-
-export function LinhaDaTarefa({ tarefa, hoje, executor }: { tarefa: Tarefa; hoje: Dia; executor: Executor }) {
-  const { botoes, passo } = useAcoesDaTarefa({ tarefa, hoje, executor, arranjo: "linha" });
-  return (
-    <Linha
-      titulo={tarefa.titulo}
-      apoio={<MetaDaTarefa tarefa={tarefa} hoje={hoje} comSemData={false} />}
-      abrir={
-        <Button variant="ghost" size="icon-sm" asChild>
-          <a href={hashDaRota({ tela: "tarefa", id: tarefa.id })} aria-label="Abrir a tarefa e as notas" title="Abrir a tarefa e as notas">
-            <ChevronRight aria-hidden />
-          </a>
-        </Button>
-      }
-      acoes={botoes}
-      embaixo={passo}
-    />
-  );
 }
 
 /** Abre a tela do CRM em outra aba. Link fora de `https` não vira botão. */
@@ -146,8 +87,7 @@ function AbrirNoCrm({ link }: { link: string | null }) {
 }
 
 function LinhaDoCompromisso({ compromisso }: { compromisso: Compromisso }) {
-  const apoio = [textoDoCompromisso(compromisso), compromisso.cliente?.nome].filter(Boolean).join(" · ");
-  return <Linha titulo={compromisso.titulo} apoio={<p className="truncate">{apoio}</p>} acoes={null} />;
+  return <LinhaEmColunas lista="fazer-hoje" celulas={[<p className="line-clamp-2">{compromisso.titulo}</p>, compromisso.cliente?.nome, textoDoCompromisso(compromisso)]} acoes={null} />;
 }
 
 export interface AcoesDoDia {
@@ -193,17 +133,22 @@ function LinhaDaProposta({ proposta, acoes }: { proposta: PropostaAberta; acoes:
   const atencao = atencaoDaProposta(proposta);
   const nome = `Proposta ${proposta.codigo}`;
   return (
-    <Linha
-      titulo={`${proposta.codigo} · ${proposta.cliente.nome}`}
-      apoio={<p className="truncate">{[textoDoEnvio(proposta.dias_desde_envio), valor].filter(Boolean).join(" · ")}</p>}
-      selos={
-        (faixa || atencao) && (
-          <>
-            {faixa && <Selo>{faixa}</Selo>}
-            {atencao && <Selo atencao>{atencao}</Selo>}
-          </>
-        )
-      }
+    <LinhaEmColunas
+      lista="propostas"
+      celulas={[
+        proposta.codigo,
+        proposta.cliente.nome,
+        <>
+          <p>{textoDoEnvio(proposta.dias_desde_envio)}</p>
+          {(faixa || atencao) && (
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {faixa && <Selo>{faixa}</Selo>}
+              {atencao && <Selo atencao>{atencao}</Selo>}
+            </div>
+          )}
+        </>,
+        <span className="tabular-nums">{valor}</span>,
+      ]}
       acoes={
         <>
           <AbrirNoCrm link={proposta.link} />
@@ -216,11 +161,18 @@ function LinhaDaProposta({ proposta, acoes }: { proposta: PropostaAberta; acoes:
 }
 
 function LinhaDoCliente({ cliente, acoes }: { cliente: ClienteSemAtendimento; acoes: AcoesDoDia }) {
-  const lugar = lugarDoCliente(cliente);
+  const fantasia = fantasiaDoCliente(cliente);
   return (
-    <Linha
-      titulo={cliente.nome}
-      apoio={<p className="truncate">{[textoSemAtendimento(cliente), lugar].filter(Boolean).join(" · ")}</p>}
+    <LinhaEmColunas
+      lista="sem-atendimento"
+      celulas={[
+        <>
+          <p>{cliente.nome}</p>
+          {fantasia !== null && <p className="text-sm font-normal text-muted-foreground">{fantasia}</p>}
+        </>,
+        cidadeDoCliente(cliente),
+        textoSemAtendimento(cliente),
+      ]}
       acoes={
         <>
           <BotaoIgnorar acoes={acoes} alvo={{ tipo: "cliente", id: cliente.id }} nome={cliente.nome} />
@@ -279,19 +231,20 @@ function LinhaDeResponder({ item, acoes, etiqueta }: { item: Extract<ItemDoDia, 
   const nome = conversa.cliente === null ? titulo : conversa.cliente.nome;
   const ambiguo = conversa.vinculo === "ambiguo";
   return (
-    <Linha
-      titulo={titulo}
-      // Quebra em vez de cortar numa linha: a frase da mensagem ilegível e o "há quanto tempo" do e-mail não podem sumir no celular.
-      apoio={conversa.canal === "email" ? <ApoioDoEmail apoio={item.apoio} /> : <p className="break-words">{item.apoio}</p>}
-      selos={
+    <LinhaEmColunas
+      lista="responder"
+      celulas={[
+        titulo,
+        // Quebra em vez de cortar numa linha: a frase da mensagem ilegível e o "há quanto tempo" do e-mail não podem sumir no celular.
+        conversa.canal === "email" ? <ApoioDoEmail apoio={item.apoio} /> : <p>{item.apoio}</p>,
         (etiqueta || ambiguo || conversa.em_quarentena) && (
-          <>
+          <div className="flex flex-wrap gap-1.5">
             {etiquetaDaLinha(conversa, etiqueta)}
             {ambiguo && <Selo atencao>{SELO_DA_CONVERSA}</Selo>}
             {conversa.em_quarentena && <Selo atencao>Em quarentena</Selo>}
-          </>
-        )
-      }
+          </div>
+        ),
+      ]}
       acoes={
         <>
           {conversa.canal === "email" ? (
@@ -325,7 +278,7 @@ function BotaoVerEmail({ acoes, id }: { acoes: AcoesDoDia; id: string }) {
 /** O assunto e o há quanto tempo, em até duas linhas. */
 function ApoioDoEmail({ apoio }: { apoio: string }) {
   return (
-    <p className="line-clamp-2 break-words" title={apoio}>
+    <p className="line-clamp-2" title={apoio}>
       {apoio}
     </p>
   );
@@ -337,18 +290,19 @@ function LinhaDeEsperando({ item, acoes, etiqueta }: { item: Extract<ItemDoDia, 
   const emQuarentena = conversa.canal === "email" && conversa.em_quarentena;
   const ambiguo = conversa.vinculo === "ambiguo";
   return (
-    <Linha
-      titulo={item.titulo}
-      apoio={conversa.canal === "email" ? <ApoioDoEmail apoio={item.apoio} /> : <p className="truncate">{item.apoio}</p>}
-      selos={
+    <LinhaEmColunas
+      lista="esperando-cliente"
+      celulas={[
+        item.titulo,
+        conversa.canal === "email" ? <ApoioDoEmail apoio={item.apoio} /> : <p>{item.apoio}</p>,
         (etiqueta || ambiguo || emQuarentena) && (
-          <>
+          <div className="flex flex-wrap gap-1.5">
             {etiquetaDaLinha(conversa, etiqueta)}
             {ambiguo && <Selo atencao>{SELO_DA_CONVERSA}</Selo>}
             {emQuarentena && <Selo atencao>Em quarentena</Selo>}
-          </>
-        )
-      }
+          </div>
+        ),
+      ]}
       acoes={
         <>
           {conversa.canal === "email" && <BotaoVerEmail acoes={acoes} id={conversa.id} />}
@@ -367,32 +321,31 @@ function LinhaDeEsperando({ item, acoes, etiqueta }: { item: Extract<ItemDoDia, 
  * `title` do botão desabilitado não chega ao toque nem ao teclado.
  */
 function LinhaDoCartao({ item, acoes }: { item: Extract<ItemDoDia, { tipo: "aprovar" }>; acoes: AcoesDoDia }) {
-  const { escrita, titulo, apoio } = item;
+  const { escrita, apoio } = item;
   const { fila } = acoes;
   const motivo = motivoDoAprovar(escrita, fila.abertos, fila.portao);
   const selos = selosDoCartao(escrita);
   const clicar = (acao: AcaoDoCartao) => (acao === "ver" ? fila.ver(escrita.id) : void fila.decidir(escrita, acao as AcaoDeDecisao));
   return (
-    <Linha
-      titulo={titulo}
-      tituloEmDuasLinhas
+    <LinhaEmColunas
+      lista="aprovar"
+      celulas={[
+        <>
+          <p>{NOMES_DAS_ACOES_DE_ESCRITA[escrita.tool]}</p>
+          {selos.length > 0 && (
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {selos.map((selo) => (
+                <Selo key={selo} atencao>
+                  {selo}
+                </Selo>
+              ))}
+            </div>
+          )}
+        </>,
+        <p className="line-clamp-2">{nomeDoCliente(escrita.cliente)}</p>,
+        apoio,
+      ]}
       embaixo={motivo === MOTIVO_DE_ABRIR_O_TEXTO && <p className="text-xs leading-snug text-muted-foreground">{MOTIVO_DE_ABRIR_O_TEXTO}.</p>}
-      apoio={
-        <p className="truncate" title={apoio}>
-          {apoio}
-        </p>
-      }
-      selos={
-        selos.length > 0 && (
-          <>
-            {selos.map((selo) => (
-              <Selo key={selo} atencao>
-                {selo}
-              </Selo>
-            ))}
-          </>
-        )
-      }
       acoes={acoesDaLinha(escrita.estado).map((acao) => (
         <BotaoDoCartao key={acao} acao={acao} tamanho="sm" vista={vistaDoBotao(acao, { id: escrita.id, pedido: fila.pedido, portao: fila.portao, motivoDoAprovar: motivo })} aoClicar={() => clicar(acao)} />
       ))}
@@ -418,35 +371,6 @@ export function LinhaDoItem({ item, hoje, executor, acoes, etiqueta = false }: {
     case "aprovar":
       return <LinhaDoCartao item={item} acoes={acoes} />;
   }
-}
-
-/** No celular, dois por fileira e o último ímpar na fileira inteira; até o `xl`, quatro; daí em diante, todos numa fileira só. */
-function Contadores({ blocos, escolhido, escolher }: { blocos: readonly BlocoMontado[]; escolhido: ListaDoDia; escolher: (id: IdDoBloco) => void }) {
-  return (
-    <div role="group" aria-label="Blocos do dia" className="grid grid-cols-2 gap-2.5 max-sm:[&>:last-child:nth-child(odd)]:col-span-2 sm:grid-cols-4 xl:auto-cols-fr xl:grid-flow-col xl:grid-cols-none">
-      {blocos.map(({ definicao, conteudo }) => {
-        const numero = contador(conteudo);
-        const ativo = definicao.id === escolhido;
-        return (
-          <button
-            key={definicao.id}
-            type="button"
-            aria-pressed={ativo}
-            aria-controls="lista-do-dia"
-            aria-label={`${definicao.nome}: ${numero.falado}`}
-            onClick={() => escolher(definicao.id)}
-            className={cn(
-              "flex min-h-[4.75rem] flex-col items-start justify-between gap-1 rounded-xl border bg-card px-3.5 py-3 text-left transition-colors hover:bg-accent",
-              ativo ? "border-primary" : "border-border",
-            )}
-          >
-            <span className={cn("text-2xl leading-none font-semibold tabular-nums", numero.apagado && "text-muted-foreground")}>{numero.texto}</span>
-            <span className={cn("text-sm leading-snug", numero.apagado ? "text-muted-foreground" : "text-foreground")}>{definicao.nome}</span>
-          </button>
-        );
-      })}
-    </div>
-  );
 }
 
 function CorpoNaoLido({ explicacao, sincronizar, sincronizando }: { explicacao: Explicacao; sincronizar: () => void; sincronizando: boolean }) {
@@ -532,11 +456,11 @@ function ListaDoBloco({ bloco, filtro, escolherFiltro, dia, tudoVazio, executor,
   if (conteudo.leitura === "nao_lido") corpo = <CorpoNaoLido explicacao={explicacaoDoMotivo(conteudo)} sincronizar={sincronizar} sincronizando={sincronizando} />;
   else if (visiveis.length > 0) {
     corpo = (
-      <ul className="max-h-[min(36rem,65dvh)] divide-y overflow-y-auto">
+      <ListaEmColunas lista={definicao.id}>
         {visiveis.map((item) => (
           <LinhaDoItem key={item.chave} item={item} hoje={dia.hoje} executor={executor} acoes={acoes} etiqueta={contagem !== undefined && aplicado === "tudo"} />
         ))}
-      </ul>
+      </ListaEmColunas>
     );
   } else if (aplicado !== "tudo" && conteudo.leitura === "lido") corpo = <p className="px-4 py-5 text-[15px] text-muted-foreground md:px-5">{conteudo.vazioDoFiltro?.[aplicado]}</p>;
   else if (tudoVazio && definicao.id === "fazer-hoje") corpo = <DiaLivre />;
@@ -578,13 +502,14 @@ export function LinhaDoIgnorado({ item, hoje, acoes }: { item: IgnoradoDoDia; ho
   const titulo = tituloDoIgnorado(item);
   const apoio = apoioDoIgnorado(item, hoje);
   return (
-    <Linha
-      titulo={titulo}
-      apoio={
-        <p className="line-clamp-2 break-words" title={apoio}>
+    <LinhaEmColunas
+      lista="ignorados"
+      celulas={[
+        titulo,
+        <p className="line-clamp-2" title={apoio}>
           {apoio}
-        </p>
-      }
+        </p>,
+      ]}
       acoes={
         <Button size="sm" disabled={acoes.ocupado} onClick={() => acoes.desfazer(alvoDoIgnorado(item), titulo)}>
           <Undo2 aria-hidden />
@@ -606,11 +531,11 @@ function ListaDosIgnorados({ itens, hoje, acoes }: { itens: readonly IgnoradoDoD
         <span className="text-sm text-muted-foreground tabular-nums">{itens.length}</span>
         <span className="ml-auto text-right text-xs text-muted-foreground">A seu pedido, por 7 dias</span>
       </header>
-      <ul className="max-h-[min(36rem,65dvh)] divide-y overflow-y-auto">
+      <ListaEmColunas lista="ignorados">
         {itens.map((item) => (
           <LinhaDoIgnorado key={`${item.tipo}:${item.id}`} item={item} hoje={hoje} acoes={acoes} />
         ))}
-      </ul>
+      </ListaEmColunas>
     </Card>
   );
 }
@@ -841,7 +766,6 @@ export function MeuDia({ carga, mudancas, lista, sincronizacao, crm }: PropsDoMe
       {carga.erro && <ErroDeCarga erro={carga.erro} tentar={carga.recarregar} />}
       {dia !== null && (
         <>
-          <Contadores blocos={blocos} escolhido={escolhida} escolher={escolher} />
           {escolhida === "ignorados" ? (
             <ListaDosIgnorados itens={ignorados} hoje={dia.hoje} acoes={acoes} />
           ) : (

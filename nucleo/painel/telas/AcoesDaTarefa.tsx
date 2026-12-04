@@ -1,4 +1,4 @@
-import { CalendarClock, Check, RotateCcw, Trash2 } from "lucide-react";
+import { CalendarClock, Check, Eye, RotateCcw, Trash2 } from "lucide-react";
 import { useId, useReducer, useState, type FormEvent, type ReactNode } from "react";
 import type { Dia } from "../../dominio";
 import type { Tarefa } from "../../tarefas";
@@ -6,8 +6,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { PedidoDaTarefa } from "../api";
+import { hashDaRota } from "../rota";
 import { PASSO_FECHADO, avisoDoFeito, pedidoDoPasso, reduzirPasso, somarDias } from "../tarefas";
-import { api, type Executor } from "./comum";
+import { SeloDoAgente, SeloDoEstado, SeloDoPrazo, api, type Executor } from "./comum";
+import { LinhaEmColunas } from "./Lista";
 
 export interface PropsDasAcoes {
   readonly tarefa: Tarefa;
@@ -213,5 +215,43 @@ export function BotaoDeReabrir({ tarefa, hoje, executor }: PropsDasAcoes) {
       <RotateCcw aria-hidden />
       Reabrir
     </Button>
+  );
+}
+
+/** A linha da tarefa, a mesma em Fazer hoje, Sem data e Tarefas: Ver tarefa e, com ela aberta, Descartar, Adiar e Concluir. */
+export function LinhaDaTarefa({ tarefa, hoje, executor }: { tarefa: Tarefa; hoje: Dia; executor: Executor }) {
+  const { botoes, passo } = useAcoesDaTarefa({ tarefa, hoje, executor, arranjo: "linha" });
+  const aberta = tarefa.estado === "aberta";
+  return (
+    <LinhaEmColunas
+      lista="tarefas"
+      celulas={[
+        <>
+          <p className="line-clamp-2">{tarefa.titulo}</p>
+          {tarefa.origem === "agente" && (
+            <div className="mt-1.5">
+              <SeloDoAgente />
+            </div>
+          )}
+        </>,
+        <>
+          {tarefa.clienteNome !== null && <p>{tarefa.clienteNome}</p>}
+          {tarefa.propostaCodigo !== null && <p>Proposta {tarefa.propostaCodigo}</p>}
+        </>,
+        aberta ? <SeloDoPrazo venceEm={tarefa.venceEm} hoje={hoje} /> : <SeloDoEstado estado={tarefa.estado} />,
+      ]}
+      acoes={
+        <>
+          <Button variant="outline" size="sm" asChild>
+            <a href={hashDaRota({ tela: "tarefa", id: tarefa.id })}>
+              <Eye aria-hidden />
+              Ver tarefa
+            </a>
+          </Button>
+          {aberta && botoes}
+        </>
+      }
+      embaixo={aberta && passo}
+    />
   );
 }

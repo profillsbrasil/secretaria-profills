@@ -6,7 +6,8 @@ import type { Dia, Instante } from "../../dominio";
 import type { Nota, Tarefa } from "../../tarefas";
 import { ListaDeNotas } from "./DetalheDaTarefa";
 import { AvisoFlutuante, MetaDaTarefa } from "./comum";
-import { FiltroPorCanal, LinhaDaTarefa, LinhaDoIgnorado, LinhaDoItem, NaoClientes } from "./MeuDia";
+import { LinhaDaTarefa } from "./AcoesDaTarefa";
+import { FiltroPorCanal, LinhaDoIgnorado, LinhaDoItem, NaoClientes } from "./MeuDia";
 import { MioloDoCartao, type PropsDoMiolo } from "./GavetaDoCartao";
 import { EscolherCliente, UmaMensagem } from "./GavetasDasConversas";
 import type { FilaDeAprovacao } from "./useFila";
@@ -402,7 +403,7 @@ describe("texto de tarefa e nota sai como texto", () => {
       for (const item of [doEmail(), esperando]) {
         const apoio = [...desenhar(item).matchAll(/<p class="([^"]*)"[^>]*>([^<]*)<\/p>/g)].find((p) => p[2] === item.apoio);
         const classes = apoio?.[1]?.split(" ") ?? [];
-        expect(classes).toEqual(expect.arrayContaining(["line-clamp-2", "break-words"]));
+        expect(classes).toContain("line-clamp-2");
         expect(classes).not.toContain("truncate");
       }
     });
@@ -652,7 +653,8 @@ describe("a fila de aprovação na tela", () => {
   describe("linha", () => {
     test("título, apoio e selos, sem texto do payload e sem link", () => {
       const html = naLinha(resumo({ confiraOCliente: true, confiraOTexto: true, hash: null, cliente: { ...CLIENTE_CONFERIDO, nome: textoExterno(ATAQUE_DA_FILA) } }));
-      expect(html).toContain("Registrar atendimento · &lt;img src=x onerror=");
+      expect(html).toContain(">Registrar atendimento</p>");
+      expect(html).toContain(">&lt;img src=x onerror=");
       expect(html).toContain("Curitiba · Redigido pelo agente hoje às 9h12");
       expect(html).not.toContain("<img");
       expect(html).not.toContain("<a ");
@@ -695,8 +697,8 @@ describe("a fila de aprovação na tela", () => {
       expect(semTitle(naLinha(resumo()))).not.toContain("Abra o texto antes de aprovar");
     });
 
-    test("o título do cartão quebra em até duas linhas, sem cortar o cliente na primeira", () => {
-      const titulo = /<p class="([^"]*)" title="Registrar atendimento · CANARIO Cliente 9201">/.exec(naLinha(resumo()))?.[1] ?? "";
+    test("o cliente do cartão quebra em até duas linhas, sem cortar na primeira", () => {
+      const titulo = /<p class="([^"]*)">CANARIO Cliente 9201<\/p>/.exec(naLinha(resumo()))?.[1] ?? "";
       expect(titulo.split(" ")).toContain("line-clamp-2");
       expect(titulo.split(" ")).not.toContain("truncate");
     });

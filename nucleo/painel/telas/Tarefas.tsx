@@ -1,7 +1,7 @@
-import { ChevronRight, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useId, useRef, useState, type FormEvent } from "react";
 import { diaEm, type Dia } from "../../dominio";
-import type { EstadoDaTarefa, Tarefa } from "../../tarefas";
+import type { EstadoDaTarefa } from "../../tarefas";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -9,7 +9,9 @@ import { Label } from "@/components/ui/label";
 import { cn } from "cn";
 import { hashDaRota } from "../rota";
 import { lerNovaTarefa } from "../tarefas";
-import { AvisoFlutuante, CabecalhoDaTela, ErroDeCarga, MetaDaTarefa, api, useCarga, useExecutor, type Executor } from "./comum";
+import { LinhaDaTarefa } from "./AcoesDaTarefa";
+import { AvisoFlutuante, CabecalhoDaTela, ErroDeCarga, api, useCarga, useExecutor, type Executor } from "./comum";
+import { ListaEmColunas } from "./Lista";
 
 const FILTROS: readonly { readonly estado: EstadoDaTarefa; readonly rotulo: string; readonly vazio: string }[] = [
   { estado: "aberta", rotulo: "Abertas", vazio: "Nenhuma tarefa aberta. Crie uma ou peça ao seu agente." },
@@ -97,24 +99,6 @@ function NovaTarefa({ hoje, executor, fechar }: { hoje: Dia; executor: Executor;
   );
 }
 
-function LinhaDaLista({ tarefa, hoje }: { tarefa: Tarefa; hoje: Dia }) {
-  return (
-    <li>
-      <a
-        href={hashDaRota({ tela: "tarefa", id: tarefa.id })}
-        className="flex items-center gap-3 px-5 py-3.5 transition-colors outline-none hover:bg-accent/60"
-        aria-label={`Abrir a tarefa: ${tarefa.titulo}`}
-      >
-        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <p className="line-clamp-2 text-[15px] leading-snug font-medium break-words">{tarefa.titulo}</p>
-          <MetaDaTarefa tarefa={tarefa} hoje={hoje} />
-        </div>
-        <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-      </a>
-    </li>
-  );
-}
-
 export function Tarefas({ mudancas, nova }: { mudancas: number; nova: boolean }) {
   const [estado, setEstado] = useState<EstadoDaTarefa>("aberta");
   const carga = useCarga(`tarefas:${estado}`, () => api.listar(estado), mudancas);
@@ -143,15 +127,15 @@ export function Tarefas({ mudancas, nova }: { mudancas: number; nova: boolean })
       <Filtro atual={estado} escolher={setEstado} />
       {carga.erro && <ErroDeCarga erro={carga.erro} tentar={carga.recarregar} />}
       {carga.dados !== null && (
-        <Card className="gap-0 py-0">
+        <Card className="gap-0 overflow-hidden py-0">
           {carga.dados.tarefas.length === 0 ? (
             <p className="px-5 py-6 text-[15px] text-muted-foreground">{filtro.vazio}</p>
           ) : (
-            <ul aria-label={`Tarefas ${filtro.rotulo.toLowerCase()}`} className="divide-y md:max-h-[calc(100dvh-20rem)] md:overflow-y-auto">
+            <ListaEmColunas lista="tarefas" rotulo={`Tarefas ${filtro.rotulo.toLowerCase()}`}>
               {carga.dados.tarefas.map((tarefa) => (
-                <LinhaDaLista key={tarefa.id} tarefa={tarefa} hoje={hoje} />
+                <LinhaDaTarefa key={tarefa.id} tarefa={tarefa} hoje={hoje} executor={executor} />
               ))}
-            </ul>
+            </ListaEmColunas>
           )}
         </Card>
       )}
