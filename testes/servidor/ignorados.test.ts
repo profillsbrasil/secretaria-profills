@@ -3,7 +3,7 @@ import { caminhosDosDados } from "../../nucleo/ambiente";
 import { abrirBanco, apagarCache } from "../../nucleo/banco";
 import { diaEm, type EstadoPainel } from "../../nucleo/dominio";
 import type { ItemIgnorado, RespostaDaTarefa } from "../../nucleo/servidor";
-import type { MeuDia } from "../../nucleo/tarefas";
+import type { MeuDia, MeuDiaDoPainel } from "../../nucleo/tarefas";
 import { iniciarCrmFalso, type CrmFalso } from "../falsos/crm";
 import { subirPalco, type Palco } from "./palco";
 
@@ -286,5 +286,48 @@ describe("criar tarefa a partir do Meu dia", () => {
       expect(erro.codigo).toBe("nao_encontrado");
     }
     expect((await dados<MeuDia>(p.painel("/api/meu-dia"))).fazer_hoje).toEqual([]);
+  });
+});
+
+describe("o painel lista tudo o que saiu do Meu dia", () => {
+  test("a marca do vendedor e a do agente, cada uma com quem; o agente recebe o Meu dia de sempre e não desfaz a marca do vendedor", async () => {
+    const p = await subirSincronizado();
+    const doVendedor = await dados<ItemIgnorado>(p.painel("/api/ignorados", comCorpo({ tipo: "proposta", id: 7004 })));
+    await dados<ItemIgnorado>(p.agente("/api/ignorados", comCorpo({ tipo: "cliente", id: 8002, motivo: PEDIDO_DO_VENDEDOR })));
+
+    const doPainel = await dados<MeuDiaDoPainel>(p.painel("/api/meu-dia"));
+    expect(doPainel.todos_os_ignorados as unknown).toEqual([
+      { tipo: "cliente", id: 8002, nome: "CANARIO Cliente 8002", codigo: null, quem: "agente", motivo: PEDIDO_DO_VENDEDOR, ate: doVendedor.ate },
+      { tipo: "proposta", id: 7004, nome: "CANARIO Cliente Proposta 7004", codigo: "7004/26", quem: "vendedor", motivo: null, ate: doVendedor.ate },
+    ]);
+    expect(doPainel.ignorados_pelo_agente.map((item) => [item.tipo, item.id])).toEqual([["cliente", 8002]]);
+
+    const doAgente = await (await p.agente("/api/meu-dia")).json() as Envelope<MeuDia>;
+    if (!doAgente.ok) throw new Error("o agente não leu o Meu dia");
+    expect(doAgente.dados).not.toHaveProperty("todos_os_ignorados");
+    const { todos_os_ignorados: _todos, ...semALista } = doPainel;
+    expect(Object.keys(doAgente.dados).sort()).toEqual(Object.keys(semALista).sort());
+    expect(JSON.stringify(doAgente.dados)).not.toContain("7004/26");
+
+    expect(await recusa(p.agente("/api/ignorados/desfazer", comCorpo({ tipo: "proposta", id: 7004 })))).toMatchObject({ status: 403, erro: { codigo: "so_no_painel" } });
+    expect((await dados<MeuDiaDoPainel>(p.painel("/api/meu-dia"))).todos_os_ignorados.map((item) => [item.tipo, item.id, item.quem])).toEqual([
+      ["cliente", 8002, "agente"],
+      ["proposta", 7004, "vendedor"],
+    ]);
+    expect(await dados<{ desfeito: boolean }>(p.painel("/api/ignorados/desfazer", comCorpo({ tipo: "proposta", id: 7004 })))).toMatchObject({ desfeito: true });
+    expect((await dados<MeuDiaDoPainel>(p.painel("/api/meu-dia"))).todos_os_ignorados.map((item) => item.id)).toEqual([8002]);
+  });
+
+  test("a lista vale sem leitura do CRM: apagar o cache não a esvazia", async () => {
+    const p = await subirSincronizado();
+    await dados<ItemIgnorado>(p.painel("/api/ignorados", comCorpo({ tipo: "proposta", id: 7004 })));
+    await p.reiniciar(() => {
+      const banco = abrirBanco(caminhosDosDados(p.bancada.ambiente).banco);
+      apagarCache(banco);
+      banco.fechar();
+    });
+    const semCache = await dados<MeuDiaDoPainel>(p.painel("/api/meu-dia"));
+    expect(semCache.propostas_abertas).toMatchObject({ itens: [], motivo: "sem_leitura" });
+    expect(semCache.todos_os_ignorados).toMatchObject([{ tipo: "proposta", id: 7004, quem: "vendedor", motivo: null }]);
   });
 });

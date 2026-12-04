@@ -115,8 +115,10 @@ import {
   montarMeuDia,
   tarefaDaConversa,
   tarefaDoCrm,
+  todosOsIgnorados,
   type Contexto,
   type MeuDia,
+  type MeuDiaDoPainel,
   type NovaTarefa,
   type PedidoDeConversa,
   type Tarefa,
@@ -921,8 +923,13 @@ export function montarRotas(deps: DependenciasDasRotas): readonly Rota[] {
         deps.garantirBackup();
         const agora = deps.agora();
         const hoje = diaEm(agora);
-        const dia = montarMeuDia(listarTarefas(banco, "aberta"), conectores.estado(), agora, hoje, conectores.leiturasDoCrm(), ignoradosValendo(banco, hoje), dadosDasConversas(hoje), blocoAprovar(banco, chamador));
-        return respostaJson(ok(meuDiaPara(dia, chamador)), chamador);
+        const ignorados = ignoradosValendo(banco, hoje);
+        const conversas = dadosDasConversas(hoje);
+        const dia = montarMeuDia(listarTarefas(banco, "aberta"), conectores.estado(), agora, hoje, conectores.leiturasDoCrm(), ignorados, conversas, blocoAprovar(banco, chamador));
+        if (chamador !== "painel") return respostaJson(ok(meuDiaPara(dia, chamador)), chamador);
+        // Só o painel lista o que o vendedor ignorou: desfazer e mudar a marca dele são `so_no_painel`.
+        const doPainel: MeuDiaDoPainel = { ...dia, todos_os_ignorados: todosOsIgnorados(ignorados, conversas) };
+        return respostaJson(ok(doPainel), chamador);
       },
     },
     {
