@@ -118,8 +118,8 @@ export interface Conectores {
   /** Lê o CRM agora e guarda no cache. Uma rodada por vez: o pedido no meio de uma rodada recebe o resultado dela. */
   sincronizar(opcoes?: OpcoesDaSincronizacao): Promise<Sincronizacao>;
   /**
-   * O vendedor abriu o painel. Depois da reconciliação de boot, sincroniza se `decidirSincronizacaoAutomatica`
-   * mandar e devolve a decisão sem esperar a rodada. A rodada que o conector dispara ao conectar sai daqui de dentro, sem chamada.
+   * O painel do vendedor está aberto e visível: ele pede ao ficar visível e a cada minuto. Depois da reconciliação de boot,
+   * sincroniza se `decidirSincronizacaoAutomatica` mandar e devolve a decisão sem esperar a rodada. A rodada que o conector dispara ao conectar sai daqui de dentro, sem chamada.
    */
   sincronizarAoAbrirOPainel(): Promise<DecisaoAutomatica>;
   /** O que a última sincronização guardou. Não chama o CRM. */
@@ -273,10 +273,18 @@ export function criarConectores(ambiente: Ambiente, banco: BancoAberto, cofre: C
   let conexaoNaFila: GatilhoAutomatico | null = null;
 
   function sincronizar(opcoes?: OpcoesDaSincronizacao): Promise<Sincronizacao> {
-    const rodada = sincronizador.sincronizar(opcoes).then((feita) => {
-      ultimaRodada = { iniciadaEm: feita.iniciadaEm, esperarAte: esperaPedidaNaRodada(feita) };
-      return feita;
-    });
+    const pedidaEm = ambiente.agora();
+    const rodada = sincronizador.sincronizar(opcoes).then(
+      (feita) => {
+        ultimaRodada = { iniciadaEm: feita.iniciadaEm, esperarAte: esperaPedidaNaRodada(feita) };
+        return feita;
+      },
+      (erro: unknown) => {
+        // A rodada que rejeitou (a gravação do cache falhou) também segura a próxima: o painel pede a cada minuto.
+        ultimaRodada = { iniciadaEm: pedidaEm, esperarAte: null };
+        throw erro;
+      },
+    );
     // Quem pediu a rodada recebe a rejeição dela; a marca só diz que ela terminou.
     const terminou = rodada.then(
       () => {},

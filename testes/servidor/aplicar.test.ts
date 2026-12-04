@@ -211,9 +211,10 @@ describe("o que segura o botão", () => {
         envelope(aprovar(p, cartao)),
         envelope(p.painel("/api/sincronizar", { method: "POST" })),
         envelope(p.agente("/api/sincronizar", { method: "POST" })),
+        envelope(p.painel("/api/painel/aberto", { method: "POST" })),
         envelope(p.painel("/api/conectores/whatsapp/conectar", { method: "POST", headers: JSON_NO_CORPO, body: JSON.stringify({ meio: "qr" }) })),
       ]);
-      expect(recusas.map((lido) => [lido.status, lido.ok ? null : lido.erro.codigo])).toEqual(Array(4).fill([409, "atualizacao_em_andamento"]));
+      expect(recusas.map((lido) => [lido.status, lido.ok ? null : lido.erro.codigo])).toEqual(Array(5).fill([409, "atualizacao_em_andamento"]));
       expect(chamadas).toEqual([]);
       const visto = (await (await p.agente(`/api/escritas/${cartao.id}`)).json()) as { dados: { estado: string } };
       expect(visto.dados.estado).toBe("rascunho");

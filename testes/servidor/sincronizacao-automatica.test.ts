@@ -179,6 +179,30 @@ describe("a Secretária sincroniza sozinha só nos dois momentos do vendedor", (
     expect(agendasLidas(falso, desde)).toBe(1);
   });
 
+  test("o painel pede a cada minuto: os pedidos durante a rodada em voo e nos 30 minutos depois dela não abrem outra", async () => {
+    const { p, crm: falso } = await subir();
+    const desde = await conectarCrm(p, falso);
+    const eventos = await p.eventosDoPainel();
+    p.bancada.avancar(LEITURA_VELHA_MS + MINUTO);
+    const crmPreso = segurarOCrm(falso);
+
+    expect(await abrirOPainel(p)).toEqual({ dispara: true, motivo: "leitura_velha", fonte: "agenda" });
+    expect(await crmPreso.chegou).toBe("minha_agenda");
+    for (let vez = 0; vez < 5; vez += 1) {
+      p.bancada.avancar(MINUTO);
+      await abrirOPainel(p);
+    }
+    crmPreso.soltar();
+    await eventos.ateTexto(FIM_DA_RODADA, "o fim da rodada do painel aberto");
+    for (let vez = 0; vez < 20; vez += 1) {
+      p.bancada.avancar(MINUTO);
+      expect(await abrirOPainel(p)).toEqual({ dispara: false, motivo: "rodou_ha_pouco" });
+    }
+    await Bun.sleep(JANELA_MS);
+    expect(agendasLidas(falso, desde)).toBe(1);
+    expect(eventos.vezes(FIM_DA_RODADA)).toBe(1);
+  });
+
   test("o reinício com o CRM já conectado não sincroniza, e o painel aberto com a leitura recente também não", async () => {
     const { p, crm: falso } = await subir();
     const desde = await conectarCrm(p, falso);

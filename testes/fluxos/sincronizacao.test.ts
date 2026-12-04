@@ -297,4 +297,28 @@ describe("sincronização automática ao conectar", () => {
       process.off("unhandledRejection", ouvir);
     }
   });
+
+  test("a rodada que rejeita também segura a próxima: o painel aberto a cada minuto não a repete", async () => {
+    nova();
+    const registro = {
+      info() {},
+      aviso(evento: string) {
+        if (evento === "sincronizacao.fonte_falhou") throw new Error("disco cheio");
+      },
+      erro() {},
+    };
+    const conectores = bancada.ligar({ registro, sincronizacaoAutomatica: true });
+    await conectores.pronto;
+    await conectar(conectores);
+    crm.botoes.ferramentasForaDoAr.add("minha_agenda");
+    await conectores.sincronizar().catch(() => {});
+    const antes = crm.registro().chamadasDeFerramenta.length;
+
+    for (let minuto = 0; minuto < 5; minuto += 1) {
+      bancada.avancar(60_000);
+      expect(await conectores.sincronizarAoAbrirOPainel()).toEqual({ dispara: false, motivo: "rodou_ha_pouco" });
+    }
+    await Bun.sleep(100);
+    expect(crm.registro().chamadasDeFerramenta.length).toBe(antes);
+  });
 });
