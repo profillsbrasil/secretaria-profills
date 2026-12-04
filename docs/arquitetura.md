@@ -375,7 +375,7 @@ Se o domínio do CRM mudar, o `client_id` muda junto, porque é uma URL desse do
 
 ### Sincronizar
 
-`POST /api/sincronizar` (painel e agente) e `bun secretaria sincronizar` pedem uma rodada na hora. Além deles, a Secretária sincroniza sozinha nos dois momentos de "Sincronização automática", logo abaixo. Nenhum temporizador do servidor lê o CRM: o gatilho é sempre do vendedor, um conector que ele conecta ou o painel dele aberto e visível. Uma rodada por vez: o pedido que chega durante uma rodada recebe a mesma, com `jaEmAndamento: true`. O pedido com outro corte de dias sem atendimento espera essa rodada acabar e roda outra com o corte dele. Ele só recebe a rodada em curso quando ela achou a conexão com problema, e aí a carteira não foi lida.
+`POST /api/sincronizar` (painel e agente) e `bun secretaria sincronizar` pedem uma rodada na hora. Além deles, a Secretária sincroniza sozinha nos dois momentos de "Sincronização automática", logo abaixo, e relê só a agenda depois de gravar um compromisso aprovado (seção "Fila de aprovação", "A agenda depois de um compromisso"). Nenhum temporizador do servidor lê o CRM: o gatilho é sempre do vendedor, um conector que ele conecta ou o painel dele aberto e visível. Uma rodada por vez: o pedido que chega durante uma rodada recebe a mesma, com `jaEmAndamento: true`. O pedido com outro corte de dias sem atendimento espera essa rodada acabar e roda outra com o corte dele. Ele só recebe a rodada em curso quando ela achou a conexão com problema, e aí a carteira não foi lida.
 
 | Fonte | Tools | Cache |
 |---|---|---|
@@ -875,6 +875,16 @@ Quem grava depois do OK é o servidor, com o conteúdo exato que o vendedor apro
 4. `conectores.gravarNoCrm(cartao.escrita)`, uma chamada. Ela não usa o sinal do pedido: fechar a aba não corta a gravação. A rota chama `server.timeout(req, 0)`, porque a chamada passa de 10 s.
 5. O fecho, `gravou`, `recusou` ou `ficou_incerto` conforme o desfecho, e `event: tarefas` de novo. Se o fecho lançar com o servidor de pé (disco, `SQLITE_BUSY`), a rota tenta uma vez o fecho do boot, `ficou_incerto` com `escrita_interrompida`, e o cartão volta ao bloco Aprovar. Se esse também lançar (o banco fechou porque o servidor está parando), o cartão fica em `gravando`, o pedido responde `interno` e o boot resolve.
 6. Responde 200 com o cartão no estado final (`gravado`, `falhou` ou `falhou_incerto`). O OK do vendedor deu certo; o que o CRM fez está em `estado`, `recibo` e `erro`.
+
+**A agenda depois de um compromisso.** Quando um cartão de `criar_compromisso` fecha em `gravado`, o servidor relê só a agenda de hoje (`Conectores.relerAgenda`, sobre `relerAgenda` do sincronizador), para o compromisso novo entrar no Meu dia sem esperar a próxima rodada. `registrar_atendimento` e `criar_contato` não releem nada.
+
+- Fica fora da corrente das gravações e sem `await`: a resposta do aprovar e o cartão seguinte não esperam a leitura.
+- Espera a rodada em voo acabar, que pode ter lido a agenda antes da gravação, e lê depois dela. As releituras vão uma depois da outra.
+- Não é rodada: não manda `event: sincronizacao` e não conta como a última rodada, então não segura a próxima por 30 minutos.
+- Pula sem chamar o CRM com o conector fora de `conectado` e durante a espera que o CRM pediu. O 429 que ela recebe segura os gatilhos automáticos como o de uma rodada.
+- Lida e gravada, publica `event: tarefas`, e o painel recarrega o Meu dia. A leitura que falha guarda a agenda anterior, vai ao registro como `sincronizacao.releitura_da_agenda_falhou` e não mostra nada ao vendedor.
+
+`testes/servidor/escritas.test.ts` ("a agenda depois de um compromisso aprovado") e `testes/fluxos/sincronizacao.test.ts` ("reler só a agenda") provam isso contra o CRM falso, cuja `minha_agenda` devolve o compromisso que `criar_compromisso` gravou.
 
 Clique duplo e duas abas não gravam duas vezes: dois `aprovar` com o mesmo hash e versão, um grava e o outro recebe `conflito_da_escrita` com o cartão atual.
 
