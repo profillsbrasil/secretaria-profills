@@ -297,16 +297,18 @@ function LinhaDeResponder({ item, acoes, etiqueta }: { item: Extract<ItemDoDia, 
     <LinhaEmColunas
       lista="responder"
       celulas={[
-        titulo,
+        <>
+          <p>{titulo}</p>
+          {(etiqueta || ambiguo || conversa.em_quarentena) && (
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {etiquetaDaLinha(conversa, etiqueta)}
+              {ambiguo && <Selo atencao>{SELO_DA_CONVERSA}</Selo>}
+              {conversa.em_quarentena && <Selo atencao>Em quarentena</Selo>}
+            </div>
+          )}
+        </>,
         // Quebra em vez de cortar numa linha: a frase da mensagem ilegível e o "há quanto tempo" do e-mail não podem sumir no celular.
         conversa.canal === "email" ? <ApoioDoEmail apoio={item.apoio} /> : <p>{item.apoio}</p>,
-        (etiqueta || ambiguo || conversa.em_quarentena) && (
-          <div className="flex flex-wrap gap-1.5">
-            {etiquetaDaLinha(conversa, etiqueta)}
-            {ambiguo && <Selo atencao>{SELO_DA_CONVERSA}</Selo>}
-            {conversa.em_quarentena && <Selo atencao>Em quarentena</Selo>}
-          </div>
-        ),
       ]}
       acoes={
         <>
@@ -347,15 +349,17 @@ function LinhaDeEsperando({ item, acoes, etiqueta }: { item: Extract<ItemDoDia, 
     <LinhaEmColunas
       lista="esperando-cliente"
       celulas={[
-        item.titulo,
+        <>
+          <p>{item.titulo}</p>
+          {(etiqueta || ambiguo || emQuarentena) && (
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {etiquetaDaLinha(conversa, etiqueta)}
+              {ambiguo && <Selo atencao>{SELO_DA_CONVERSA}</Selo>}
+              {emQuarentena && <Selo atencao>Em quarentena</Selo>}
+            </div>
+          )}
+        </>,
         conversa.canal === "email" ? <ApoioDoEmail apoio={item.apoio} /> : <p>{item.apoio}</p>,
-        (etiqueta || ambiguo || emQuarentena) && (
-          <div className="flex flex-wrap gap-1.5">
-            {etiquetaDaLinha(conversa, etiqueta)}
-            {ambiguo && <Selo atencao>{SELO_DA_CONVERSA}</Selo>}
-            {emQuarentena && <Selo atencao>Em quarentena</Selo>}
-          </div>
-        ),
       ]}
       acoes={
         <>

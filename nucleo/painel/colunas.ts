@@ -7,7 +7,7 @@ import type { IdDoBloco } from "./meu-dia";
  */
 
 export interface Coluna {
-  /** O nome no cabeçalho. Vazio na coluna dos selos, que se explicam sozinhos. */
+  /** O nome no cabeçalho. */
   readonly titulo: string;
   /** A trilha da grade. As colunas de texto encolhem até o mínimo e quebram a linha; as ações nunca encolhem. */
   readonly largura: string;
@@ -16,7 +16,6 @@ export interface Coluna {
 const TAREFA = { titulo: "Tarefa", largura: "minmax(12rem,2fr)" } as const;
 const CLIENTE = { titulo: "Cliente", largura: "minmax(9rem,1.3fr)" } as const;
 const PRAZO = { titulo: "Prazo", largura: "minmax(7rem,max-content)" } as const;
-const SELOS = { titulo: "", largura: "minmax(0,max-content)" } as const;
 /** As três listas de tarefas têm as mesmas colunas: a linha da tarefa é uma só. Sem data mostra o selo "Sem data". */
 const DA_TAREFA = [TAREFA, CLIENTE, PRAZO] as const;
 
@@ -24,7 +23,7 @@ export const COLUNAS = {
   "fazer-hoje": DA_TAREFA,
   agenda: [
     { titulo: "Hora", largura: "minmax(4rem,max-content)" },
-    { titulo: "Compromisso", largura: "minmax(12rem,2fr)" },
+    { titulo: "Compromisso", largura: "minmax(12rem,4fr)" },
     CLIENTE,
     { titulo: "Tipo", largura: "minmax(6rem,max-content)" },
   ],
@@ -34,14 +33,16 @@ export const COLUNAS = {
     CLIENTE,
     { titulo: "Redigido", largura: "minmax(9rem,1.2fr)" },
   ],
-  responder: [CLIENTE, { titulo: "Mensagens novas", largura: "minmax(10rem,1.6fr)" }, SELOS],
+  // Os selos da conversa (canal, Qual cliente?, Em quarentena) ficam embaixo do cliente: uma coluna só deles
+  // guardava a largura do selo mais largo em toda linha, e o texto ao lado quebrava em três.
+  responder: [CLIENTE, { titulo: "Mensagens novas", largura: "minmax(10rem,2fr)" }],
   propostas: [
     { titulo: "Proposta", largura: "minmax(5rem,max-content)" },
     CLIENTE,
-    { titulo: "Enviada", largura: "minmax(8rem,1fr)" },
+    { titulo: "Enviada", largura: "minmax(8rem,1.6fr)" },
     { titulo: "Valor", largura: "minmax(6rem,max-content)" },
   ],
-  "esperando-cliente": [CLIENTE, { titulo: "Última mensagem", largura: "minmax(10rem,1.6fr)" }, SELOS],
+  "esperando-cliente": [CLIENTE, { titulo: "Última mensagem", largura: "minmax(10rem,2fr)" }],
   "sem-atendimento": [CLIENTE, { titulo: "Cidade", largura: "minmax(7rem,1fr)" }, { titulo: "Sem atendimento", largura: "minmax(9rem,1fr)" }],
   ignorados: [
     { titulo: "O que é", largura: "minmax(7rem,max-content)" },
