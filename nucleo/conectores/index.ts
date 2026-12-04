@@ -396,7 +396,7 @@ export function criarConectores(ambiente: Ambiente, banco: BancoAberto, cofre: C
         tipo: "painel_aberto",
         conectores: estado(),
         lidoEm: {
-          agenda: agenda?.lidoEm ?? null,
+          agenda: agenda === null ? null : { lidoEm: agenda.lidoEm, dia: agenda.dia },
           propostas: propostas?.lidoEm ?? null,
           carteira: carteira?.lidoEm ?? null,
           conversas: sincronizador.conversas()?.lidoEm ?? null,

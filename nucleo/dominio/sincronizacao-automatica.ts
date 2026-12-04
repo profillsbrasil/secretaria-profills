@@ -1,5 +1,5 @@
 import type { FonteDaSincronizacao } from "./conversa";
-import { FONTES_DO_CRM } from "./crm-leitura";
+import { diaEm, type Dia } from "./dia";
 import { motivoDoPulo } from "./relatorio";
 import type { IdContaEmail, Instante, RetratoDosConectores } from "./tipos";
 
@@ -14,9 +14,12 @@ const FASE_DO_PEDIDO = { whatsapp: "confirmar_conta", crm: "autorizando", email:
 
 export type ConectorQueConectou = keyof typeof FASE_DO_PEDIDO;
 
-/** O `lido_em` de cada fonte. `email` tem a última coleta de cada conta; conta sem coleta não está no mapa. */
+/**
+ * O `lido_em` de cada fonte. A agenda leva também o dia que ela cobre: agenda de outro dia conta como sem leitura.
+ * `email` tem a última coleta de cada conta; conta sem coleta não está no mapa.
+ */
 export interface LidoEmDasFontes {
-  readonly agenda: Instante | null;
+  readonly agenda: { readonly lidoEm: Instante; readonly dia: Dia } | null;
   readonly propostas: Instante | null;
   readonly carteira: Instante | null;
   readonly conversas: Instante | null;
@@ -38,7 +41,7 @@ export interface EntradaDaSincronizacaoAutomatica {
 
 export type DecisaoAutomatica =
   | { readonly dispara: true; readonly motivo: "conectou"; readonly conector: ConectorQueConectou }
-  | { readonly dispara: true; readonly motivo: "sem_leitura" | "leitura_velha"; readonly fonte: FonteDaSincronizacao }
+  | { readonly dispara: true; readonly motivo: "sem_leitura" | "leitura_velha" | "virou_o_dia"; readonly fonte: FonteDaSincronizacao }
   | { readonly dispara: false; readonly motivo: "sem_conexao_nova" | "nada_conectado" | "leitura_recente" | "rodou_ha_pouco" | "crm_pediu_espera" };
 
 function conectorQueConectou(antes: RetratoDosConectores, depois: RetratoDosConectores): ConectorQueConectou | null {
@@ -49,10 +52,13 @@ function conectorQueConectou(antes: RetratoDosConectores, depois: RetratoDosCone
   return conta === undefined ? null : "email";
 }
 
-/** O `lido_em` de cada fonte que a rodada leria agora. A do e-mail é a da conta conectada lida há mais tempo, e `null` se alguma nunca foi lida. */
-function leiturasDasConectadas(conectores: RetratoDosConectores, lidoEm: LidoEmDasFontes): readonly (readonly [FonteDaSincronizacao, Instante | null])[] {
+/**
+ * O `lido_em` de cada fonte que a rodada leria agora. A agenda de outro dia vale `null`. A do e-mail é a da conta
+ * conectada lida há mais tempo, e `null` se alguma nunca foi lida.
+ */
+function leiturasDasConectadas(conectores: RetratoDosConectores, lidoEm: LidoEmDasFontes, hoje: Dia): readonly (readonly [FonteDaSincronizacao, Instante | null])[] {
   const fontes: [FonteDaSincronizacao, Instante | null][] = [];
-  if (motivoDoPulo(conectores.crm) === null) for (const fonte of FONTES_DO_CRM) fontes.push([fonte, lidoEm[fonte]]);
+  if (motivoDoPulo(conectores.crm) === null) fontes.push(["agenda", lidoEm.agenda?.dia === hoje ? lidoEm.agenda.lidoEm : null], ["propostas", lidoEm.propostas], ["carteira", lidoEm.carteira]);
   if (conectores.whatsapp.fase === "conectado") fontes.push(["conversas", lidoEm.conversas]);
   const contas = conectores.email.contas.filter((conta) => conta.estado.fase === "conectado");
   let email: Instante | null = null;
@@ -69,7 +75,9 @@ function leiturasDasConectadas(conectores: RetratoDosConectores, lidoEm: LidoEmD
  * chega a `conectado` pela fase do pedido dele, e o painel aberto com a leitura mais velha das fontes
  * conectadas com mais de `LEITURA_VELHA_MS`. A espera que o CRM pediu vale para os dois. Ao abrir o
  * painel, uma rodada há menos de `LEITURA_VELHA_MS` segura a próxima mesmo com fonte sem leitura: a
- * rodada que falhou não se repete sozinha.
+ * rodada que falhou não se repete sozinha. A exceção é a virada do dia: a agenda lida num dia anterior não serve
+ * para hoje, e a rodada sai mesmo dentro dos 30 minutos se a última começou num dia anterior. A rodada de hoje
+ * que falha volta a segurar a seguinte.
  */
 export function decidirSincronizacaoAutomatica(entrada: EntradaDaSincronizacaoAutomatica): DecisaoAutomatica {
   const { gatilho, agora, ultimaRodadaEm, esperarAte } = entrada;
@@ -82,9 +90,13 @@ export function decidirSincronizacaoAutomatica(entrada: EntradaDaSincronizacaoAu
     return crmPediuEspera ? { dispara: false, motivo: "crm_pediu_espera" } : { dispara: true, motivo: "conectou", conector };
   }
 
-  const fontes = leiturasDasConectadas(gatilho.conectores, gatilho.lidoEm);
+  const hoje = diaEm(agora);
+  const fontes = leiturasDasConectadas(gatilho.conectores, gatilho.lidoEm, hoje);
   if (fontes.length === 0) return { dispara: false, motivo: "nada_conectado" };
   if (crmPediuEspera) return { dispara: false, motivo: "crm_pediu_espera" };
+  const agenda = gatilho.lidoEm.agenda;
+  const agendaDeOutroDia = motivoDoPulo(gatilho.conectores.crm) === null && agenda !== null && agenda.dia !== hoje;
+  if (agendaDeOutroDia && (ultimaRodadaEm === null || diaEm(ultimaRodadaEm) !== hoje)) return { dispara: true, motivo: "virou_o_dia", fonte: "agenda" };
   if (ultimaRodadaEm !== null && desde(ultimaRodadaEm) <= LEITURA_VELHA_MS) return { dispara: false, motivo: "rodou_ha_pouco" };
   let maisVelha: { readonly fonte: FonteDaSincronizacao; readonly idade: number } | null = null;
   for (const [fonte, lido] of fontes) {
