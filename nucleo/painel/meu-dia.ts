@@ -24,8 +24,8 @@ import { apoioDeEsperando, apoioDeResponder, apoioDoEmailEmEsperando, apoioDoEma
 import { formatarDia, idadeEmTexto, rodapeDasFontes, somarDias } from "./tarefas";
 
 /**
- * O Meu dia em resumo e detalhe: uma fileira de contadores, um por bloco, e a lista do bloco
- * escolhido embaixo. Bloco novo entra só em `BLOCOS`: a tela, a seleção e o hash leem dali.
+ * O Meu dia em resumo e detalhe: a lateral conta cada bloco, e a tela mostra a lista do bloco
+ * escolhido. Bloco novo entra só em `BLOCOS`: a tela, a seleção e o hash leem dali.
  */
 
 export type ItemDoDia =
@@ -445,7 +445,7 @@ export interface LinhaSemLeitura {
 }
 
 /**
- * As linhas discretas acima do rodapé: o motivo de cada fonte que não pôde ser lida, sem repetir
+ * As linhas discretas embaixo da lista: o motivo de cada fonte que não pôde ser lida, sem repetir
  * quando é o mesmo para as duas, nem quando o cartão aberto já o diz. O CRM vem antes do WhatsApp.
  */
 export function linhasSemLeitura(dia: MeuDia, lista: ListaDoDia): LinhaSemLeitura[] {

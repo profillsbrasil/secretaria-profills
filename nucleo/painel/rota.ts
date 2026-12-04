@@ -9,7 +9,7 @@ export type GavetaDoEmail = { readonly tipo: "conta"; readonly id: IdContaEmail 
 
 /**
  * As telas do painel. `tarefa` é a tela Tarefas com a gaveta de uma aberta; `nova`, com o formulário aberto.
- * No Meu dia, `lista` é o bloco escolhido ou os ignorados pelo agente; sem ela, a tela escolhe e grava no hash.
+ * No Meu dia, `lista` é o bloco escolhido ou os ignorados, que abrem na gaveta por cima do bloco; sem ela, a tela escolhe e grava no hash.
  */
 export type Rota =
   | { readonly tela: "meu-dia"; readonly lista?: ListaDoDia }
