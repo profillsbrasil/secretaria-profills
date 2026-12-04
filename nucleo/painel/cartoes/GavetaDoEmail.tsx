@@ -69,21 +69,26 @@ function Trilho<T extends string | number>(props: {
   mudar: (valor: T) => void;
   desabilitado?: boolean;
   ajuda?: string;
+  /** O botão ao lado do trilho, como o Salvar dos dias. */
+  acao?: ReactNode;
 }) {
   const nome = useId();
   return (
     <fieldset disabled={props.desabilitado} className="flex min-w-0 flex-col gap-2 disabled:opacity-60">
       <legend className={cn(ROTULO_DE_SECAO, "mb-2")}>{props.legenda}</legend>
-      <div className="inline-flex w-fit gap-0.5 rounded-[11px] bg-trilho p-[3px]">
-        {props.opcoes.map(({ valor, rotulo }) => (
-          <label
-            key={String(valor)}
-            className="relative inline-flex h-11 cursor-pointer items-center rounded-md px-4 text-sm whitespace-nowrap text-muted-foreground transition-colors hover:bg-accent/60 has-checked:bg-accent has-checked:font-medium has-checked:text-foreground has-focus-visible:bg-accent/60 md:h-[calc(--spacing(9)-6px)] md:px-3"
-          >
-            <input type="radio" name={nome} value={String(valor)} checked={props.valor === valor} onChange={() => props.mudar(valor)} className="sr-only" />
-            {rotulo}
-          </label>
-        ))}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="inline-flex w-fit gap-0.5 rounded-[11px] bg-trilho p-[3px]">
+          {props.opcoes.map(({ valor, rotulo }) => (
+            <label
+              key={String(valor)}
+              className="relative inline-flex h-[calc(--spacing(11)-6px)] cursor-pointer items-center rounded-md px-4 text-sm whitespace-nowrap text-muted-foreground transition-colors hover:bg-accent/60 has-checked:bg-accent has-checked:font-medium has-checked:text-foreground has-focus-visible:bg-accent/60 md:h-[calc(--spacing(9)-6px)] md:px-3"
+            >
+              <input type="radio" name={nome} value={String(valor)} checked={props.valor === valor} onChange={() => props.mudar(valor)} className="sr-only" />
+              {rotulo}
+            </label>
+          ))}
+        </div>
+        {props.acao}
       </div>
       {props.ajuda && <p className="text-sm leading-snug text-muted-foreground">{props.ajuda}</p>}
     </fieldset>
@@ -266,6 +271,37 @@ function SecaoDoRotulo({ conta, contas, livre, salvar }: { conta: VisaoDaContaEm
   );
 }
 
+/** Os dias que a coleta lê, salvos à parte, como o nome: escolher não salva, Salvar salva. Recomeça quando muda pelo SSE. */
+function SecaoDaJanela({ conta, livre, salvar }: { conta: VisaoDaContaEmail; livre: boolean; salvar: (janelaDias: JanelaDias) => Promise<boolean> }) {
+  const [janela, setJanela] = useState(conta.janelaDias);
+  const [salvando, setSalvando] = useState(false);
+
+  const enviar = async (evento: FormEvent<HTMLFormElement>) => {
+    evento.preventDefault();
+    if (janela === conta.janelaDias) return;
+    setSalvando(true);
+    await salvar(janela);
+    setSalvando(false);
+  };
+
+  return (
+    <form onSubmit={(evento) => void enviar(evento)}>
+      <Trilho
+        legenda={LEGENDA_DA_JANELA}
+        opcoes={OPCOES_DA_JANELA}
+        valor={janela}
+        desabilitado={!livre || salvando}
+        mudar={setJanela}
+        acao={
+          <Button type="submit" variant="outline" disabled={!livre || salvando || janela === conta.janelaDias}>
+            Salvar
+          </Button>
+        }
+      />
+    </form>
+  );
+}
+
 export function DetalheDaConta(props: { conta: VisaoDaContaEmail; contas: readonly VisaoDaContaEmail[]; agora: Date; livre: boolean; fechar: () => void }) {
   const { conta, agora } = props;
   const idDoFormulario = useId();
@@ -344,13 +380,7 @@ export function DetalheDaConta(props: { conta: VisaoDaContaEmail; contas: readon
           livre={livre}
           salvar={(rotulo) => agir({ acao: "mudar", corpo: { rotulo } })}
         />
-        <Trilho
-          legenda={LEGENDA_DA_JANELA}
-          opcoes={OPCOES_DA_JANELA}
-          valor={conta.janelaDias}
-          desabilitado={!livre}
-          mudar={(janelaDias) => void agir({ acao: "mudar", corpo: { janelaDias } })}
-        />
+        <SecaoDaJanela key={conta.janelaDias} conta={conta} livre={livre} salvar={(janelaDias) => agir({ acao: "mudar", corpo: { janelaDias } })} />
         {erro && <AlertaDeErro erro={erro} />}
       </CorpoDaGaveta>
       {confirmarRemocao ? (
@@ -392,8 +422,7 @@ export function EscolhaDoProvedor({ escolher }: { escolher: (provedor: ProvedorE
     <>
       <CabecalhoDaGaveta titulo="Conectar um e-mail" />
       <CorpoDaGaveta>
-        <p className="text-base leading-snug font-medium">Qual e-mail você quer conectar?</p>
-        <ul className="flex flex-col gap-2">
+        <ul aria-label="Tipos de e-mail" className="flex flex-col gap-2">
           {PROVEDORES_DE_EMAIL.map((provedor) => (
             <li key={provedor}>
               <button

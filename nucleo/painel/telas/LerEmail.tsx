@@ -5,9 +5,9 @@ import { Button } from "@/components/ui/button";
 import { AlertaDeErro, Selo } from "../cartoes/Cartao";
 import { NOMES_DOS_SINAIS, avisoDasMarcas, avisoDosEmailsSemLugar, emailsDaGaveta, partesDoTexto, tituloDoEmail } from "../conversas";
 import { momento } from "../tempo";
-import { api } from "./comum";
-import { CabecalhoDaGaveta, CorpoDaGaveta, RodapeDaGaveta, type PassoDaLista } from "./Gaveta";
-import type { AcoesDaGavetaDaConversa } from "./GavetasDasConversas";
+import { CabecalhoDaGaveta, CampoDaFicha, CorpoDaGaveta, Ficha, RodapeDaGaveta, type PassoDaLista } from "./Gaveta";
+import { useEscolhaDoCliente, type AcoesDaGavetaDaConversa, type EscolhaNaGaveta, type Escolheu } from "./GavetasDasConversas";
+import { SelosDaConversa, api } from "./comum";
 import { TextoDaMensagem, TextoMarcado } from "./TextoMarcado";
 
 export type Lido = { readonly tipo: "ok"; readonly email: EmailParaOPainel } | { readonly tipo: "erro"; readonly erro: ErroOperacao };
@@ -38,16 +38,29 @@ function useEmails(conta: string, ids: readonly string[], tentativa: number): Re
   return lidos;
 }
 
-/** Um e-mail lido. Com sinal, a parte suspeita fica à vista só do vendedor, com cada invisível marcado. */
+/**
+ * Um e-mail lido: remetente, quando chegou e assunto numa ficha, e o texto. Com sinal, a parte suspeita
+ * fica à vista só do vendedor, com cada invisível marcado.
+ */
 export function UmEmail({ email, agora }: { email: EmailParaOPainel; agora: Date }) {
   const partes = partesDoTexto([email.assunto, email.nomeDoRemetente, email.texto].filter((texto) => texto !== null).join("\n"));
   const aviso = avisoDasMarcas(partes, "e-mail");
+  const quando = momento(email.em, agora);
   return (
-    <section className="flex flex-col gap-2.5">
-      <h3 className="text-sm font-medium text-muted-foreground">E-mail de {momento(email.em, agora)}</h3>
-      <p className="text-sm leading-snug break-words text-muted-foreground">
-        E-mail · {email.conta.rotulo} · de {email.de}
-      </p>
+    <section className="flex flex-col gap-3">
+      <Ficha>
+        <CampoDaFicha rotulo="De">
+          {email.nomeDoRemetente !== null && (
+            <>
+              <TextoMarcado texto={email.nomeDoRemetente} />
+              {" · "}
+            </>
+          )}
+          {email.de}
+        </CampoDaFicha>
+        <CampoDaFicha rotulo="Recebido">{quando.charAt(0).toUpperCase() + quando.slice(1)}</CampoDaFicha>
+        <CampoDaFicha rotulo="Assunto">{email.assunto === null ? "Sem assunto" : <TextoMarcado texto={email.assunto} />}</CampoDaFicha>
+      </Ficha>
       {email.sinais.length > 0 && (
         <>
           <p className="text-sm leading-snug text-muted-foreground">A Secretária escondeu do agente a parte suspeita deste e-mail. Você pode ler. Ele não.</p>
@@ -56,18 +69,6 @@ export function UmEmail({ email, agora }: { email: EmailParaOPainel; agora: Date
               <Selo key={sinal} tom="atencao" texto={NOMES_DOS_SINAIS[sinal]} />
             ))}
           </div>
-          {email.assunto !== null && (
-            <p className="text-sm leading-snug break-words">
-              <span className="text-muted-foreground">Assunto: </span>
-              <TextoMarcado texto={email.assunto} />
-            </p>
-          )}
-          {email.nomeDoRemetente !== null && (
-            <p className="text-sm leading-snug break-words">
-              <span className="text-muted-foreground">Remetente: </span>
-              <TextoMarcado texto={email.nomeDoRemetente} />
-            </p>
-          )}
         </>
       )}
       {email.origem === "nenhum" ? <p className="text-sm text-muted-foreground">Este e-mail não tem texto.</p> : <TextoDaMensagem texto={email.texto} />}
@@ -77,12 +78,6 @@ export function UmEmail({ email, agora }: { email: EmailParaOPainel; agora: Date
   );
 }
 
-/** A segunda linha do cabeçalho: o assunto, ou a frase de quando ele não existe ou ficou em quarentena. */
-function assuntoDoCabecalho(item: ItemDeResponderDeEmail | ItemDeEsperandoDeEmail): string {
-  if (item.assunto !== null) return item.assunto;
-  return item.em_quarentena ? "E-mail em quarentena" : "Sem assunto";
-}
-
 type ItemDaGaveta = ItemDeResponderDeEmail | ItemDeEsperandoDeEmail;
 
 function idsDaGaveta(item: ItemDaGaveta) {
@@ -90,23 +85,43 @@ function idsDaGaveta(item: ItemDaGaveta) {
 }
 
 /** A gaveta "Ver e-mail": cada e-mail é lido na hora, do mais antigo para o mais novo. O vendedor lê, e nada libera o texto ao agente. */
-export function LerEmail({ item, passo, acoes }: { item: ItemDaGaveta; passo: PassoDaLista | null; acoes: AcoesDaGavetaDaConversa }) {
+export function LerEmail({ item, passo, acoes, escolheu, fechar }: { item: ItemDaGaveta; passo: PassoDaLista | null; acoes: AcoesDaGavetaDaConversa } & Escolheu) {
   const [tentativa, setTentativa] = useState(0);
   const lidos = useEmails(item.conta.id, idsDaGaveta(item).ids, tentativa);
-  return <ConteudoDoLerEmail item={item} lidos={lidos} tentarDeNovo={() => setTentativa((n) => n + 1)} passo={passo} acoes={acoes} />;
+  const escolha = useEscolhaDoCliente(item, escolheu, fechar);
+  return <ConteudoDoLerEmail item={item} lidos={lidos} tentarDeNovo={() => setTentativa((n) => n + 1)} passo={passo} acoes={acoes} escolha={escolha} />;
 }
 
-/** O que a gaveta mostra com os e-mails já lidos. Com erro, "Tentar de novo" lê todos outra vez; as ações da conversa vêm depois. */
-export function ConteudoDoLerEmail({ item, lidos, tentarDeNovo, passo = null, acoes }: { item: ItemDaGaveta; lidos: ReadonlyMap<string, Lido>; tentarDeNovo: () => void; passo?: PassoDaLista | null; acoes: AcoesDaGavetaDaConversa }) {
+/**
+ * O que a gaveta mostra com os e-mails já lidos. Com erro, "Tentar de novo" lê todos outra vez; as ações da
+ * conversa vêm depois. Na conversa sem cliente, a escolha vem embaixo dos e-mails, como na do WhatsApp.
+ */
+export function ConteudoDoLerEmail({
+  item,
+  lidos,
+  tentarDeNovo,
+  passo = null,
+  acoes,
+  escolha = null,
+}: {
+  item: ItemDaGaveta;
+  lidos: ReadonlyMap<string, Lido>;
+  tentarDeNovo: () => void;
+  passo?: PassoDaLista | null;
+  acoes: AcoesDaGavetaDaConversa;
+  escolha?: EscolhaNaGaveta | null;
+}) {
   const { ids, semLugar } = idsDaGaveta(item);
   const agora = new Date();
   const faltam = ids.some((id) => !lidos.has(id));
   const comErro = [...lidos.values()].some((lido) => lido.tipo === "erro");
-  const assunto = assuntoDoCabecalho(item);
   const semLugarNaGaveta = avisoDosEmailsSemLugar(semLugar);
+  const ambiguo = item.vinculo === "ambiguo";
   return (
     <>
-      <CabecalhoDaGaveta titulo={tituloDoEmail(item)} apoio={assunto} passo={passo} />
+      <CabecalhoDaGaveta titulo={tituloDoEmail(item)} apoio={`E-mail na conta ${item.conta.rotulo}`} passo={passo}>
+        {(ambiguo || item.em_quarentena) && <SelosDaConversa ambiguo={ambiguo} emQuarentena={item.em_quarentena} />}
+      </CabecalhoDaGaveta>
       <CorpoDaGaveta>
         {ids.map((id) => {
           const lido = lidos.get(id);
@@ -120,6 +135,7 @@ export function ConteudoDoLerEmail({ item, lidos, tentarDeNovo, passo = null, ac
           </p>
         )}
         {semLugarNaGaveta !== null && <p className="text-sm leading-snug text-muted-foreground">{semLugarNaGaveta}</p>}
+        {escolha?.secao}
         <p className="text-sm leading-snug text-muted-foreground">O texto é lido na hora e não fica guardado na Secretária. Links e imagens não abrem aqui.</p>
       </CorpoDaGaveta>
       <RodapeDaGaveta esquerda={acoes.esquerda}>
@@ -128,7 +144,7 @@ export function ConteudoDoLerEmail({ item, lidos, tentarDeNovo, passo = null, ac
             Tentar de novo
           </Button>
         )}
-        {acoes.direita}
+        {escolha === null ? acoes.direita : escolha.confirmar}
       </RodapeDaGaveta>
     </>
   );

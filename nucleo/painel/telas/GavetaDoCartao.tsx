@@ -12,13 +12,11 @@ import {
   NOMES_DAS_ACOES_DE_ESCRITA,
   ROTULOS_DAS_ACOES_DO_CARTAO,
   acoesDaGaveta,
-  apoioDoCartao,
   avisoDasMarcasDoCartao,
   camposDoCartao,
   ehPrincipal,
   fraseDoPortao,
   podeSalvar,
-  selosDoCartao,
   sinaisDoCartao,
   textoDoCliente,
   valoresDaEdicao,
@@ -30,6 +28,7 @@ import {
   type VistaDoBotao,
 } from "../aprovar";
 import { NOMES_DOS_SINAIS } from "../conversas";
+import { momento } from "../tempo";
 import type { Aviso } from "../tarefas";
 import { BotaoDoMotivo, CLASSE_DO_CAMPO_DE_TEXTO, api, useCarga } from "./comum";
 import { BotaoFechar, CabecalhoDaGaveta, CampoDaFicha, CorpoDaGaveta, Ficha, Gaveta, GavetaCarregando, RodapeDaGaveta, passoParado, type PassoDaLista } from "./Gaveta";
@@ -67,7 +66,10 @@ function Paragrafo({ children }: { children: ReactNode }) {
   return <p className={ATENCAO}>{children}</p>;
 }
 
-/** O que pede atenção no topo do corpo, um parágrafo por caso. */
+/**
+ * O que pede atenção no topo do corpo, um parágrafo por caso. "Confira o texto" aparece só aqui, num bloco
+ * com os sinais que acenderam: o cabeçalho não repete.
+ */
 function Atencoes({ cartao, portao }: { cartao: CartaoVisto; portao: PortaoDoCrm | null }) {
   const sinais = sinaisDoCartao(cartao.sinais);
   const { cliente } = cartao;
@@ -76,13 +78,16 @@ function Atencoes({ cartao, portao }: { cartao: CartaoVisto; portao: PortaoDoCrm
   return (
     <>
       {cartao.confiraOTexto && (
-        <div className="flex flex-col gap-2">
-          <div className="flex flex-wrap gap-1.5">
-            {sinais.map((sinal) => (
-              <Selo key={sinal} tom="atencao" texto={NOMES_DOS_SINAIS[sinal]} />
-            ))}
-          </div>
-          <Paragrafo>O texto acendeu um sinal de atenção. Leia antes de aprovar.</Paragrafo>
+        <div className={cn(ATENCAO, "flex flex-col gap-2")}>
+          <p className="font-medium">Confira o texto</p>
+          {sinais.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {sinais.map((sinal) => (
+                <Selo key={sinal} tom="atencao" texto={NOMES_DOS_SINAIS[sinal]} />
+              ))}
+            </div>
+          )}
+          <p>O texto acendeu um sinal de atenção. Leia antes de aprovar.</p>
         </div>
       )}
       {cartao.confiraOCliente && <Paragrafo>A Secretária achou este cliente pelo número ou pelo e-mail da conversa. Confira se é este.</Paragrafo>}
@@ -109,32 +114,26 @@ function AlertaDoPedido({ aviso }: { aviso: Aviso }) {
 }
 
 /**
- * A leitura: o cliente e cada campo numa ficha, os de texto inteiros, com cada caractere invisível marcado.
- * Tudo é texto puro, nunca HTML nem link. Na edição, os campos de texto viram campo e os outros seguem para ler.
+ * A leitura: cada campo numa ficha, os de texto inteiros, com cada caractere invisível marcado, e quando o
+ * agente redigiu. Tudo é texto puro, nunca HTML nem link. Na edição, os campos de texto viram campo e os
+ * outros seguem para ler. O cliente fica no cabeçalho.
  */
-function Campos({ cartao, edicao, aoMudarCampo, desabilitado }: { cartao: CartaoVisto; edicao: EdicaoDaGaveta | null; aoMudarCampo: PropsDoMiolo["aoMudarCampo"]; desabilitado: boolean }) {
+function Campos({ cartao, agora, edicao, aoMudarCampo, desabilitado }: { cartao: CartaoVisto; agora: Date; edicao: EdicaoDaGaveta | null; aoMudarCampo: PropsDoMiolo["aoMudarCampo"]; desabilitado: boolean }) {
   const base = useId();
   const campos = camposDoCartao(cartao);
   const editando = edicao !== null;
   const visiveis = campos.filter((campo) => (editando && campo.tipo !== "leitura") || campo.valor !== null);
   const aviso = editando ? null : avisoDasMarcasDoCartao(campos);
-  const cliente = textoDoCliente(cartao.cliente);
-  const daFicha = (
-    <CampoDaFicha rotulo="Cliente">
-      <span className="font-medium">{cliente.nome}</span>
-      {cliente.cidade !== null && <span className="text-muted-foreground"> · {cliente.cidade}</span>}
-    </CampoDaFicha>
-  );
   if (!editando) {
     return (
       <>
         <Ficha>
-          {daFicha}
           {visiveis.map((campo) => (
             <CampoDaFicha key={campo.campo} rotulo={campo.rotulo}>
               {campo.tipo === "leitura" ? campo.valor : <TextoMarcado texto={campo.valor ?? ""} />}
             </CampoDaFicha>
           ))}
+          <CampoDaFicha rotulo="Redigido">Pelo agente, {momento(cartao.criadaEm, agora)}</CampoDaFicha>
         </Ficha>
         {aviso !== null && <p className="text-sm leading-snug text-muted-foreground">{aviso}</p>}
       </>
@@ -142,7 +141,6 @@ function Campos({ cartao, edicao, aoMudarCampo, desabilitado }: { cartao: Cartao
   }
   return (
     <>
-      <Ficha>{daFicha}</Ficha>
       {visiveis.map((campo) => {
         const id = `${base}-${campo.campo}`;
         if (campo.tipo !== "leitura") {
@@ -184,7 +182,8 @@ export function BotaoDoCartao({ acao, vista, tamanho, descritoPor, aoClicar }: {
  */
 export function MioloDoCartao(props: PropsDoMiolo) {
   const { cartao, agora, portao, pedido, edicao } = props;
-  const apoio = apoioDoCartao(cartao, agora);
+  const cliente = textoDoCliente(cartao.cliente);
+  const idDoMotivo = useId();
   const { estado } = cartao;
   const final = estado === "gravando" || estado === "aprovado" || estado === "gravado" || estado === "descartado" ? estado : null;
   const contexto = { id: cartao.id, pedido, portao, salvarPode: edicao !== null && podeSalvar(cartao, edicao.valores) };
@@ -195,23 +194,36 @@ export function MioloDoCartao(props: PropsDoMiolo) {
     else if (acao === "aprovar" || acao === "descartar" || acao === "tentar_de_novo" || acao === "ja_esta_no_crm") props.aoDecidir(acao);
   };
   const acoes = acoesDaGaveta(estado, edicao !== null);
-  const botao = (acao: AcaoDoCartao) => <BotaoDoCartao key={acao} acao={acao} vista={vistaDoBotao(acao, contexto)} aoClicar={() => clicar(acao)} />;
+  // Salvar apagado diz por quê, escrito: a dica de um botão desabilitado não chega ao toque nem ao teclado.
+  const semMudanca = edicao !== null && !contexto.salvarPode;
+  const botao = (acao: AcaoDoCartao) => (
+    <BotaoDoCartao key={acao} acao={acao} vista={vistaDoBotao(acao, contexto)} descritoPor={acao === "salvar" && semMudanca ? idDoMotivo : undefined} aoClicar={() => clicar(acao)} />
+  );
   return (
     <>
-      <CabecalhoDaGaveta titulo={NOMES_DAS_ACOES_DE_ESCRITA[cartao.tool]} apoio={apoio} passo={edicao === null ? props.passo : passoParado(props.passo ?? null)}>
-        {selosDoCartao(cartao).map((selo) => (
-          <Selo key={selo} tom="atencao" texto={selo} />
-        ))}
-      </CabecalhoDaGaveta>
+      <CabecalhoDaGaveta
+        titulo={NOMES_DAS_ACOES_DE_ESCRITA[cartao.tool]}
+        apoio={cliente.cidade === null ? cliente.nome : `${cliente.nome} · ${cliente.cidade}`}
+        passo={edicao === null ? props.passo : passoParado(props.passo ?? null)}
+      />
       <CorpoDaGaveta>
         {props.alerta && <AlertaDoPedido aviso={props.alerta} />}
         {props.erroDeCarga && <AlertaDeErro erro={props.erroDeCarga} />}
         {final !== null && <p className="text-sm leading-snug text-muted-foreground">{FRASES_DO_ESTADO_FINAL[final]}</p>}
         <Atencoes cartao={cartao} portao={portao} />
-        <Campos cartao={cartao} edicao={edicao} aoMudarCampo={props.aoMudarCampo} desabilitado={pedido !== null} />
+        <Campos cartao={cartao} agora={agora} edicao={edicao} aoMudarCampo={props.aoMudarCampo} desabilitado={pedido !== null} />
         {edicao?.erro && <AlertaDeErro erro={edicao.erro} />}
       </CorpoDaGaveta>
-      <RodapeDaGaveta esquerda={acoes.esquerda.length > 0 && acoes.esquerda.map(botao)}>{acoes.direita.length > 0 ? acoes.direita.map(botao) : <BotaoFechar />}</RodapeDaGaveta>
+      <RodapeDaGaveta
+        esquerda={acoes.esquerda.length > 0 && acoes.esquerda.map(botao)}
+        aviso={
+          semMudanca && (
+            <p id={idDoMotivo} className="text-sm leading-snug text-muted-foreground">
+              Salvar fica disponível depois que você mudar o texto.
+            </p>
+          )
+        }
+      >{acoes.direita.length > 0 ? acoes.direita.map(botao) : <BotaoFechar />}</RodapeDaGaveta>
     </>
   );
 }

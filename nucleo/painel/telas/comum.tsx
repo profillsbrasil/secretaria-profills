@@ -210,6 +210,21 @@ const ESTILO_DO_PRAZO: { readonly [T in TomDoPrazo]: string } = {
 
 const SELO = "inline-flex h-6 shrink-0 items-center gap-1.5 rounded-sm px-2 text-sm font-medium whitespace-nowrap";
 
+/** O selo de uma linha de lista e do cabeçalho da gaveta: discreto, ou em destaque com `atencao`. */
+export function SeloDaLista({ children, atencao = false }: { children: ReactNode; atencao?: boolean }) {
+  return <span className={cn(SELO, atencao ? "bg-destaque/15 text-destaque" : "bg-muted text-muted-foreground")}>{children}</span>;
+}
+
+/** Os selos de uma conversa, os mesmos na linha e no cabeçalho da gaveta. */
+export function SelosDaConversa({ ambiguo, emQuarentena }: { ambiguo: boolean; emQuarentena: boolean }) {
+  return (
+    <>
+      {ambiguo && <SeloDaLista atencao>Qual cliente?</SeloDaLista>}
+      {emQuarentena && <SeloDaLista atencao>Em quarentena</SeloDaLista>}
+    </>
+  );
+}
+
 export function SeloDoPrazo({ venceEm, hoje }: { venceEm: Dia | null; hoje: Dia }) {
   const { texto, tom } = rotuloDoPrazo(venceEm, hoje);
   return <span className={cn(SELO, "tabular-nums", ESTILO_DO_PRAZO[tom])}>{texto}</span>;

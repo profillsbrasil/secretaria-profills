@@ -40,19 +40,30 @@ function descartar(executor: Executor, tarefa: Tarefa, hoje: Dia): Promise<boole
 
 const ROTULO_DA_DATA = "Escolher outra data";
 
+/** O passo aberto: os campos dele, que quem chama põe no fim do conteúdo, e os botões, Cancelar à parte. */
+export interface PassoDaTarefa {
+  readonly campos: ReactNode;
+  readonly cancelar: ReactNode;
+  /** A confirmação, com a principal por último. */
+  readonly confirmar: ReactNode;
+}
+
 /**
- * Os botões e o passo aberto de uma tarefa, separados para quem chama pôr cada um no seu lugar.
- * Na `linha`, Adiar 1 dia fica à vista e os outros prazos abrem na seta ao lado; no `detalhe`, cada
- * prazo é um botão. A ação principal vai por último e em destaque.
+ * Os botões e o passo aberto de uma tarefa, separados para quem chama pôr cada um no seu lugar: na linha,
+ * o passo abre embaixo dela; na gaveta, os campos vão para o fim do corpo e os botões do passo tomam o
+ * rodapé. Adiar 1 dia fica à vista e os outros prazos abrem na seta ao lado. `tamanho` é o dos botões:
+ * `sm` na linha, o padrão na gaveta.
  */
-export function useAcoesDaTarefa({ tarefa, hoje, executor, arranjo }: PropsDasAcoes & { readonly arranjo: "detalhe" | "linha" }): {
-  /** Descartar primeiro, a principal por último. */
-  readonly botoes: readonly ReactNode[];
-  readonly passo: ReactNode;
+export function useAcoesDaTarefa({ tarefa, hoje, executor, tamanho }: PropsDasAcoes & { readonly tamanho: "sm" | "default" }): {
+  readonly descartar: ReactNode;
+  /** Adiar e Concluir, a principal por último. */
+  readonly avancar: ReactNode;
+  readonly passo: PassoDaTarefa | null;
 } {
   const [passo, despachar] = useReducer(reduzirPasso, PASSO_FECHADO);
   const [erro, setErro] = useState<string | null>(null);
   const base = useId();
+  const formulario = `${base}-passo`;
   const ocupado = executor.ocupado;
 
   const confirmar = async (semProximo = false) => {
@@ -81,159 +92,134 @@ export function useAcoesDaTarefa({ tarefa, hoje, executor, arranjo }: PropsDasAc
     if (await enviar(executor, tarefa, pedidoDeAdiar(tarefa, hoje, dias), hoje)) despachar({ tipo: "fechar" });
   };
 
-  const naLinha = arranjo === "linha";
-  const tamanho = naLinha ? "sm" : "default";
-  const botaoConcluir = (
-    <Button key="concluir" size={tamanho} disabled={ocupado} aria-expanded={passo.tipo === "concluir"} onClick={() => abrir("abrir_concluir")}>
-      <Check aria-hidden />
-      Concluir
-    </Button>
-  );
-  const botaoDeDias = (dias: number, classe?: string) => (
-    <Button key={`adiar-${dias}`} variant="outline" size={tamanho} className={classe} disabled={ocupado} onClick={() => void adiar(dias)}>
-      <CalendarClock aria-hidden />
-      {rotuloDeAdiar(dias)}
-    </Button>
-  );
-  const botaoAdiar = naLinha ? (
-    <div key="adiar" className="inline-flex">
-      {botaoDeDias(1, "rounded-r-none")}
-      <DropdownMenu modal={false}>
-        <TooltipProvider>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <DropdownMenuTrigger asChild>
-                <Button variant="outline" size={tamanho} className="rounded-l-none border-l-0 px-2" disabled={ocupado} aria-label="Adiar mais dias">
-                  <ChevronDown aria-hidden />
-                </Button>
-              </DropdownMenuTrigger>
-            </TooltipTrigger>
-            <TooltipContent>Adiar mais dias</TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
-        <DropdownMenuContent align="end">
-          {DIAS_DE_ADIAR.slice(1).map((dias) => (
-            <DropdownMenuItem key={dias} onSelect={() => void adiar(dias)}>
-              <CalendarClock aria-hidden />
-              {rotuloDeAdiar(dias)}
-            </DropdownMenuItem>
-          ))}
-          <DropdownMenuItem onSelect={() => abrir("abrir_adiar")}>
-            <CalendarDays aria-hidden />
-            {ROTULO_DA_DATA}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </div>
-  ) : (
-    [
-      ...DIAS_DE_ADIAR.map((dias) => botaoDeDias(dias)),
-      <Button key="outra-data" variant="outline" size={tamanho} disabled={ocupado} aria-expanded={passo.tipo === "adiar"} onClick={() => abrir("abrir_adiar")}>
-        <CalendarDays aria-hidden />
-        {ROTULO_DA_DATA}
-      </Button>,
-    ]
-  );
-  const botaoDescartar = (
-    <Button key="descartar" variant="outline" size={tamanho} disabled={ocupado} onClick={() => void descartar(executor, tarefa, hoje)}>
+  const descartarBotao = (
+    <Button variant="outline" size={tamanho} disabled={ocupado} onClick={() => void descartar(executor, tarefa, hoje)}>
       <Trash2 aria-hidden />
       Descartar
     </Button>
   );
-  const botoes = [botaoDescartar, ...(Array.isArray(botaoAdiar) ? botaoAdiar : [botaoAdiar]), botaoConcluir];
-
-  const aberto = (
+  const avancar = (
     <>
-      {passo.tipo === "concluir" && (
-        <form onSubmit={aoEnviar} className="flex flex-col gap-3 rounded-lg border bg-muted/40 p-3.5" aria-label="Concluir a tarefa">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${base}-proximo`}>Qual é o próximo passo?</Label>
-            <Input
-              id={`${base}-proximo`}
-              autoFocus
-              value={passo.proximo}
-              placeholder="Ex.: ligar para confirmar a visita"
-              aria-invalid={erro !== null}
-              onChange={(e) => despachar({ tipo: "proximo", texto: e.target.value })}
-            />
-          </div>
-          <div className="flex flex-col gap-1.5 sm:max-w-56">
-            <Label htmlFor={`${base}-vence`}>Para quando (opcional)</Label>
-            <Input id={`${base}-vence`} type="date" min={hoje} value={passo.vence} onChange={(e) => despachar({ tipo: "vence", texto: e.target.value })} />
-          </div>
-          {erro && <p className="text-sm text-destructive">{erro}</p>}
-          <div className={naLinha ? "flex flex-wrap justify-end gap-2" : "flex flex-wrap gap-2"}>
-            {naLinha ? (
-              <>
-                <Button type="button" variant="outline" disabled={ocupado} onClick={() => despachar({ tipo: "fechar" })}>
-                  Cancelar
-                </Button>
-                <Button type="button" variant="outline" disabled={ocupado} onClick={() => void confirmar(true)}>
-                  Concluir sem próximo passo
-                </Button>
-                <Button type="submit" disabled={ocupado}>
-                  Concluir e criar o próximo
-                </Button>
-              </>
-            ) : (
-              <>
-                <Button type="submit" disabled={ocupado}>
-                  Concluir e criar o próximo
-                </Button>
-                <Button type="button" variant="outline" disabled={ocupado} onClick={() => void confirmar(true)}>
-                  Concluir sem próximo passo
-                </Button>
-                <Button type="button" variant="outline" disabled={ocupado} onClick={() => despachar({ tipo: "fechar" })}>
-                  Cancelar
-                </Button>
-              </>
-            )}
-          </div>
-        </form>
-      )}
-
-      {passo.tipo === "adiar" && (
-        <form onSubmit={aoEnviar} className="flex flex-col gap-3 rounded-lg border bg-muted/40 p-3.5" aria-label="Adiar a tarefa">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${base}-para`}>Para quando?</Label>
-            <Input
-              id={`${base}-para`}
-              type="date"
-              min={hoje}
-              className="sm:w-48"
-              value={passo.para}
-              aria-invalid={erro !== null}
-              onChange={(e) => despachar({ tipo: "para", texto: e.target.value })}
-            />
-          </div>
-          {erro && <p className="text-sm text-destructive">{erro}</p>}
-          <div className={naLinha ? "flex flex-wrap justify-end gap-2" : "flex flex-wrap gap-2"}>
-            {naLinha ? (
-              <>
-                <Button type="button" variant="outline" disabled={ocupado} onClick={() => despachar({ tipo: "fechar" })}>
-                  Cancelar
-                </Button>
-                <Button type="submit" disabled={ocupado}>
-                  Adiar
-                </Button>
-              </>
-            ) : (
-              <>
-                <Button type="submit" disabled={ocupado}>
-                  Adiar
-                </Button>
-                <Button type="button" variant="outline" disabled={ocupado} onClick={() => despachar({ tipo: "fechar" })}>
-                  Cancelar
-                </Button>
-              </>
-            )}
-          </div>
-        </form>
-      )}
+      <div className="inline-flex">
+        <Button variant="outline" size={tamanho} className="rounded-r-none" disabled={ocupado} onClick={() => void adiar(1)}>
+          <CalendarClock aria-hidden />
+          {rotuloDeAdiar(1)}
+        </Button>
+        <DropdownMenu modal={false}>
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size={tamanho} className="rounded-l-none border-l-0 px-2" disabled={ocupado} aria-label="Adiar mais dias">
+                    <ChevronDown aria-hidden />
+                  </Button>
+                </DropdownMenuTrigger>
+              </TooltipTrigger>
+              <TooltipContent>Adiar mais dias</TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+          <DropdownMenuContent align="end">
+            {DIAS_DE_ADIAR.slice(1).map((dias) => (
+              <DropdownMenuItem key={dias} onSelect={() => void adiar(dias)}>
+                <CalendarClock aria-hidden />
+                {rotuloDeAdiar(dias)}
+              </DropdownMenuItem>
+            ))}
+            <DropdownMenuItem onSelect={() => abrir("abrir_adiar")}>
+              <CalendarDays aria-hidden />
+              {ROTULO_DA_DATA}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+      <Button size={tamanho} disabled={ocupado} aria-expanded={passo.tipo === "concluir"} onClick={() => abrir("abrir_concluir")}>
+        <Check aria-hidden />
+        Concluir
+      </Button>
     </>
   );
 
-  return { botoes, passo: passo.tipo === "fechado" ? null : aberto };
+  const cancelar = (
+    <Button type="button" variant="outline" disabled={ocupado} onClick={() => despachar({ tipo: "fechar" })}>
+      Cancelar
+    </Button>
+  );
+  const mensagem = erro && <p className="text-sm text-destructive">{erro}</p>;
+
+  if (passo.tipo === "concluir") {
+    return {
+      descartar: descartarBotao,
+      avancar,
+      passo: {
+        campos: (
+          <form id={formulario} onSubmit={aoEnviar} className="flex flex-col gap-3" aria-label="Concluir a tarefa">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor={`${base}-proximo`}>Qual é o próximo passo?</Label>
+              <Input
+                id={`${base}-proximo`}
+                autoFocus
+                value={passo.proximo}
+                placeholder="Ex.: ligar para confirmar a visita"
+                aria-invalid={erro !== null}
+                onChange={(e) => despachar({ tipo: "proximo", texto: e.target.value })}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5 sm:max-w-56">
+              <Label htmlFor={`${base}-vence`}>Para quando (opcional)</Label>
+              <Input id={`${base}-vence`} type="date" min={hoje} value={passo.vence} onChange={(e) => despachar({ tipo: "vence", texto: e.target.value })} />
+            </div>
+            {mensagem}
+          </form>
+        ),
+        cancelar,
+        confirmar: (
+          <>
+            <Button type="button" variant="outline" disabled={ocupado} onClick={() => void confirmar(true)}>
+              Concluir sem próximo passo
+            </Button>
+            <Button type="submit" form={formulario} disabled={ocupado}>
+              Concluir e criar o próximo
+            </Button>
+          </>
+        ),
+      },
+    };
+  }
+
+  if (passo.tipo === "adiar") {
+    return {
+      descartar: descartarBotao,
+      avancar,
+      passo: {
+        campos: (
+          <form id={formulario} onSubmit={aoEnviar} className="flex flex-col gap-3" aria-label="Adiar a tarefa">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor={`${base}-para`}>Para quando?</Label>
+              <Input
+                id={`${base}-para`}
+                autoFocus
+                type="date"
+                min={hoje}
+                className="sm:w-48"
+                value={passo.para}
+                aria-invalid={erro !== null}
+                onChange={(e) => despachar({ tipo: "para", texto: e.target.value })}
+              />
+            </div>
+            {mensagem}
+          </form>
+        ),
+        cancelar,
+        confirmar: (
+          <Button type="submit" form={formulario} disabled={ocupado}>
+            Adiar
+          </Button>
+        ),
+      },
+    };
+  }
+
+  return { descartar: descartarBotao, avancar, passo: null };
 }
 
 /** Concluída e descartada só voltam pelo vendedor, aqui. */
@@ -252,7 +238,7 @@ export function BotaoDeReabrir({ tarefa, hoje, executor }: PropsDasAcoes) {
 
 /** A linha da tarefa, a mesma em Fazer hoje, Sem data e Tarefas: Ver tarefa e, com ela aberta, Descartar, Adiar e Concluir. */
 export function LinhaDaTarefa({ tarefa, hoje, executor, ver }: { tarefa: Tarefa; hoje: Dia; executor: Executor; ver: () => void }) {
-  const { botoes, passo } = useAcoesDaTarefa({ tarefa, hoje, executor, arranjo: "linha" });
+  const { descartar, avancar, passo } = useAcoesDaTarefa({ tarefa, hoje, executor, tamanho: "sm" });
   const aberta = tarefa.estado === "aberta";
   return (
     <LinhaEmColunas
@@ -278,10 +264,26 @@ export function LinhaDaTarefa({ tarefa, hoje, executor, ver }: { tarefa: Tarefa;
             <Eye aria-hidden />
             Ver tarefa
           </Button>
-          {aberta && botoes}
+          {aberta && (
+            <>
+              {descartar}
+              {avancar}
+            </>
+          )}
         </>
       }
-      embaixo={aberta && passo}
+      embaixo={
+        aberta &&
+        passo !== null && (
+          <div className="flex flex-col gap-3 rounded-lg border bg-muted/40 p-3.5">
+            {passo.campos}
+            <div className="flex flex-wrap justify-end gap-2">
+              {passo.cancelar}
+              {passo.confirmar}
+            </div>
+          </div>
+        )
+      }
     />
   );
 }

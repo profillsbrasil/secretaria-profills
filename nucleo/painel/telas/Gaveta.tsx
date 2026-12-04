@@ -81,7 +81,7 @@ export function Gaveta({
         className={cn(
           "inset-0 h-auto w-full gap-0 overflow-hidden border-0 bg-card p-0 text-base outline-none sm:inset-y-3 sm:right-3 sm:left-auto sm:max-w-none sm:rounded-2xl sm:border",
           // Todo botão da gaveta tem a mesma altura: 44 px no celular, 36 px no computador.
-          "[&_[data-slot=button]]:h-11 md:[&_[data-slot=button]]:h-9",
+          "[&_[data-size]]:h-11 md:[&_[data-size]]:h-9",
           larga ? "sm:w-[min(1200px,calc(94vw-12px))]" : "sm:w-[min(640px,calc(94vw-12px))]",
         )}
       >
@@ -120,8 +120,8 @@ function NavegacaoDaLista({ passo }: { passo: PassoDaLista }) {
 }
 
 /**
- * O título inteiro (quebra a linha, não corta) com o X no canto, uma linha de apoio e os selos. Aberta de
- * uma lista com mais de um item, a faixa de Anterior e Próximo vem logo embaixo.
+ * O título inteiro (quebra a linha, não corta) com o X no canto, e embaixo dele uma linha de apoio com os
+ * selos. Aberta de uma lista com mais de um item, a faixa de Anterior e Próximo vem logo embaixo.
  */
 export function CabecalhoDaGaveta({ titulo, apoio, passo, children }: { titulo: string; apoio?: ReactNode; passo?: PassoDaLista | null; children?: ReactNode }) {
   return (
@@ -130,14 +130,19 @@ export function CabecalhoDaGaveta({ titulo, apoio, passo, children }: { titulo: 
       <header className={cn("relative flex shrink-0 flex-col gap-3 border-b pt-4 pb-4", MARGEM)}>
         <div className="flex flex-col gap-1 pr-10 md:pr-8">
           <SheetTitle className="text-lg leading-snug font-semibold break-words">{titulo}</SheetTitle>
-          {apoio && <div className="text-sm leading-snug break-words text-muted-foreground">{apoio}</div>}
+          {/* Os selos vão na linha do apoio, que tem a altura de um selo: com ou sem eles, a faixa embaixo não pula. */}
+          {(apoio || children) && (
+            <div className="flex min-h-6 min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
+              {apoio && <span className="text-sm leading-snug break-words text-muted-foreground">{apoio}</span>}
+              {children}
+            </div>
+          )}
         </div>
         <SheetClose asChild>
           <Button variant="ghost" size="icon" className="absolute top-2 right-2 size-11 md:top-3 md:right-3 md:size-9" aria-label="Fechar">
             <X aria-hidden />
           </Button>
         </SheetClose>
-        {children && <div className="flex min-w-0 flex-wrap items-center gap-2">{children}</div>}
       </header>
       {passo && <NavegacaoDaLista passo={passo} />}
     </>

@@ -75,17 +75,20 @@ function Anotar({ id, executor }: { id: string; executor: Executor }) {
   );
 }
 
-/** A tarefa já carregada: prazo, cliente e origem em ficha, as notas, Anotar e, no rodapé, as ações dela. */
+/**
+ * A tarefa já carregada: prazo, cliente e origem em ficha, as notas, Anotar e, no rodapé, as ações dela, no
+ * arranjo da linha. Com Concluir ou outra data aberto, os campos do passo vão para o fim do corpo e o rodapé
+ * mostra só os botões dele.
+ */
 export function MioloDaTarefa({ tarefa, notas, hoje, executor, passo }: { tarefa: Tarefa; notas: readonly Nota[]; hoje: Dia; executor: Executor; passo: PassoDaLista | null }) {
-  const { botoes, passo: passoAberto } = useAcoesDaTarefa({ tarefa, hoje, executor, arranjo: "detalhe" });
-  const [descartar, ...outros] = botoes;
+  const acoes = useAcoesDaTarefa({ tarefa, hoje, executor, tamanho: "default" });
   const aberta = tarefa.estado === "aberta";
+  const passoAberto = aberta ? acoes.passo : null;
   return (
     <>
       <CabecalhoDaGaveta titulo={tarefa.titulo} passo={passo} />
       <CorpoDaGaveta>
         {!aberta && <p className="text-sm leading-snug text-muted-foreground">{tarefa.estado === "concluida" ? "Esta tarefa está concluída." : "Esta tarefa foi descartada."} Reabra para voltar a trabalhar nela.</p>}
-        {aberta && passoAberto}
         <Ficha>
           <CampoDaFicha rotulo="Prazo">{aberta ? <SeloDoPrazo venceEm={tarefa.venceEm} hoje={hoje} /> : <SeloDoEstado estado={tarefa.estado} />}</CampoDaFicha>
           {tarefa.clienteNome !== null && <CampoDaFicha rotulo="Cliente">{tarefa.clienteNome}</CampoDaFicha>}
@@ -103,9 +106,12 @@ export function MioloDaTarefa({ tarefa, notas, hoje, executor, passo }: { tarefa
           <ListaDeNotas notas={notas} agora={new Date()} />
         </section>
         <Anotar id={tarefa.id} executor={executor} />
+        {passoAberto?.campos}
       </CorpoDaGaveta>
-      {aberta ? (
-        <RodapeDaGaveta esquerda={descartar}>{outros}</RodapeDaGaveta>
+      {passoAberto !== null ? (
+        <RodapeDaGaveta esquerda={passoAberto.cancelar}>{passoAberto.confirmar}</RodapeDaGaveta>
+      ) : aberta ? (
+        <RodapeDaGaveta esquerda={acoes.descartar}>{acoes.avancar}</RodapeDaGaveta>
       ) : (
         <RodapeDaGaveta>
           <BotaoDeReabrir tarefa={tarefa} hoje={hoje} executor={executor} />

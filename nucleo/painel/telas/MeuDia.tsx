@@ -59,7 +59,7 @@ import {
 } from "../conversas";
 import { LinhaDaTarefa } from "./AcoesDaTarefa";
 import { NOMES_DAS_ACOES_DE_ESCRITA, nomeDoTipoDeCompromisso, acoesDaLinha, nomeDoCliente, fraseDoPortao, motivoDoAprovar, selosDoCartao, vistaDoBotao, type AcaoDeDecisao, type AcaoDoCartao, type PortaoDoCrm } from "../aprovar";
-import { AvisoFlutuante, BotaoDoMotivo, CabecalhoDaTela, ErroDeCarga, api, useExecutor, type Carga, type Executor } from "./comum";
+import { AvisoFlutuante, BotaoDoMotivo, CabecalhoDaTela, ErroDeCarga, SeloDaLista, SelosDaConversa, api, useExecutor, type Carga, type Executor } from "./comum";
 import { BotaoDoCartao, GavetaDoCartao } from "./GavetaDoCartao";
 import { GavetaDaTarefa } from "./DetalheDaTarefa";
 import { GavetaDoCompromisso } from "./GavetaDoCompromisso";
@@ -70,11 +70,6 @@ import { GavetasDasConversas, type AcoesDaGavetaDaConversa } from "./GavetasDasC
 import { LinhaEmColunas, ListaEmColunas } from "./Lista";
 import { useFila, type FilaDeAprovacao } from "./useFila";
 
-const SELO = "inline-flex h-6 shrink-0 items-center rounded-sm px-2 text-xs font-medium whitespace-nowrap";
-
-function Selo({ children, atencao = false }: { children: ReactNode; atencao?: boolean }) {
-  return <span className={cn(SELO, atencao ? "bg-destaque/15 text-destaque" : "bg-muted text-muted-foreground")}>{children}</span>;
-}
 
 /** Abre a tela do CRM em outra aba. Link fora de `https` não vira botão. */
 function AbrirNoCrm({ link }: { link: string | null }) {
@@ -123,7 +118,7 @@ export interface AcoesDoDia {
   criarTarefa(alvo: AlvoDoDia): void;
   ignorar(alvo: AlvoDoDia, nome: string): void;
   desfazer(alvo: AlvoDoDia, nome: string): void;
-  /** Abre a gaveta de escolher o cliente de uma conversa sem cliente. `chave` é a do item: o telefone, ou o id `e-...` do e-mail. */
+  /** Abre a gaveta que lê a conversa sem cliente, com a escolha embaixo das mensagens. `chave` é a do item: o telefone, ou o id `e-...` do e-mail. */
   escolherCliente(canal: CanalDeVinculo, chave: string): void;
   /** Desfaz o "não é cliente" de um número ou endereço: a conversa volta a Responder com Qual cliente?, sem esperar a sincronização. */
   desfazerNaoCliente(alvo: AlvoDeVinculo): void;
@@ -131,7 +126,7 @@ export interface AcoesDoDia {
   trocarCliente(alvo: AlvoDeVinculo): void;
   /** Abre a gaveta com as últimas mensagens de uma conversa do WhatsApp, as em quarentena junto, pelo telefone. */
   verConversa(telefone: string): void;
-  /** Marca o número ou o endereço como não cliente, com o aviso no topo e o Desfazer, como o botão da gaveta de escolher. */
+  /** Marca o número ou o endereço como não cliente, com o aviso no topo e o Desfazer. */
   naoCliente(alvo: AlvoDeVinculo): void;
   /** Abre a gaveta que lê o e-mail na hora, pelo id do item. */
   verEmail(id: string): void;
@@ -175,8 +170,8 @@ function LinhaDaProposta({ proposta, acoes }: { proposta: PropostaAberta; acoes:
           <p>{textoDoEnvio(proposta.dias_desde_envio)}</p>
           {(faixa || atencao) && (
             <div className="mt-1.5 flex flex-wrap gap-1.5">
-              {faixa && <Selo>{faixa}</Selo>}
-              {atencao && <Selo atencao>{atencao}</Selo>}
+              {faixa && <SeloDaLista>{faixa}</SeloDaLista>}
+              {atencao && <SeloDaLista atencao>{atencao}</SeloDaLista>}
             </div>
           )}
         </>,
@@ -215,8 +210,6 @@ function LinhaDoCliente({ cliente, acoes }: { cliente: ClienteSemAtendimento; ac
     />
   );
 }
-
-const SELO_DA_CONVERSA = "Qual cliente?";
 
 type ConversaDeResponder = Extract<ItemDoDia, { tipo: "responder" }>["conversa"];
 
@@ -259,7 +252,8 @@ function BotaoTrocarCliente({ conversa, acoes }: { conversa: ConversaDaLinha; ac
 
 /**
  * O rodapé da gaveta que lê uma conversa. No canto esquerdo, o que tira a conversa do Meu dia: Ignorar e,
- * quando falta o cliente, Não é cliente. À direita, a principal.
+ * quando falta o cliente, Não é cliente. À direita, Criar tarefa; sem cliente, a gaveta põe ali o
+ * Confirmar da escolha, que ela mesma mostra.
  */
 export function acoesDaConversaNaGaveta(conversa: ConversaDaLinha, acoes: AcoesDoDia): AcoesDaGavetaDaConversa {
   const nome = conversa.cliente?.nome ?? (conversa.canal === "email" ? tituloDoEmail(conversa) : tituloDaConversa(conversa));
@@ -276,7 +270,7 @@ export function acoesDaConversaNaGaveta(conversa: ConversaDaLinha, acoes: AcoesD
         )}
       </>
     ),
-    direita: <PrincipalDaConversa conversa={conversa} acoes={acoes} tamanho="default" />,
+    direita: semCliente === null && <PrincipalDaConversa conversa={conversa} acoes={acoes} tamanho="default" />,
   };
 }
 
@@ -292,7 +286,7 @@ function BotaoVerConversa({ acoes, telefone }: { acoes: AcoesDoDia; telefone: st
 
 /** Etiqueta do canal, entre o texto e as ações. Só com o filtro em "Tudo". */
 function etiquetaDaLinha(conversa: Parameters<typeof etiquetaDoCanal>[0], mostrar: boolean): ReactNode {
-  return mostrar && <Selo>{etiquetaDoCanal(conversa)}</Selo>;
+  return mostrar && <SeloDaLista>{etiquetaDoCanal(conversa)}</SeloDaLista>;
 }
 
 /** Responder: o cliente do CRM, ou o contato ainda sem cliente. Nunca leva texto de mensagem nem corpo de e-mail. */
@@ -310,8 +304,7 @@ function LinhaDeResponder({ item, acoes, etiqueta }: { item: Extract<ItemDoDia, 
           {(etiqueta || ambiguo || conversa.em_quarentena) && (
             <div className="mt-1.5 flex flex-wrap gap-1.5">
               {etiquetaDaLinha(conversa, etiqueta)}
-              {ambiguo && <Selo atencao>{SELO_DA_CONVERSA}</Selo>}
-              {conversa.em_quarentena && <Selo atencao>Em quarentena</Selo>}
+              <SelosDaConversa ambiguo={ambiguo} emQuarentena={conversa.em_quarentena} />
             </div>
           )}
         </>,
@@ -362,8 +355,7 @@ function LinhaDeEsperando({ item, acoes, etiqueta }: { item: Extract<ItemDoDia, 
           {(etiqueta || ambiguo || emQuarentena) && (
             <div className="mt-1.5 flex flex-wrap gap-1.5">
               {etiquetaDaLinha(conversa, etiqueta)}
-              {ambiguo && <Selo atencao>{SELO_DA_CONVERSA}</Selo>}
-              {emQuarentena && <Selo atencao>Em quarentena</Selo>}
+              <SelosDaConversa ambiguo={ambiguo} emQuarentena={emQuarentena} />
             </div>
           )}
         </>,
@@ -401,9 +393,9 @@ function LinhaDoCartao({ item, acoes }: { item: Extract<ItemDoDia, { tipo: "apro
           {selos.length > 0 && (
             <div className="mt-1.5 flex flex-wrap gap-1.5">
               {selos.map((selo) => (
-                <Selo key={selo} atencao>
+                <SeloDaLista key={selo} atencao>
                   {selo}
-                </Selo>
+                </SeloDaLista>
               ))}
             </div>
           )}
@@ -714,7 +706,7 @@ function useAcoesDoDia(hoje: Dia | null, recarregar: () => void, executor: Execu
         });
       }),
     desfazer,
-    escolherCliente: (canal, chave) => abrir({ tipo: "escolher", canal, chave }),
+    escolherCliente: (canal, chave) => abrir(canal === "whatsapp" ? { tipo: "conversa", canal, chave } : { tipo: "email", canal, chave }),
     desfazerNaoCliente,
     trocarCliente: desfazerEscolha,
     verConversa: (telefone) => abrir({ tipo: "conversa", canal: "whatsapp", chave: telefone }),
@@ -805,7 +797,7 @@ export function MeuDia({ carga, mudancas, lista, sincronizacao, estado }: PropsD
           anterior: vizinhos.anterior === null ? null : () => vizinhos.anterior !== null && abrir(vizinhos.anterior),
           proximo: vizinhos.proximo === null ? null : () => vizinhos.proximo !== null && abrir(vizinhos.proximo),
         };
-  const daConversa = aberta?.tipo === "escolher" || aberta?.tipo === "conversa" || aberta?.tipo === "email" ? aberta : null;
+  const daConversa = aberta?.tipo === "conversa" || aberta?.tipo === "email" ? aberta : null;
   const faseDoWhatsapp = estado?.conectores.whatsapp.estado.fase;
   const foraDoAr = faseDoWhatsapp === undefined || faseDoWhatsapp === "conectado" ? null : faseDoWhatsapp === "atencao" ? "whatsapp_em_atencao" : "whatsapp_desconectado";
   const semLeitura = dia === null ? [] : linhasSemLeitura(dia, escolhida);

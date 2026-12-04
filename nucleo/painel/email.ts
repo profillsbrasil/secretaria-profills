@@ -90,6 +90,8 @@ export function problemaDaConta(conta: VisaoDaContaEmail): { readonly mensagem: 
     // O texto da tabela traz o endereço por extenso para o agente; no painel, o endereço vira o botão.
     return { mensagem: PROBLEMAS[codigo].mensagem, acao: "Ative a verificação em duas etapas, crie uma senha de app no Google e conecte de novo com ela.", ajuda: PREDEFINICOES_DE_EMAIL.gmail?.ajuda ?? null };
   }
+  // A gaveta já mostra o campo da senha: o passo vem na ordem em que o vendedor o faz.
+  if (codigo === "email_senha_recusada") return { mensagem: PROBLEMAS[codigo].mensagem, acao: "Digite a senha de novo no campo abaixo e clique em Conectar.", ajuda: null };
   return { mensagem: PROBLEMAS[codigo].mensagem, acao: PROBLEMAS[codigo].acao, ajuda: null };
 }
 
