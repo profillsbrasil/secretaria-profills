@@ -1,4 +1,4 @@
-import { ChevronDown, Clock, ExternalLink, LoaderCircle, X } from "lucide-react";
+import { ChevronDown, Clock, ExternalLink, LoaderCircle } from "lucide-react";
 import { useEffect, useId, useReducer, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   JANELAS_DE_EMAIL,
@@ -18,7 +18,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { SheetClose, SheetTitle } from "@/components/ui/sheet";
+import { SheetClose } from "@/components/ui/sheet";
 import { cn } from "cn";
 import { criarApiDoEmail, type CorpoDeAdicionarEmail, type PedidoDoEmail } from "../api";
 import { descrever, ordemNoRodape } from "../descrever";
@@ -35,42 +35,12 @@ import {
 } from "../email";
 import { lerContaNova, lerReconexao, type CamposDaConta, type Erros } from "../formularios";
 import { hora } from "../tempo";
+import { CabecalhoDaGaveta, CorpoDaGaveta, ROTULO_DE_SECAO, RodapeDaGaveta } from "../telas/Gaveta";
 import { AlertaDeErro, Etiqueta, Prazo, Selo } from "./Cartao";
 
 export const apiDoEmail = criarApiDoEmail();
 
 const AJUDA_DO_GMAIL = PREDEFINICOES_DE_EMAIL.gmail?.ajuda ?? "https://myaccount.google.com/apppasswords";
-
-/** A gaveta flutuante à direita, com margem de 12 px e véu atrás. Em tela estreita ocupa a tela toda. */
-export const CLASSE_DA_GAVETA =
-  "inset-0 h-auto w-full gap-0 overflow-hidden border-0 bg-card p-0 outline-none sm:inset-y-3 sm:right-3 sm:left-auto sm:w-[min(440px,calc(100%-24px))] sm:max-w-none sm:rounded-2xl sm:border";
-
-/** Primeira linha: o título e o X, alinhados. Segunda linha, quando há: etiqueta e selo. */
-export function Cabecalho({ titulo, children }: { titulo: string; children?: ReactNode }) {
-  return (
-    <header className="flex shrink-0 flex-col gap-2 border-b px-5 py-4">
-      <div className="flex items-center gap-3">
-        <SheetTitle className="min-w-0 flex-1 truncate text-base font-semibold">{titulo}</SheetTitle>
-        <SheetClose asChild>
-          <Button variant="ghost" size="icon-sm" className="-mr-2 shrink-0" aria-label="Fechar" title="Fechar">
-            <X aria-hidden />
-          </Button>
-        </SheetClose>
-      </div>
-      {children && <div className="flex min-w-0 flex-wrap items-center gap-2">{children}</div>}
-    </header>
-  );
-}
-
-export function Corpo({ children }: { children: ReactNode }) {
-  return <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-5 py-5">{children}</div>;
-}
-
-export function Rodape({ children }: { children: ReactNode }) {
-  return <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t px-5 py-4">{children}</footer>;
-}
-
-export const ROTULO_DE_SECAO = "text-xs font-medium text-muted-foreground";
 
 function Campo(props: { id: string; rotulo: string; ajuda?: string; erro?: string; className?: string; children: (aria: object) => ReactNode }) {
   const descritores = [props.ajuda && `${props.id}-ajuda`, props.erro && `${props.id}-erro`].filter(Boolean).join(" ");
@@ -345,11 +315,11 @@ export function DetalheDaConta(props: { conta: VisaoDaContaEmail; contas: readon
 
   return (
     <>
-      <Cabecalho titulo={conta.config.endereco}>
+      <CabecalhoDaGaveta tipo="Conta de e-mail" titulo={conta.config.endereco}>
         <Etiqueta>{conta.rotulo}</Etiqueta>
         <Selo tom={selo.tom} texto={selo.texto} />
-      </Cabecalho>
-      <Corpo>
+      </CabecalhoDaGaveta>
+      <CorpoDaGaveta>
         <AvisoDoProblema conta={conta} />
         {espera !== null && <AvisoDaEspera ate={espera} />}
         {conta.estado.fase === "testando" && <Andamento conta={conta} agora={agora} />}
@@ -385,8 +355,8 @@ export function DetalheDaConta(props: { conta: VisaoDaContaEmail; contas: readon
           mudar={(janelaDias) => void agir({ acao: "mudar", corpo: { janelaDias } })}
         />
         {erro && <AlertaDeErro erro={erro} />}
-      </Corpo>
-      <Rodape>
+      </CorpoDaGaveta>
+      <RodapeDaGaveta>
         {confirmarRemocao ? (
           <>
             <p role="alert" className="basis-full text-sm leading-snug">
@@ -409,7 +379,7 @@ export function DetalheDaConta(props: { conta: VisaoDaContaEmail; contas: readon
             ))}
           </>
         )}
-      </Rodape>
+      </RodapeDaGaveta>
     </>
   );
 }
@@ -417,8 +387,8 @@ export function DetalheDaConta(props: { conta: VisaoDaContaEmail; contas: readon
 export function EscolhaDoProvedor({ escolher }: { escolher: (provedor: ProvedorEmail) => void }) {
   return (
     <>
-      <Cabecalho titulo="Conectar um e-mail" />
-      <Corpo>
+      <CabecalhoDaGaveta titulo="Conectar um e-mail" />
+      <CorpoDaGaveta>
         <p className="text-[15px] leading-snug font-medium">Qual e-mail você quer conectar?</p>
         <ul className="flex flex-col gap-2">
           {PROVEDORES_DE_EMAIL.map((provedor) => (
@@ -434,12 +404,12 @@ export function EscolhaDoProvedor({ escolher }: { escolher: (provedor: ProvedorE
             </li>
           ))}
         </ul>
-      </Corpo>
-      <Rodape>
+      </CorpoDaGaveta>
+      <RodapeDaGaveta>
         <SheetClose asChild>
           <Button variant="outline">Cancelar</Button>
         </SheetClose>
-      </Rodape>
+      </RodapeDaGaveta>
     </>
   );
 }
@@ -549,8 +519,8 @@ export function FormularioDaConta(props: {
 
   return (
     <>
-      <Cabecalho titulo={textos.nome} />
-      <Corpo>
+      <CabecalhoDaGaveta tipo="Conectar um e-mail" titulo={textos.nome} />
+      <CorpoDaGaveta>
         {vista.tipo === "editando" && vista.problema && <AvisoDoProblema conta={vista.problema} alerta />}
         {vista.tipo === "editando" && vista.erro && <AlertaDeErro erro={vista.erro} />}
         {emCurso && <Andamento conta={conta} agora={props.agora} />}
@@ -587,8 +557,8 @@ export function FormularioDaConta(props: {
             )}
           </fieldset>
         </form>
-      </Corpo>
-      <Rodape>
+      </CorpoDaGaveta>
+      <RodapeDaGaveta>
         {emCurso && conta?.estado.fase === "testando" ? (
           <Button variant="outline" onClick={() => void apiDoEmail.agir(conta.id, { acao: "cancelar", corpo: undefined })}>
             Cancelar o teste
@@ -602,7 +572,7 @@ export function FormularioDaConta(props: {
           {emCurso && <LoaderCircle aria-hidden className="animate-spin" />}
           {ROTULOS_DAS_ACOES.conectar}
         </Button>
-      </Rodape>
+      </RodapeDaGaveta>
     </>
   );
 }

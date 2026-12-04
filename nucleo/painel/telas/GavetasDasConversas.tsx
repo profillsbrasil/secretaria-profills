@@ -1,12 +1,10 @@
 import { LoaderCircle } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
-import type { CanalDeVinculo, ErroOperacao, ItemDeEsperando, ItemDeResponder, ItemDeResponderDoWhatsapp, MensagemParaOPainel } from "../../dominio";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import type { ErroOperacao, ItemDeEsperando, ItemDeResponder, ItemDeResponderDoWhatsapp, MensagemParaOPainel } from "../../dominio";
 import { chaveDoItem } from "../../dominio";
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { cn } from "cn";
 import { AlertaDeErro, Selo } from "../cartoes/Cartao";
-import { CLASSE_DA_GAVETA, Cabecalho, Corpo, Rodape } from "../cartoes/GavetaDoEmail";
 import {
   NOMES_DOS_SINAIS,
   avisoDasMarcas,
@@ -23,16 +21,15 @@ import {
   type Escolha,
   type RespostaDaEscolha,
 } from "../conversas";
+import type { GavetaDaConversa } from "../gaveta";
 import { momento } from "../tempo";
 import { api } from "./comum";
+import { CabecalhoDaGaveta, CorpoDaGaveta, Gaveta, RodapeDaGaveta, type PassoDaLista } from "./Gaveta";
 import { LerEmail } from "./LerEmail";
 import { TextoDaMensagem } from "./TextoMarcado";
 
-/**
- * A gaveta aberta numa conversa: escolher o cliente, ler as mensagens em quarentena do WhatsApp ou ler o
- * e-mail. `chave` é a do item no canal: o telefone, ou o id `e-...` do item de e-mail.
- */
-export type GavetaAberta = { readonly tipo: "escolher" | "quarentena" | "email"; readonly canal: CanalDeVinculo; readonly chave: string } | null;
+/** A gaveta aberta numa conversa: escolher o cliente, ler as mensagens em quarentena do WhatsApp ou ler o e-mail. */
+export type GavetaAberta = GavetaDaConversa | null;
 
 type Ambigua = Extract<ItemDeResponder | ItemDeEsperando, { readonly vinculo: "ambiguo" }>;
 
@@ -40,12 +37,6 @@ type Ambigua = Extract<ItemDeResponder | ItemDeEsperando, { readonly vinculo: "a
 function alvoDaAmbigua(item: Ambigua): AlvoDeVinculo | null {
   if (item.canal === "whatsapp") return { canal: "whatsapp", chave: item.telefone };
   return item.endereco === null ? null : { canal: "email", chave: item.endereco };
-}
-
-/** Ao abrir, o foco vai à própria gaveta; o X é o primeiro Tab. Nenhum cartão nasce marcado. */
-export function focarNaAbertura(evento: Event): void {
-  evento.preventDefault();
-  if (evento.currentTarget instanceof HTMLElement) evento.currentTarget.focus({ preventScroll: true });
 }
 
 export function EscolherCliente({ item, fechar, escolheu }: { item: Ambigua; fechar: () => void; escolheu: (alvo: AlvoDeVinculo, resposta: RespostaDaEscolha) => void }) {
@@ -76,11 +67,9 @@ export function EscolherCliente({ item, fechar, escolheu }: { item: Ambigua; fec
   const nomeDoContato = item.canal === "whatsapp" ? nomeNoWhatsapp(item.nome_no_whatsapp) : nomeDoRemetente(item.nome_do_remetente);
   return (
     <>
-      <Cabecalho titulo={titulo}>
-        <p className="text-sm text-muted-foreground">Qual cliente é este?</p>
-      </Cabecalho>
-      <Corpo>
-        <p className="text-sm leading-snug break-words">
+      <CabecalhoDaGaveta tipo="Qual cliente é este?" titulo={titulo} />
+      <CorpoDaGaveta>
+        <p className="leading-snug break-words">
           <span>{motivo}</span>
           {nomeDoContato !== null && <span className="text-muted-foreground"> {nomeDoContato}</span>}
         </p>
@@ -110,16 +99,19 @@ export function EscolherCliente({ item, fechar, escolheu }: { item: Ambigua; fec
           })}
         </fieldset>
         {erro && <AlertaDeErro erro={erro} />}
-      </Corpo>
-      <Rodape>
-        <Button variant="outline" disabled={ocupado} onClick={() => void enviar({ naoCliente: true })}>
-          Não é cliente
-        </Button>
+      </CorpoDaGaveta>
+      <RodapeDaGaveta
+        esquerda={
+          <Button variant="outline" disabled={ocupado} onClick={() => void enviar({ naoCliente: true })}>
+            Não é cliente
+          </Button>
+        }
+      >
         <Button disabled={ocupado || selecionado === null} onClick={() => selecionado !== null && void enviar({ clienteId: selecionado })}>
           {ocupado && <LoaderCircle aria-hidden className="animate-spin" />}
           Confirmar
         </Button>
-      </Rodape>
+      </RodapeDaGaveta>
     </>
   );
 }
@@ -170,16 +162,15 @@ export function UmaMensagem({ mensagem, agora }: { mensagem: MensagemParaOPainel
   );
 }
 
-function Quarentena({ item, fechar }: { item: ItemDeResponderDoWhatsapp; fechar: () => void }) {
+/** As mensagens em quarentena e, no rodapé, as ações da conversa, as mesmas da linha. */
+function Quarentena({ item, passo, acoes }: { item: ItemDeResponderDoWhatsapp; passo: PassoDaLista | null; acoes: ReactNode }) {
   const { prontas, lidas } = useMensagens(item.conversa, item.mensagens_em_quarentena);
   const agora = new Date();
   return (
     <>
-      <Cabecalho titulo={tituloDaConversa(item)}>
-        <p className="text-sm text-muted-foreground">Mensagem em quarentena</p>
-      </Cabecalho>
-      <Corpo>
-        <p className="text-sm leading-snug text-muted-foreground">A Secretária escondeu este texto do agente. Você pode ler. Ele não.</p>
+      <CabecalhoDaGaveta tipo="Mensagem em quarentena" titulo={tituloDaConversa(item)} passo={passo} />
+      <CorpoDaGaveta>
+        <p className="leading-snug text-muted-foreground">A Secretária escondeu este texto do agente. Você pode ler. Ele não.</p>
         {!prontas && (
           <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
             <LoaderCircle aria-hidden className="size-4 animate-spin" />
@@ -190,10 +181,8 @@ function Quarentena({ item, fechar }: { item: ItemDeResponderDoWhatsapp; fechar:
           lidas.map((lida, indice) =>
             lida.tipo === "ok" ? <UmaMensagem key={lida.mensagem.id} mensagem={lida.mensagem} agora={agora} /> : <AlertaDeErro key={indice} erro={lida.erro} />,
           )}
-      </Corpo>
-      <Rodape>
-        <Button onClick={fechar}>Fechar</Button>
-      </Rodape>
+      </CorpoDaGaveta>
+      <RodapeDaGaveta>{acoes}</RodapeDaGaveta>
     </>
   );
 }
@@ -213,24 +202,23 @@ type Mostrada =
   | { readonly tipo: "email"; readonly item: Extract<ItemDaGaveta, { readonly canal: "email" }> };
 
 /**
- * As gavetas laterais das conversas, no padrão da do e-mail: flutuam à direita, com véu; Esc e clique
- * no véu fecham. Ficam abertas enquanto o item segue num bloco do jeito que a gaveta pede. `conversas`
- * traz os itens de Responder e de Esperando cliente, e o item se acha pelo canal e pela chave.
+ * As gavetas das conversas. Ficam abertas enquanto o item segue num bloco do jeito que a gaveta pede.
+ * `conversas` traz os itens de Responder e de Esperando cliente, e o item se acha pelo canal e pela chave.
+ * `acoes` desenha, no rodapé de quem lê, as ações da conversa, as mesmas da linha.
  */
 export function GavetasDasConversas(props: {
   gaveta: GavetaAberta;
   conversas: readonly ItemDaGaveta[];
   fechar: () => void;
   escolheu: (alvo: AlvoDeVinculo, resposta: RespostaDaEscolha) => void;
+  passo: PassoDaLista | null;
+  acoes: (item: ItemDaGaveta) => ReactNode;
 }) {
-  const { gaveta, fechar } = props;
+  const { gaveta, fechar, passo } = props;
   const item = gaveta === null ? undefined : props.conversas.find((conversa) => conversa.canal === gaveta.canal && chaveDoItem(conversa) === gaveta.chave);
   const pedido = gaveta !== null && item !== undefined ? conteudoPedido(gaveta, item) : null;
   const pedida = pedido !== null;
   const mostrada = useRef<Mostrada | null>(null);
-  const origem = useRef<Element | null>(null);
-  // A gaveta abre por um botão da linha, sem `Dialog.Trigger`: quem tinha o foco ao abrir é quem o recebe ao fechar.
-  if (pedida && mostrada.current === null) origem.current = document.activeElement;
   if (pedido !== null) mostrada.current = pedido;
   const atual = mostrada.current;
 
@@ -239,20 +227,13 @@ export function GavetasDasConversas(props: {
     if (gaveta !== null && !pedida) fechar();
   }, [gaveta, pedida, fechar]);
 
-  const devolverFoco = (evento: Event) => {
-    evento.preventDefault();
-    mostrada.current = null;
-    const alvo = origem.current;
-    if (alvo instanceof HTMLElement && alvo.isConnected && alvo !== document.body) alvo.focus({ preventScroll: true });
-  };
+  const passoDaVez = pedida ? passo : null;
 
   return (
-    <Sheet open={pedida} onOpenChange={(abrir) => !abrir && fechar()}>
-      <SheetContent side="right" showCloseButton={false} aria-describedby={undefined} onOpenAutoFocus={focarNaAbertura} onCloseAutoFocus={devolverFoco} className={CLASSE_DA_GAVETA}>
-        {atual?.tipo === "escolher" && <EscolherCliente key={`${atual.item.canal}:${chaveDoItem(atual.item)}`} item={atual.item} fechar={fechar} escolheu={props.escolheu} />}
-        {atual?.tipo === "quarentena" && <Quarentena key={atual.item.telefone} item={atual.item} fechar={fechar} />}
-        {atual?.tipo === "email" && <LerEmail key={atual.item.id} item={atual.item} fechar={fechar} />}
-      </SheetContent>
-    </Sheet>
+    <Gaveta aberta={pedida} fechar={fechar} fechou={() => (mostrada.current = null)}>
+      {atual?.tipo === "escolher" && <EscolherCliente key={`${atual.item.canal}:${chaveDoItem(atual.item)}`} item={atual.item} fechar={fechar} escolheu={props.escolheu} />}
+      {atual?.tipo === "quarentena" && <Quarentena key={atual.item.telefone} item={atual.item} passo={passoDaVez} acoes={props.acoes(atual.item)} />}
+      {atual?.tipo === "email" && <LerEmail key={atual.item.id} item={atual.item} passo={passoDaVez} acoes={props.acoes(atual.item)} />}
+    </Gaveta>
   );
 }

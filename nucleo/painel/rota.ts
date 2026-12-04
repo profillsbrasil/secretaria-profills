@@ -8,7 +8,7 @@ import { lerListaDoDia, type ListaDoDia } from "./meu-dia";
 export type GavetaDoEmail = { readonly tipo: "conta"; readonly id: IdContaEmail } | { readonly tipo: "nova"; readonly provedor: ProvedorEmail | null };
 
 /**
- * As telas do painel. `tarefa` é o detalhe de uma; `nova` é a tela Tarefas com o formulário aberto.
+ * As telas do painel. `tarefa` é a tela Tarefas com a gaveta de uma aberta; `nova`, com o formulário aberto.
  * No Meu dia, `lista` é o bloco escolhido ou os ignorados pelo agente; sem ela, a tela escolhe e grava no hash.
  */
 export type Rota =

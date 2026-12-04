@@ -11,7 +11,6 @@ import type { ListaDoDia } from "./meu-dia";
 import { hashDaRota, lerRota, rotaInicial, secaoDaRota, type Rota } from "./rota";
 import { api, useCarga, type Carga } from "./telas/comum";
 import { Conexoes } from "./telas/Conexoes";
-import { DetalheDaTarefa } from "./telas/DetalheDaTarefa";
 import { MeuDia } from "./telas/MeuDia";
 import { Tarefas } from "./telas/Tarefas";
 import { useEstado } from "./useEstado";
@@ -83,9 +82,8 @@ function Tela({ rota, conexao, dia }: { rota: Rota; conexao: Conexao; dia: Carga
       return <MeuDia carga={dia} mudancas={mudancas} lista={rota.lista} sincronizacao={conexao.sincronizacao} crm={conexao.estado?.conectores.crm.estado ?? null} />;
     case "tarefas":
     case "nova":
-      return <Tarefas mudancas={mudancas} nova={rota.tela === "nova"} />;
     case "tarefa":
-      return <DetalheDaTarefa key={rota.id} id={rota.id} mudancas={mudancas} />;
+      return <Tarefas mudancas={mudancas} nova={rota.tela === "nova"} aberta={rota.tela === "tarefa" ? rota.id : null} />;
     case "conexoes":
       return <Conexoes conexao={conexao} gaveta={rota.gaveta} />;
   }

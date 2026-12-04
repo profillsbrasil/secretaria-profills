@@ -45,6 +45,7 @@ import {
   type ItemDoDia,
   type ListaDoDia,
 } from "../meu-dia";
+import { gavetasDaLista, mesmaGaveta, passoNaLista, type GavetaDoDia } from "../gaveta";
 import { hashDaRota } from "../rota";
 import { diaPorExtenso, formatarDia } from "../tarefas";
 import {
@@ -55,6 +56,8 @@ import {
   frasePrincipalDoNaoCliente,
   recortarNaoClientes,
   textoDaEscolha,
+  tituloDaConversa,
+  tituloDoEmail,
   type AlvoDeVinculo,
   type RespostaDaEscolha,
 } from "../conversas";
@@ -62,7 +65,9 @@ import { LinhaDaTarefa } from "./AcoesDaTarefa";
 import { MOTIVO_DE_ABRIR_O_TEXTO, NOMES_DAS_ACOES_DE_ESCRITA, acoesDaLinha, nomeDoCliente, fraseDoPortao, motivoDoAprovar, selosDoCartao, vistaDoBotao, type AcaoDeDecisao, type AcaoDoCartao, type PortaoDoCrm } from "../aprovar";
 import { AvisoFlutuante, BotaoDoMotivo, CabecalhoDaTela, ErroDeCarga, api, useExecutor, type Carga, type Executor } from "./comum";
 import { BotaoDoCartao, GavetaDoCartao } from "./GavetaDoCartao";
-import { GavetasDasConversas, type GavetaAberta } from "./GavetasDasConversas";
+import { GavetaDaTarefa } from "./DetalheDaTarefa";
+import type { PassoDaLista } from "./Gaveta";
+import { GavetasDasConversas } from "./GavetasDasConversas";
 import { LinhaEmColunas, ListaEmColunas } from "./Lista";
 import { useFila, type FilaDeAprovacao } from "./useFila";
 
@@ -92,6 +97,8 @@ function LinhaDoCompromisso({ compromisso }: { compromisso: Compromisso }) {
 
 export interface AcoesDoDia {
   readonly ocupado: boolean;
+  /** Abre a gaveta da tarefa, com as notas e as ações dela. */
+  verTarefa(id: string): void;
   criarTarefa(alvo: AlvoDoDia): void;
   ignorar(alvo: AlvoDoDia, nome: string): void;
   desfazer(alvo: AlvoDoDia, nome: string): void;
@@ -216,6 +223,17 @@ function BotaoTrocarCliente({ conversa, acoes }: { conversa: ConversaDaLinha; ac
       <ArrowLeftRight aria-hidden />
       Trocar cliente
     </Button>
+  );
+}
+
+/** O rodapé da gaveta que lê uma conversa: as ações da linha, Ignorar e a principal. */
+function AcoesDaConversaNaGaveta({ conversa, acoes }: { conversa: ConversaDaLinha; acoes: AcoesDoDia }) {
+  const nome = conversa.cliente?.nome ?? (conversa.canal === "email" ? tituloDoEmail(conversa) : tituloDaConversa(conversa));
+  return (
+    <>
+      <BotaoIgnorar acoes={acoes} alvo={alvoDaConversa(conversa)} nome={nome} />
+      <PrincipalDaConversa conversa={conversa} acoes={acoes} />
+    </>
   );
 }
 
@@ -357,7 +375,7 @@ function LinhaDoCartao({ item, acoes }: { item: Extract<ItemDoDia, { tipo: "apro
 export function LinhaDoItem({ item, hoje, executor, acoes, etiqueta = false }: { item: ItemDoDia; hoje: Dia; executor: Executor; acoes: AcoesDoDia; etiqueta?: boolean }) {
   switch (item.tipo) {
     case "tarefa":
-      return <LinhaDaTarefa tarefa={item.tarefa} hoje={hoje} executor={executor} />;
+      return <LinhaDaTarefa tarefa={item.tarefa} hoje={hoje} executor={executor} ver={() => acoes.verTarefa(item.tarefa.id)} />;
     case "compromisso":
       return <LinhaDoCompromisso compromisso={item.compromisso} />;
     case "proposta":
@@ -625,7 +643,7 @@ function useSincronizacao(rodada: EstadoDaSincronizacao, recarregar: () => void,
 }
 
 /** Criar tarefa, ignorar e desfazer, a partir de uma proposta, de um cliente ou de uma conversa. */
-function useAcoesDoDia(hoje: Dia | null, recarregar: () => void, executor: Executor, verFazerHoje: () => void, abrir: (gaveta: GavetaAberta) => void, fila: FilaDeAprovacao) {
+function useAcoesDoDia(hoje: Dia | null, recarregar: () => void, executor: Executor, verFazerHoje: () => void, abrir: (gaveta: GavetaDoDia) => void, fila: FilaDeAprovacao) {
   const [ocupado, setOcupado] = useState(false);
   // Um id de tarefa por item até dar certo: o clique duplo e a nova tentativa caem na mesma tarefa.
   const rascunhos = useRef(new Map<string, string>());
@@ -662,6 +680,7 @@ function useAcoesDoDia(hoje: Dia | null, recarregar: () => void, executor: Execu
   const acoes: AcoesDoDia = {
     fila,
     ocupado,
+    verTarefa: (id) => abrir({ tipo: "tarefa", id }),
     criarTarefa: (alvo) => {
       const chave = alvo.tipo === "conversa" ? `conversa:${alvo.canal}:${alvo.id}` : `${alvo.tipo}:${alvo.id}`;
       const tarefaId = rascunhos.current.get(chave) ?? crypto.randomUUID();
@@ -727,21 +746,25 @@ export function MeuDia({ carga, mudancas, lista, sincronizacao, crm }: PropsDoMe
   const escolhida = listaEscolhida(lista ?? null, blocos, ignorados.length);
   const escolher = (id: ListaDoDia) => window.location.replace(hashDaRota({ tela: "meu-dia", lista: id }));
   const sinc = useSincronizacao(sincronizacao, carga.recarregar, executor);
-  const [gaveta, setGaveta] = useState<GavetaAberta>(null);
-  const fecharGaveta = useCallback(() => setGaveta(null), []);
-  const [cartaoAberto, setCartaoAberto] = useState<string | null>(null);
-  const fecharCartao = useCallback(() => setCartaoAberto(null), []);
-  // O aviso fica acima do véu: o que veio de antes sai ao abrir uma gaveta, para não cobrir os botões dela.
-  const abrirGaveta = (aberta: GavetaAberta) => {
+  // Uma gaveta por vez. O aviso fica acima do véu: o que veio de antes sai ao abrir uma gaveta, para não cobrir os botões dela.
+  const [aberta, setAberta] = useState<GavetaDoDia | null>(null);
+  const fechar = useCallback(() => setAberta(null), []);
+  const abrir = (gaveta: GavetaDoDia) => {
     executor.fecharAviso();
-    setGaveta(aberta);
+    setAberta(gaveta);
   };
-  const abrirCartao = (id: string) => {
-    executor.fecharAviso();
-    setCartaoAberto(id);
+  const fila = useFila({
+    executor,
+    recarregar: carga.recarregar,
+    crm,
+    abrir: (id) => abrir({ tipo: "cartao", id }),
+    fecharGaveta: (id) => setAberta((atual) => (atual?.tipo === "cartao" && atual.id === id ? null : atual)),
+  });
+  const verFazerHoje = () => {
+    setAberta(null);
+    escolher("fazer-hoje");
   };
-  const fila = useFila({ executor, recarregar: carga.recarregar, crm, abrir: abrirCartao, fecharGaveta: (id) => setCartaoAberto((aberto) => (aberto === id ? null : aberto)) });
-  const { acoes, escolheu } = useAcoesDoDia(dia?.hoje ?? null, carga.recarregar, executor, () => escolher("fazer-hoje"), abrirGaveta, fila);
+  const { acoes, escolheu } = useAcoesDoDia(dia?.hoje ?? null, carga.recarregar, executor, verFazerHoje, abrir, fila);
   // O filtro de canal de cada bloco fica só neste estado: recarregar a página volta a "Tudo".
   const [filtros, setFiltros] = useState<FiltrosPorBloco>({});
 
@@ -757,6 +780,19 @@ export function MeuDia({ carga, mudancas, lista, sincronizacao, crm }: PropsDoMe
   }, [dia]);
 
   const selecionado = blocos.find(({ definicao }) => definicao.id === escolhida);
+  // Anterior e Próximo andam pelas linhas que a lista mostra, com o filtro de canal aplicado.
+  const naLista = selecionado?.conteudo.leitura === "lido" ? itensFiltrados(selecionado.conteudo.itens, filtroAplicado(selecionado.conteudo, filtros[selecionado.definicao.id])) : [];
+  const vizinhos = aberta === null ? null : passoNaLista(gavetasDaLista(naLista), (gaveta) => mesmaGaveta(gaveta, aberta));
+  const passo: PassoDaLista | null =
+    vizinhos === null
+      ? null
+      : {
+          posicao: vizinhos.posicao,
+          total: vizinhos.total,
+          anterior: vizinhos.anterior === null ? null : () => vizinhos.anterior !== null && abrir(vizinhos.anterior),
+          proximo: vizinhos.proximo === null ? null : () => vizinhos.proximo !== null && abrir(vizinhos.proximo),
+        };
+  const daConversa = aberta?.tipo === "escolher" || aberta?.tipo === "quarentena" || aberta?.tipo === "email" ? aberta : null;
   const semLeitura = dia === null ? [] : linhasSemLeitura(dia, escolhida);
   const alternarIgnorados = () => escolher(escolhida === "ignorados" ? blocoEscolhido(null, blocos) : "ignorados");
 
@@ -796,8 +832,16 @@ export function MeuDia({ carga, mudancas, lista, sincronizacao, crm }: PropsDoMe
           <Rodape dia={dia} rotulo={sinc.rotulo} sincronizando={sinc.rodando} sincronizar={sinc.sincronizar} />
         </>
       )}
-      <GavetasDasConversas gaveta={gaveta} conversas={[...(dia?.responder.itens ?? []), ...(dia?.esperando_cliente.itens ?? [])]} fechar={fecharGaveta} escolheu={escolheu} />
-      <GavetaDoCartao id={cartaoAberto} mudancas={mudancas} fila={fila} fechar={fecharCartao} />
+      <GavetasDasConversas
+        gaveta={daConversa}
+        conversas={[...(dia?.responder.itens ?? []), ...(dia?.esperando_cliente.itens ?? [])]}
+        fechar={fechar}
+        escolheu={escolheu}
+        passo={passo}
+        acoes={(conversa) => <AcoesDaConversaNaGaveta conversa={conversa} acoes={acoes} />}
+      />
+      <GavetaDoCartao id={aberta?.tipo === "cartao" ? aberta.id : null} mudancas={mudancas} fila={fila} fechar={fechar} passo={passo} />
+      <GavetaDaTarefa id={aberta?.tipo === "tarefa" ? aberta.id : null} mudancas={mudancas} executor={executor} passo={passo} fechar={fechar} />
       <AvisoFlutuante aviso={executor.aviso} fechar={executor.fecharAviso} />
     </div>
   );

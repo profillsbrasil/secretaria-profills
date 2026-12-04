@@ -8,7 +8,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import type { PedidoDaTarefa } from "../api";
-import { hashDaRota } from "../rota";
 import { DIAS_DE_ADIAR, PASSO_FECHADO, avisoDoFeito, pedidoDeAdiar, pedidoDoPasso, reduzirPasso, rotuloDeAdiar, somarDias } from "../tarefas";
 import { SeloDoAgente, SeloDoEstado, SeloDoPrazo, api, type Executor } from "./comum";
 import { LinhaEmColunas } from "./Lista";
@@ -47,7 +46,8 @@ const ROTULO_DA_DATA = "Escolher outra data";
  * prazo é um botão. A ação principal vai por último e em destaque.
  */
 export function useAcoesDaTarefa({ tarefa, hoje, executor, arranjo }: PropsDasAcoes & { readonly arranjo: "detalhe" | "linha" }): {
-  readonly botoes: ReactNode;
+  /** Descartar primeiro, a principal por último. */
+  readonly botoes: readonly ReactNode[];
   readonly passo: ReactNode;
 } {
   const [passo, despachar] = useReducer(reduzirPasso, PASSO_FECHADO);
@@ -139,7 +139,7 @@ export function useAcoesDaTarefa({ tarefa, hoje, executor, arranjo }: PropsDasAc
       Descartar
     </Button>
   );
-  const botoes = [botaoDescartar, botaoAdiar, botaoConcluir];
+  const botoes = [botaoDescartar, ...(Array.isArray(botaoAdiar) ? botaoAdiar : [botaoAdiar]), botaoConcluir];
 
   const aberto = (
     <>
@@ -235,17 +235,6 @@ export function useAcoesDaTarefa({ tarefa, hoje, executor, arranjo }: PropsDasAc
   return { botoes, passo: passo.tipo === "fechado" ? null : aberto };
 }
 
-/** Concluir, adiar e descartar de uma tarefa aberta. Concluir e adiar abrem um passo curto embaixo dos botões. */
-export function AcoesDaTarefa(props: PropsDasAcoes) {
-  const { botoes, passo } = useAcoesDaTarefa({ ...props, arranjo: "detalhe" });
-  return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap gap-2">{botoes}</div>
-      {passo}
-    </div>
-  );
-}
-
 /** Concluída e descartada só voltam pelo vendedor, aqui. */
 export function BotaoDeReabrir({ tarefa, hoje, executor }: PropsDasAcoes) {
   return (
@@ -261,7 +250,7 @@ export function BotaoDeReabrir({ tarefa, hoje, executor }: PropsDasAcoes) {
 }
 
 /** A linha da tarefa, a mesma em Fazer hoje, Sem data e Tarefas: Ver tarefa e, com ela aberta, Descartar, Adiar e Concluir. */
-export function LinhaDaTarefa({ tarefa, hoje, executor }: { tarefa: Tarefa; hoje: Dia; executor: Executor }) {
+export function LinhaDaTarefa({ tarefa, hoje, executor, ver }: { tarefa: Tarefa; hoje: Dia; executor: Executor; ver: () => void }) {
   const { botoes, passo } = useAcoesDaTarefa({ tarefa, hoje, executor, arranjo: "linha" });
   const aberta = tarefa.estado === "aberta";
   return (
@@ -284,11 +273,9 @@ export function LinhaDaTarefa({ tarefa, hoje, executor }: { tarefa: Tarefa; hoje
       ]}
       acoes={
         <>
-          <Button variant="outline" size="sm" asChild>
-            <a href={hashDaRota({ tela: "tarefa", id: tarefa.id })}>
-              <Eye aria-hidden />
-              Ver tarefa
-            </a>
+          <Button variant="outline" size="sm" onClick={ver}>
+            <Eye aria-hidden />
+            Ver tarefa
           </Button>
           {aberta && botoes}
         </>

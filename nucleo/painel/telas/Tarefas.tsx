@@ -9,7 +9,10 @@ import { Label } from "@/components/ui/label";
 import { cn } from "cn";
 import { hashDaRota } from "../rota";
 import { lerNovaTarefa } from "../tarefas";
+import { passoNaLista } from "../gaveta";
 import { LinhaDaTarefa } from "./AcoesDaTarefa";
+import { GavetaDaTarefa } from "./DetalheDaTarefa";
+import type { PassoDaLista } from "./Gaveta";
 import { AvisoFlutuante, CabecalhoDaTela, ErroDeCarga, api, useCarga, useExecutor, type Executor } from "./comum";
 import { ListaEmColunas } from "./Lista";
 
@@ -99,13 +102,29 @@ function NovaTarefa({ hoje, executor, fechar }: { hoje: Dia; executor: Executor;
   );
 }
 
-export function Tarefas({ mudancas, nova }: { mudancas: number; nova: boolean }) {
+/**
+ * A tela Tarefas. `aberta` é a tarefa da gaveta, que vem do hash: Ver tarefa e Anterior e Próximo
+ * trocam o hash, e fechar volta a `#/tarefas`.
+ */
+export function Tarefas({ mudancas, nova, aberta }: { mudancas: number; nova: boolean; aberta: string | null }) {
   const [estado, setEstado] = useState<EstadoDaTarefa>("aberta");
   const carga = useCarga(`tarefas:${estado}`, () => api.listar(estado), mudancas);
   const executor = useExecutor(carga.recarregar);
   const hoje = diaEm(new Date());
   const filtro = FILTROS.find((f) => f.estado === estado)!;
   const fecharNova = () => window.location.replace(hashDaRota({ tela: "tarefas" }));
+  const ver = (id: string) => window.location.replace(hashDaRota({ tela: "tarefa", id }));
+  const tarefas = carga.dados?.tarefas ?? [];
+  const vizinhos = aberta === null ? null : passoNaLista(tarefas, (tarefa) => tarefa.id === aberta);
+  const passo: PassoDaLista | null =
+    vizinhos === null
+      ? null
+      : {
+          posicao: vizinhos.posicao,
+          total: vizinhos.total,
+          anterior: vizinhos.anterior === null ? null : () => vizinhos.anterior !== null && ver(vizinhos.anterior.id),
+          proximo: vizinhos.proximo === null ? null : () => vizinhos.proximo !== null && ver(vizinhos.proximo.id),
+        };
 
   return (
     <div className="flex flex-col gap-6">
@@ -133,12 +152,13 @@ export function Tarefas({ mudancas, nova }: { mudancas: number; nova: boolean })
           ) : (
             <ListaEmColunas lista="tarefas" rotulo={`Tarefas ${filtro.rotulo.toLowerCase()}`}>
               {carga.dados.tarefas.map((tarefa) => (
-                <LinhaDaTarefa key={tarefa.id} tarefa={tarefa} hoje={hoje} executor={executor} />
+                <LinhaDaTarefa key={tarefa.id} tarefa={tarefa} hoje={hoje} executor={executor} ver={() => ver(tarefa.id)} />
               ))}
             </ListaEmColunas>
           )}
         </Card>
       )}
+      <GavetaDaTarefa id={aberta} mudancas={mudancas} executor={executor} passo={passo} fechar={fecharNova} />
       <AvisoFlutuante aviso={executor.aviso} fechar={executor.fecharAviso} />
     </div>
   );

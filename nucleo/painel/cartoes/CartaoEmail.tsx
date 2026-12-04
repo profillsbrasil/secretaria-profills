@@ -2,13 +2,13 @@ import { ChevronRight, Mail } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { LIMITE_DE_CONTAS_DE_EMAIL, type ErroOperacao, type IdContaEmail, type VisaoDaContaEmail, type VisaoDoEmail } from "../../dominio";
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { cn } from "cn";
 import { NOMES_DOS_CONECTORES } from "../descrever";
 import { SELO_DA_CONTA, contagemDasContas, podeAdicionar, situacaoDoCartao } from "../email";
 import { hashDaRota, type GavetaDoEmail as GavetaDaRota } from "../rota";
 import { AlertaDeErro, Etiqueta, MolduraDoCartao, Selo } from "./Cartao";
-import { CLASSE_DA_GAVETA, DetalheDaConta, EscolhaDoProvedor, FormularioDaConta, apiDoEmail } from "./GavetaDoEmail";
+import { Gaveta } from "../telas/Gaveta";
+import { DetalheDaConta, EscolhaDoProvedor, FormularioDaConta, apiDoEmail } from "./GavetaDoEmail";
 
 const NOVA: GavetaDaRota = { tipo: "nova", provedor: null };
 
@@ -100,15 +100,6 @@ export function CartaoEmail({ email, livre, aberta, abrir }: { email: VisaoDoEma
   );
 }
 
-/** Ao abrir, o foco vai ao primeiro campo do formulário, ou à própria gaveta; o X é o primeiro Tab. */
-function focarNaAbertura(evento: Event): void {
-  evento.preventDefault();
-  const gaveta = evento.currentTarget;
-  if (!(gaveta instanceof HTMLElement)) return;
-  const campo = gaveta.querySelector<HTMLInputElement>("[data-foco-inicial]");
-  (campo ?? gaveta).focus({ preventScroll: true });
-}
-
 const chaveDaGaveta = (gaveta: GavetaDaRota | undefined) => (gaveta === undefined ? "" : hashDaRota({ tela: "conexoes", gaveta }));
 
 /**
@@ -127,34 +118,20 @@ export function GavetaDoEmail(props: {
   const conta = gaveta?.tipo === "conta" ? email.contas.find((candidata) => candidata.id === gaveta.id) : undefined;
   const aberta = gaveta?.tipo === "nova" || conta !== undefined;
   const mostrada = useRef<{ gaveta: GavetaDaRota; conta: VisaoDaContaEmail | undefined } | null>(null);
-  const origem = useRef<Element | null>(null);
-  // A gaveta abre pelo hash, sem `Dialog.Trigger`: quem tinha o foco ao abrir é quem o recebe ao fechar.
-  if (aberta && mostrada.current === null) origem.current = document.activeElement;
   mostrada.current = aberta ? { gaveta: gaveta!, conta } : mostrada.current;
   const atual = mostrada.current;
-
-  const devolverFoco = (evento: Event) => {
-    evento.preventDefault();
-    mostrada.current = null;
-    const valida = origem.current?.isConnected && origem.current !== document.body;
-    const alvo = valida ? origem.current : document.querySelector(`[aria-labelledby="cartao-${NOMES_DOS_CONECTORES.email}"] footer button`);
-    if (alvo instanceof HTMLElement) alvo.focus({ preventScroll: true });
-  };
 
   useEffect(() => {
     if (gaveta?.tipo === "conta" && conta === undefined) fechar();
   }, [gaveta, conta, fechar]);
 
   return (
-    <Sheet open={aberta} onOpenChange={(abrir) => !abrir && fechar()}>
-      <SheetContent
-        side="right"
-        showCloseButton={false}
-        aria-describedby={undefined}
-        onOpenAutoFocus={focarNaAbertura}
-        onCloseAutoFocus={devolverFoco}
-        className={CLASSE_DA_GAVETA}
-      >
+    <Gaveta
+      aberta={aberta}
+      fechar={fechar}
+      fechou={() => (mostrada.current = null)}
+      focoDeReserva={() => document.querySelector(`[aria-labelledby="cartao-${NOMES_DOS_CONECTORES.email}"] footer button`)}
+    >
         {atual?.gaveta.tipo === "conta" && atual.conta && (
           <DetalheDaConta key={atual.conta.id} conta={atual.conta} contas={email.contas} agora={props.agora} livre={props.livre} fechar={fechar} />
         )}
@@ -170,7 +147,6 @@ export function GavetaDoEmail(props: {
             conectou={(id) => props.ir({ tipo: "conta", id })}
           />
         )}
-      </SheetContent>
-    </Sheet>
+    </Gaveta>
   );
 }

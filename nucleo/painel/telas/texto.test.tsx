@@ -4,14 +4,15 @@ import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Dia, Instante } from "../../dominio";
 import type { Nota, Tarefa } from "../../tarefas";
-import { ListaDeNotas } from "./DetalheDaTarefa";
-import { AvisoFlutuante, MetaDaTarefa } from "./comum";
+import { ListaDeNotas, MioloDaTarefa } from "./DetalheDaTarefa";
+import { AvisoFlutuante } from "./comum";
 import { LinhaDaTarefa } from "./AcoesDaTarefa";
 import { FiltroPorCanal, LinhaDoIgnorado, LinhaDoItem, NaoClientes } from "./MeuDia";
 import { MioloDoCartao, type PropsDoMiolo } from "./GavetaDoCartao";
 import { EscolherCliente, UmaMensagem } from "./GavetasDasConversas";
 import type { FilaDeAprovacao } from "./useFila";
 import { ConteudoDoLerEmail, LerEmail, UmEmail } from "./LerEmail";
+import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import type { EmailParaOPainel, IdContaEmail, ItemDeEsperandoDeEmail, ItemDeResponderDeEmail, ItemDeResponderDoWhatsapp as ItemDeResponder, MensagemParaOPainel } from "../../dominio";
 import { propostaAberta, textoExterno, type Instante as InstanteDoCrm } from "../../dominio";
@@ -43,7 +44,7 @@ const tarefa: Tarefa = {
 const nota: Nota = { id: 1, tarefaId: "t1", texto: `${ATAQUE}\nsegunda linha`, autor: "agente", proximoPasso: ATAQUE, criadaEm: ISO };
 
 const fila: FilaDeAprovacao = { pedido: null, portao: null, abertos: new Map(), ver: () => {}, marcarAberto: () => {}, decidir: async () => null, editar: async () => null };
-const acoes = { fila, ocupado: false, criarTarefa: () => {}, ignorar: () => {}, desfazer: () => {}, escolherCliente: () => {}, desfazerNaoCliente: () => {}, trocarCliente: () => {}, verMensagens: () => {}, verEmail: () => {} };
+const acoes = { fila, ocupado: false, verTarefa: () => {}, criarTarefa: () => {}, ignorar: () => {}, desfazer: () => {}, escolherCliente: () => {}, desfazerNaoCliente: () => {}, trocarCliente: () => {}, verMensagens: () => {}, verEmail: () => {} };
 const executor = { ocupado: false, aviso: null, executar: async () => true, avisar: () => {}, fecharAviso: () => {} };
 
 /** Só os links que o próprio painel monta, para a tela da tarefa, podem existir no HTML. */
@@ -51,10 +52,21 @@ function linksDe(html: string): string[] {
   return [...html.matchAll(/<a\b[^>]*href="([^"]*)"/g)].map((casamento) => casamento[1] ?? "");
 }
 
+/** O rodapé que o Meu dia dá à gaveta que lê uma conversa. */
+const ACOES_DA_CONVERSA = <Button>Criar tarefa</Button>;
+
 describe("texto de tarefa e nota sai como texto", () => {
   test.each([
-    ["linha do Meu dia", () => renderToStaticMarkup(<LinhaDaTarefa tarefa={tarefa} hoje={HOJE} executor={executor} />)],
-    ["meta da tarefa", () => renderToStaticMarkup(<MetaDaTarefa tarefa={tarefa} hoje={HOJE} comEstado />)],
+    ["linha do Meu dia", () => renderToStaticMarkup(<LinhaDaTarefa tarefa={tarefa} hoje={HOJE} executor={executor} ver={() => {}} />)],
+    [
+      "gaveta da tarefa",
+      () =>
+        renderToStaticMarkup(
+          <Sheet open>
+            <MioloDaTarefa tarefa={tarefa} notas={[]} hoje={HOJE} executor={executor} passo={null} />
+          </Sheet>,
+        ),
+    ],
     ["lista de notas", () => renderToStaticMarkup(<ListaDeNotas notas={[nota]} agora={new Date(ISO)} />)],
   ])("%s escapa a marcação e não cria link", (_nome, desenhar) => {
     const html = desenhar();
@@ -65,13 +77,28 @@ describe("texto de tarefa e nota sai como texto", () => {
   });
 
   test("a linha da tarefa: Ver tarefa, Descartar, Adiar 1 dia com a seta dos outros prazos, e Concluir por último", () => {
-    const html = renderToStaticMarkup(<LinhaDaTarefa tarefa={tarefa} hoje={HOJE} executor={executor} />);
+    const html = renderToStaticMarkup(<LinhaDaTarefa tarefa={tarefa} hoje={HOJE} executor={executor} ver={() => {}} />);
     const textos = [...html.matchAll(/<(?:button|a)\b([^>]*)>([\s\S]*?)<\/(?:button|a)>/g)].map(([, atributos, miolo]) => (miolo ?? "").replace(/<[^>]+>/g, "").trim() || /aria-label="([^"]*)"/.exec(atributos ?? "")?.[1]);
     expect(textos).toEqual(["Ver tarefa", "Descartar", "Adiar 1 dia", "Adiar mais dias", "Concluir"]);
   });
 
+  test("a gaveta da tarefa: o tipo, o título inteiro, Anterior e Próximo, e no rodapé Descartar à esquerda, os três prazos, outra data e Concluir", () => {
+    const passo = { posicao: 2, total: 8, anterior: () => {}, proximo: null };
+    const html = renderToStaticMarkup(
+      <Sheet open>
+        <MioloDaTarefa tarefa={tarefa} notas={[]} hoje={HOJE} executor={executor} passo={passo} />
+      </Sheet>,
+    );
+    expect(html).toContain(">Tarefa</p>");
+    expect(html).toContain("2 de 8");
+    expect(html).not.toContain("truncate");
+    const rodape = /<footer[^>]*>([\s\S]*)<\/footer>/.exec(html)?.[1] ?? "";
+    const botoes = [...rodape.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/g)].map(([, miolo]) => (miolo ?? "").replace(/<[^>]+>/g, "").trim());
+    expect(botoes).toEqual(["Descartar", "Adiar 1 dia", "Adiar 3 dias", "Adiar 7 dias", "Escolher outra data", "Concluir"]);
+  });
+
   test("a linha do dia mostra o selo do agente e o prazo atrasado", () => {
-    const html = renderToStaticMarkup(<LinhaDaTarefa tarefa={tarefa} hoje={HOJE} executor={executor} />);
+    const html = renderToStaticMarkup(<LinhaDaTarefa tarefa={tarefa} hoje={HOJE} executor={executor} ver={() => {}} />);
     expect(html).toContain("sugerida pelo agente");
     expect(html).toContain("Venceu em 9 de novembro");
   });
@@ -495,11 +522,11 @@ describe("texto de tarefa e nota sai como texto", () => {
       expect(cortado).toContain("O e-mail é maior do que a Secretária mostra. Leia o resto no seu programa de e-mail.");
     });
 
-    test("a gaveta: o título da linha, o assunto, o giro de carregando, o aviso do fim e Fechar em destaque", () => {
+    test("a gaveta: o tipo, o título da linha, o assunto, o giro de carregando, o aviso do fim e as ações da conversa no rodapé", () => {
       const item = doEmail().conversa as ItemDeResponderDeEmail;
       const html = renderToStaticMarkup(
         <Sheet open>
-          <LerEmail item={item} fechar={() => {}} />
+          <LerEmail item={item} passo={null} acoes={ACOES_DA_CONVERSA} />
         </Sheet>,
       );
       expect(html).toContain("CANARIO Cliente 9301");
@@ -507,34 +534,35 @@ describe("texto de tarefa e nota sai como texto", () => {
       expect(html).toContain('role="status"');
       expect(html).toContain("Abrindo o e-mail.");
       expect(html).toContain("O texto é lido na hora e não fica guardado na Secretária. Links e imagens não abrem aqui.");
-      expect(acoesDe(html).slice(-1)).toEqual(["Fechar (default)"]);
+      expect(html).toContain(">E-mail</p>");
+      expect(acoesDe(html).slice(-1)).toEqual(["Criar tarefa (default)"]);
       expect(html).not.toContain("Ver e-mail");
     });
 
-    test("e-mail que não abriu: o erro dentro da gaveta, e Tentar de novo antes de Fechar", () => {
+    test("e-mail que não abriu: o erro dentro da gaveta, e Tentar de novo antes das ações da conversa", () => {
       const item = doEmail({ em_quarentena: true, mensagens_em_quarentena: ["entrada-0"] }).conversa as ItemDeResponderDeEmail;
       const erro = { tipo: "erro", erro: { codigo: "email_falhou", mensagem: "O e-mail não abriu.", acao: "Tente de novo daqui a pouco." } } as const;
       const desenharCom = (lidos: ReadonlyMap<string, unknown>) =>
         renderToStaticMarkup(
           <Sheet open>
-            <ConteudoDoLerEmail item={item} lidos={lidos as never} tentarDeNovo={() => {}} fechar={() => {}} />
+            <ConteudoDoLerEmail item={item} lidos={lidos as never} tentarDeNovo={() => {}} acoes={ACOES_DA_CONVERSA} />
           </Sheet>,
         );
       const comErro = desenharCom(new Map<string, unknown>([["entrada-0", erro], ["entrada-1", { tipo: "ok", email: lido() }]]));
       expect(comErro).toContain('role="alert"');
       expect(comErro).toContain("O e-mail não abriu.");
-      expect(acoesDe(comErro).slice(-2)).toEqual(["Tentar de novo (outline)", "Fechar (default)"]);
+      expect(acoesDe(comErro).slice(-2)).toEqual(["Tentar de novo (outline)", "Criar tarefa (default)"]);
       expect(comErro).not.toContain("Abrindo o e-mail.");
       const semErro = desenharCom(new Map<string, unknown>([["entrada-0", { tipo: "ok", email: lido({ id: "entrada-0" }) }], ["entrada-1", { tipo: "ok", email: lido() }]]));
       expect(semErro).not.toContain("Tentar de novo");
-      expect(acoesDe(semErro).slice(-1)).toEqual(["Fechar (default)"]);
+      expect(acoesDe(semErro).slice(-1)).toEqual(["Criar tarefa (default)"]);
     });
 
     test("a segunda linha do cabeçalho sem assunto: Sem assunto, ou E-mail em quarentena", () => {
       const abrir = (item: ItemDeResponderDeEmail) =>
         renderToStaticMarkup(
           <Sheet open>
-            <LerEmail item={item} fechar={() => {}} />
+            <LerEmail item={item} passo={null} acoes={ACOES_DA_CONVERSA} />
           </Sheet>,
         );
       expect(abrir(doEmail({ assunto: null }).conversa as ItemDeResponderDeEmail)).toContain("Sem assunto");
@@ -545,7 +573,7 @@ describe("texto de tarefa e nota sai como texto", () => {
       const ids = ["a", "b", "c", "d", "e", "f", "entrada-1"];
       const html = renderToStaticMarkup(
         <Sheet open>
-          <LerEmail item={doEmail({ em_quarentena: true, mensagens_em_quarentena: ids }).conversa as ItemDeResponderDeEmail} fechar={() => {}} />
+          <LerEmail item={doEmail({ em_quarentena: true, mensagens_em_quarentena: ids }).conversa as ItemDeResponderDeEmail} passo={null} acoes={ACOES_DA_CONVERSA} />
         </Sheet>,
       );
       expect(html).toContain("Esta conversa tem mais 2 e-mails em quarentena. Leia no seu programa de e-mail.");
@@ -772,10 +800,11 @@ describe("a fila de aprovação na tela", () => {
       expect(html).toContain("Curitiba · Redigido pelo agente hoje às 9h12");
       expect(selosDe(html)).toEqual(["Confira o cliente"]);
       expect(html).toContain("A Secretária achou este cliente pelo número ou pelo e-mail da conversa. Confira se é este.");
-      expect(html).toContain(">Cliente</p>");
+      expect(html).toContain(">Cartão do agente</p>");
+      expect(html).toContain(">Cliente</dt>");
       expect(html).toContain("CANARIO Cliente 9201</span><span class=\"text-muted-foreground\"> · Curitiba");
-      for (const rotulo of ["Assunto", "Situação", "Descrição"]) expect(html).toContain(`>${rotulo}</p>`);
-      expect(html).not.toContain("Contato</p>");
+      for (const rotulo of ["Assunto", "Situação", "Descrição"]) expect(html).toContain(`>${rotulo}</dt>`);
+      expect(html).not.toContain("Contato</dt>");
       expect(html).not.toContain("<a ");
     });
 
@@ -790,7 +819,7 @@ describe("a fila de aprovação na tela", () => {
       expect(alerta).toBeGreaterThan(-1);
       expect(html.indexOf("CANARIO a Secretária não respondeu.")).toBeGreaterThan(alerta);
       expect(html).toContain("CANARIO tente de novo.");
-      expect(html.indexOf("CANARIO a Secretária não respondeu.")).toBeLessThan(html.indexOf(">Cliente</p>"));
+      expect(html.indexOf("CANARIO a Secretária não respondeu.")).toBeLessThan(html.indexOf(">Cliente</dt>"));
       expect(gaveta()).not.toContain('role="alert"');
     });
 
@@ -915,7 +944,7 @@ describe("a fila de aprovação na tela", () => {
     test("campos do contato, com a ordem do CRM", () => {
       const c = cartao({ tool: "criar_contato", dados: { cliente_id: 9201, nome: "CANARIO Contato", telefone: "41999990001", email: "<b>x</b>@canario.exemplo.test", cargo: "Compras" } });
       const html = gaveta({ cartao: c });
-      const rotulos = [...html.matchAll(/<p class="text-xs font-medium text-muted-foreground">([^<]+)<\/p>/g)].map((m) => m[1]);
+      const rotulos = [...html.matchAll(/<dt[^>]*>([^<]+)<\/dt>/g)].map((m) => m[1]);
       expect(rotulos).toEqual(["Cliente", "Nome", "Telefone", "E-mail", "Cargo"]);
       expect(html).toContain("&lt;b&gt;x&lt;/b&gt;@canario.exemplo.test");
       expect(html).not.toContain("<a ");
