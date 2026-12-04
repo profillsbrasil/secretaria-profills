@@ -266,7 +266,7 @@ describe("skills da Secretária", () => {
     const fala = secao(registrar, "## O que dizer ao vendedor");
     for (const fase of ["| `conectado` |", "| `desconectado`, ou `atencao` com outro problema |", "| `atencao` com `crm_app_nao_liberado` |"]) {
       const linha = fala.split("\n").find((candidata) => candidata.startsWith(fase)) ?? "";
-      expect({ fase, aprovar: linha.includes("bloco Aprovar") }).toEqual({ fase, aprovar: true });
+      expect({ fase, aprovar: linha.includes("Fila de aprovação") }).toEqual({ fase, aprovar: true });
     }
     expect(secao(registrar, "### Cliente que você não acha")).toContain("Ainda não registrei");
     expect(registrar).toContain("você nunca chama direto");
