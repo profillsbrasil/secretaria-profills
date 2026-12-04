@@ -80,6 +80,18 @@ describe("conversas de mentira do dev server", () => {
     expect(telefones(montarBlocosDeConversas(conversas.dados(agora)!, conectado).responder)).toContain("+5541999990001");
   });
 
+  test("a conversa aberta traz áudio, mensagem do vendedor e a em quarentena, da mais antiga para a mais nova", () => {
+    const conversas = criarConversasDeMentira("cheio");
+    const lida = conversas.conversa("5541999990009@s.whatsapp.net", agora);
+    expect(lida.mensagens.some((m) => m.semTexto === "midia" && m.midia === "audio")).toBe(true);
+    expect(lida.mensagens.some((m) => m.daConta)).toBe(true);
+    expect(lida.mensagens.filter((m) => m.sinais.length > 0).map((m) => m.id)).toEqual(["3EB0CANARIO0002", "3EB0CANARIO0003"]);
+    expect(lida.mensagens.map((m) => m.em)).toEqual([...lida.mensagens.map((m) => m.em)].sort());
+    expect(conversas.conversa("5541999990010@s.whatsapp.net", agora).ilegiveis).toBe(1);
+    expect(conversas.conversa("5541999990011@s.whatsapp.net", agora).mensagens).toHaveLength(20);
+    expect(conversas.conversa("0@s.whatsapp.net", agora)).toEqual({ conversa: "0@s.whatsapp.net", mensagens: [], ilegiveis: 0 });
+  });
+
   test("a mensagem em quarentena vem com as marcas no lugar dos caracteres invisíveis", () => {
     const conversas = criarConversasDeMentira("cheio");
     const mensagem = conversas.mensagem("5541999990009@s.whatsapp.net", "3EB0CANARIO0002", agora);

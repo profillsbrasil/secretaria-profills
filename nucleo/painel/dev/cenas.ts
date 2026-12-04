@@ -248,6 +248,8 @@ export const MEU_DIA_DE_EXEMPLO = {
   emailEmResponder: "/?cena=tudo-conectado&crm=cheio&conversas=cheio&email=cheio#/meu-dia/responder",
   crmQueFalha: "/?cena=tudo-conectado&crm=cheio&sinc=parcial#/meu-dia/propostas",
   conversas: "/?cena=tudo-conectado&crm=cheio&conversas=cheio#/meu-dia/responder",
+  conversaQueFalha: "/?cena=tudo-conectado&crm=cheio&conversas=cheio&falha=1#/meu-dia/responder",
+  conversaSemWhatsapp: "/?cena=meu-dia-whatsapp-desconectado&conversas=cheio#/meu-dia/responder",
   esperandoCliente: "/?cena=tudo-conectado&crm=cheio&conversas=cheio#/meu-dia/esperando-cliente",
   conversasSemLeitura: "/?cena=tudo-conectado#/meu-dia/responder",
   tudoEmZero: "/?cena=tudo-conectado&crm=vazio&conversas=vazio&tarefas=vazio#/meu-dia",

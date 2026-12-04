@@ -8,6 +8,7 @@ import {
   type ItemDeEsperandoDoWhatsapp as ItemDeEsperando,
   type ItemDeResponderDeEmail,
   type ItemDeResponderDoWhatsapp as ItemDeResponder,
+  type MensagemParaLer,
   type MensagemParaOPainel,
   type NaoClienteDoDia,
   type Sinal,
@@ -240,6 +241,53 @@ export function avisoDasMarcas(partes: readonly ParteDoTexto[], lugar: "WhatsApp
 /** Da mais antiga para a mais nova; a de mesmo instante fica na ordem em que a sincronização guardou. */
 export function maisAntigaPrimeiro<M extends Pick<MensagemParaOPainel, "em">>(mensagens: readonly M[]): M[] {
   return [...mensagens].sort((a, b) => a.em.localeCompare(b.em));
+}
+
+/** O nome de cada mídia, como o WhatsApp a chama. Tipo que o wacli guardou e não está aqui vira "Arquivo". */
+const NOMES_DAS_MIDIAS: Readonly<Record<string, string>> = { image: "Foto", audio: "Áudio", video: "Vídeo", document: "Documento" };
+
+/** "Foto", "Áudio": o que a mensagem traz, também quando tem legenda. `null` na mensagem só de texto. */
+export function nomeDaMidia(midia: string | null): string | null {
+  return midia === null ? null : (NOMES_DAS_MIDIAS[midia] ?? "Arquivo");
+}
+
+/** A mensagem sem texto, dita pelo motivo: "Áudio", "Figurinha", "Mensagem apagada". */
+export function mensagemSemTexto(mensagem: Pick<MensagemParaLer, "semTexto" | "midia">): string | null {
+  switch (mensagem.semTexto) {
+    case null:
+      return null;
+    case "midia":
+      return nomeDaMidia(mensagem.midia) ?? "Arquivo";
+    case "figurinha":
+      return "Figurinha";
+    case "apagada":
+      return "Mensagem apagada";
+    case "reacao":
+      return "Reação";
+    case "sistema":
+      return "Aviso do WhatsApp";
+  }
+}
+
+/** As mensagens que o wacli devolveu fora da regra e a gaveta não mostra, ou `null` sem nenhuma. */
+export function avisoDosIlegiveis(n: number): string | null {
+  if (n === 0) return null;
+  return `${n === 1 ? "1 mensagem ficou" : `${n} mensagens ficaram`} de fora porque a Secretária não conseguiu ler. Confira no WhatsApp.`;
+}
+
+/**
+ * As mensagens em quarentena que a sincronização marcou e a leitura da conversa não trouxe, porque
+ * chegaram mais de 20 depois delas. A gaveta as abre uma a uma, para mostrar tudo o que a linha avisa.
+ */
+export function retidasQueFaltam(mensagens: readonly Pick<MensagemParaLer, "id">[], retidas: readonly string[]): string[] {
+  const lidas = new Set(mensagens.map(({ id }) => id));
+  return retidas.filter((id) => !lidas.has(id));
+}
+
+/** A mensagem em quarentena aberta sozinha, na forma das da conversa: o texto inteiro, que a rota da quarentena já monta. */
+export function retidaNaConversa(mensagem: MensagemParaOPainel): MensagemParaLer {
+  const legivel = mensagem.texto.trim() !== "";
+  return { id: mensagem.id, em: mensagem.em, daConta: mensagem.daConta, especie: "texto", midia: null, texto: legivel ? mensagem.texto : null, semTexto: legivel ? null : "sistema", sinais: mensagem.sinais };
 }
 
 /** Telefone digitado ou vindo de um nome de marca: só vira telefone formatado se for E.164. */

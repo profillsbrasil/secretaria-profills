@@ -119,6 +119,14 @@ describe("pedidos das conversas do WhatsApp", () => {
     expect(chamadas[0]?.init.body).toBeUndefined();
   });
 
+  test("abrir a conversa é um GET só com o JID escapado", async () => {
+    const { buscar, chamadas } = comResposta();
+    await criarApiDeTarefas(buscar).verConversa("198765432109876@lid");
+    expect(chamadas[0]?.url).toBe("/api/whatsapp/conversa?conversa=198765432109876%40lid");
+    expect(chamadas[0]?.init.method).toBe("GET");
+    expect(chamadas[0]?.init.body).toBeUndefined();
+  });
+
   test("o erro da API chega inteiro, para a gaveta mostrar", async () => {
     const buscar: Buscar = async () => Response.json({ v: 1, ok: false, erro: { codigo: "vinculo_decidido", mensagem: "Este número já tem uma decisão.", acao: "Desfaça a decisão antes." } }, { status: 409 });
     const resposta = await criarApiDeTarefas(buscar).escolherCliente({ canal: "whatsapp", chave: "+5541999990002" }, { clienteId: 9202 });

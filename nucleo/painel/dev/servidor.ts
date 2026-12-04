@@ -16,8 +16,9 @@
  * `#/conexoes/email/nova/gmail` ou `#/conexoes/email/<id da conta>` (`/cenas` lista exemplos).
  * Os ignorados pelo agente abrem em `#/meu-dia/ignorados`, com `&crm=ignorados` (`/cenas` lista exemplos).
  * `&conversas=cheio` traz uma conversa de cada tipo em Responder e uma em Esperando cliente; `&conversas=vazio`,
- * a leitura sem nenhuma. Escolher o cliente, ignorar, criar tarefa e abrir a mensagem em quarentena respondem
- * às rotas de verdade, sobre as conversas de mentira de `conversas.ts`.
+ * a leitura sem nenhuma. Escolher o cliente, ignorar, criar tarefa, abrir a conversa e a mensagem em quarentena
+ * respondem às rotas de verdade, sobre as conversas de mentira de `conversas.ts`. A conversa responde erro com
+ * `&falha=1`, como o wacli que falha, e com o WhatsApp fora de `conectado`.
  * `&fila=cheio` põe três cartões na fila de aprovação, e `&email=cheio`, uma conversa de e-mail em Responder,
  * para ver as gavetas deles (`extras.ts`). Decidir um cartão responde erro: as rotas de escrita não existem aqui.
  */
@@ -292,6 +293,13 @@ const servidor = Bun.serve({
       const [conversa, id] = [consulta.get("conversa"), consulta.get("id")];
       if (conversa === null || id === null) return responder(falha("entrada_invalida"));
       return responder(palcoDoPedido(req).conversas.mensagem(conversa, id, instante(new Date())));
+    },
+    "/api/whatsapp/conversa": (req) => {
+      const conversa = new URL(req.url).searchParams.get("conversa");
+      if (conversa === null) return responder(falha("entrada_invalida", "Mande ?conversa=<jid da conversa>."));
+      const palco = palcoDoPedido(req);
+      if (parametrosDaPagina(req).get("falha") === "1" || palco.retrato.whatsapp.fase !== "conectado") return responder(falha("whatsapp_resposta_inesperada"));
+      return responder(ok(palco.conversas.conversa(conversa, instante(new Date()))));
     },
     "/api/tarefas": {
       GET: (req) => {

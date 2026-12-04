@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Check, ExternalLink, Eye, EyeOff, Mail, MessageSquareWarning, Plus, Undo2, Users } from "lucide-react";
+import { ArrowLeftRight, Check, ExternalLink, Eye, EyeOff, Mail, MessageSquare, Plus, UserX, Undo2, Users } from "lucide-react";
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { chaveDoItem, type CanalDeVinculo, type ClienteSemAtendimento, type Compromisso, type Dia, type EstadoPainel, type NaoClienteDoDia, type PropostaAberta } from "../../dominio";
 import type { MeuDia as DadosDoDia } from "../../tarefas";
@@ -133,8 +133,10 @@ export interface AcoesDoDia {
   desfazerNaoCliente(alvo: AlvoDeVinculo): void;
   /** Trocar cliente: o confirmado volta a "Qual cliente?" na hora, com o cliente que era como candidato. */
   trocarCliente(alvo: AlvoDeVinculo): void;
-  /** Abre a gaveta com o texto das mensagens em quarentena de uma conversa do WhatsApp, pelo telefone. */
-  verMensagens(telefone: string): void;
+  /** Abre a gaveta com as últimas mensagens de uma conversa do WhatsApp, as em quarentena junto, pelo telefone. */
+  verConversa(telefone: string): void;
+  /** Marca o número ou o endereço como não cliente, com o aviso no topo e o Desfazer, como o botão da gaveta de escolher. */
+  naoCliente(alvo: AlvoDeVinculo): void;
   /** Abre a gaveta que lê o e-mail na hora, pelo id do item. */
   verEmail(id: string): void;
   /** O que a linha e a gaveta de um cartão da fila de aprovação compartilham. */
@@ -238,11 +240,16 @@ function PrincipalDaConversa({ conversa, acoes }: { conversa: ConversaDaLinha; a
   );
 }
 
+/** O telefone ou o endereço da conversa, como as rotas de vínculo o pedem. `null` no e-mail sem endereço. */
+function alvoDeVinculo(conversa: ConversaDaLinha): AlvoDeVinculo | null {
+  if (conversa.canal === "whatsapp") return { canal: "whatsapp", chave: conversa.telefone };
+  return conversa.endereco === null ? null : { canal: "email", chave: conversa.endereco };
+}
+
 /** Só na conversa cujo cliente o vendedor confirmou: volta a perguntar "Qual cliente?". */
 function BotaoTrocarCliente({ conversa, acoes }: { conversa: ConversaDaLinha; acoes: AcoesDoDia }) {
-  if (conversa.vinculo !== "confirmado") return null;
-  const alvo: AlvoDeVinculo | null = conversa.canal === "whatsapp" ? { canal: "whatsapp", chave: conversa.telefone } : conversa.endereco === null ? null : { canal: "email", chave: conversa.endereco };
-  if (alvo === null) return null;
+  const alvo = alvoDeVinculo(conversa);
+  if (conversa.vinculo !== "confirmado" || alvo === null) return null;
   return (
     <Button variant="outline" size="sm" disabled={acoes.ocupado} onClick={() => acoes.trocarCliente(alvo)}>
       <ArrowLeftRight aria-hidden />
@@ -251,14 +258,31 @@ function BotaoTrocarCliente({ conversa, acoes }: { conversa: ConversaDaLinha; ac
   );
 }
 
-/** O rodapé da gaveta que lê uma conversa: as ações da linha, Ignorar e a principal. */
-function AcoesDaConversaNaGaveta({ conversa, acoes }: { conversa: ConversaDaLinha; acoes: AcoesDoDia }) {
+/** O rodapé da gaveta que lê uma conversa: Ignorar, Não é cliente quando falta o cliente, e a principal. */
+export function AcoesDaConversaNaGaveta({ conversa, acoes }: { conversa: ConversaDaLinha; acoes: AcoesDoDia }) {
   const nome = conversa.cliente?.nome ?? (conversa.canal === "email" ? tituloDoEmail(conversa) : tituloDaConversa(conversa));
+  const semCliente = conversa.vinculo === "ambiguo" ? alvoDeVinculo(conversa) : null;
   return (
     <>
       <BotaoIgnorar acoes={acoes} alvo={alvoDaConversa(conversa)} nome={nome} />
+      {semCliente !== null && (
+        <Button variant="outline" size="sm" disabled={acoes.ocupado} onClick={() => acoes.naoCliente(semCliente)}>
+          <UserX aria-hidden />
+          Não é cliente
+        </Button>
+      )}
       <PrincipalDaConversa conversa={conversa} acoes={acoes} />
     </>
+  );
+}
+
+/** Abre as últimas mensagens da conversa do WhatsApp, as em quarentena junto. */
+function BotaoVerConversa({ acoes, telefone }: { acoes: AcoesDoDia; telefone: string }) {
+  return (
+    <Button variant="outline" size="sm" onClick={() => acoes.verConversa(telefone)}>
+      <MessageSquare aria-hidden />
+      Ver conversa
+    </Button>
   );
 }
 
@@ -290,16 +314,7 @@ function LinhaDeResponder({ item, acoes, etiqueta }: { item: Extract<ItemDoDia, 
       ]}
       acoes={
         <>
-          {conversa.canal === "email" ? (
-            <BotaoVerEmail acoes={acoes} id={conversa.id} />
-          ) : (
-            conversa.em_quarentena && (
-              <Button variant="outline" size="sm" onClick={() => acoes.verMensagens(conversa.telefone)}>
-                <MessageSquareWarning aria-hidden />
-                Ver mensagem
-              </Button>
-            )
-          )}
+          {conversa.canal === "email" ? <BotaoVerEmail acoes={acoes} id={conversa.id} /> : <BotaoVerConversa acoes={acoes} telefone={conversa.telefone} />}
           <BotaoTrocarCliente conversa={conversa} acoes={acoes} />
           <BotaoIgnorar acoes={acoes} alvo={alvo} nome={nome} />
           <PrincipalDaConversa conversa={conversa} acoes={acoes} />
@@ -348,7 +363,7 @@ function LinhaDeEsperando({ item, acoes, etiqueta }: { item: Extract<ItemDoDia, 
       ]}
       acoes={
         <>
-          {conversa.canal === "email" && <BotaoVerEmail acoes={acoes} id={conversa.id} />}
+          {conversa.canal === "email" ? <BotaoVerEmail acoes={acoes} id={conversa.id} /> : <BotaoVerConversa acoes={acoes} telefone={conversa.telefone} />}
           <BotaoTrocarCliente conversa={conversa} acoes={acoes} />
           <BotaoIgnorar acoes={acoes} alvo={alvo} nome={item.titulo} />
           <PrincipalDaConversa conversa={conversa} acoes={acoes} />
@@ -736,7 +751,13 @@ function useAcoesDoDia(hoje: Dia | null, recarregar: () => void, executor: Execu
     escolherCliente: (canal, chave) => abrir({ tipo: "escolher", canal, chave }),
     desfazerNaoCliente,
     trocarCliente: desfazerEscolha,
-    verMensagens: (telefone) => abrir({ tipo: "quarentena", canal: "whatsapp", chave: telefone }),
+    verConversa: (telefone) => abrir({ tipo: "conversa", canal: "whatsapp", chave: telefone }),
+    naoCliente: (alvo) =>
+      void rodar(async () => {
+        const resposta = await api.escolherCliente(alvo, { naoCliente: true });
+        if (!resposta.ok) executor.avisar({ tom: "erro", texto: resposta.erro.mensagem, detalhe: resposta.erro.acao });
+        else escolheu(alvo, resposta.dados);
+      }),
     verEmail: (id) => abrir({ tipo: "email", canal: "email", chave: id }),
   };
 
@@ -816,7 +837,9 @@ export function MeuDia({ carga, mudancas, lista, sincronizacao, estado }: PropsD
           anterior: vizinhos.anterior === null ? null : () => vizinhos.anterior !== null && abrir(vizinhos.anterior),
           proximo: vizinhos.proximo === null ? null : () => vizinhos.proximo !== null && abrir(vizinhos.proximo),
         };
-  const daConversa = aberta?.tipo === "escolher" || aberta?.tipo === "quarentena" || aberta?.tipo === "email" ? aberta : null;
+  const daConversa = aberta?.tipo === "escolher" || aberta?.tipo === "conversa" || aberta?.tipo === "email" ? aberta : null;
+  const faseDoWhatsapp = estado?.conectores.whatsapp.estado.fase;
+  const foraDoAr = faseDoWhatsapp === undefined || faseDoWhatsapp === "conectado" ? null : faseDoWhatsapp === "atencao" ? "whatsapp_em_atencao" : "whatsapp_desconectado";
   const semLeitura = dia === null ? [] : linhasSemLeitura(dia, escolhida);
   const alternarIgnorados = () => escolher(escolhida === "ignorados" ? blocoEscolhido(null, blocos) : "ignorados");
 
@@ -867,6 +890,7 @@ export function MeuDia({ carga, mudancas, lista, sincronizacao, estado }: PropsD
         escolheu={escolheu}
         passo={passo}
         acoes={(conversa) => <AcoesDaConversaNaGaveta conversa={conversa} acoes={acoes} />}
+        foraDoAr={foraDoAr}
       />
       <GavetaDoCartao id={aberta?.tipo === "cartao" ? aberta.id : null} mudancas={mudancas} fila={fila} fechar={fechar} passo={passo} />
       <GavetaDaTarefa id={aberta?.tipo === "tarefa" ? aberta.id : null} mudancas={mudancas} executor={executor} passo={passo} fechar={fechar} />

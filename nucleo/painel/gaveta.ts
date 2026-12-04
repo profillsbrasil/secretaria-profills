@@ -3,14 +3,15 @@ import type { ItemDoDia } from "./meu-dia";
 
 /**
  * A gaveta aberta no Meu dia: uma por vez. `chave` é a do item no canal: o telefone, ou o id `e-...`
- * do item de e-mail. Escolher o cliente abre por Escolher cliente; as outras, pelo Ver da linha.
+ * do item de e-mail. Escolher o cliente abre por Escolher cliente; as outras, pelo Ver da linha. A
+ * conversa do WhatsApp mostra as últimas mensagens, as em quarentena junto.
  */
 export type GavetaDoDia =
   | { readonly tipo: "tarefa"; readonly id: string }
   | { readonly tipo: "compromisso"; readonly id: number }
   | { readonly tipo: "cartao"; readonly id: string }
   | { readonly tipo: "escolher"; readonly canal: CanalDeVinculo; readonly chave: string }
-  | { readonly tipo: "quarentena"; readonly canal: "whatsapp"; readonly chave: string }
+  | { readonly tipo: "conversa"; readonly canal: "whatsapp"; readonly chave: string }
   | { readonly tipo: "email"; readonly canal: "email"; readonly chave: string };
 
 export type GavetaDaConversa = Extract<GavetaDoDia, { readonly canal: CanalDeVinculo }>;
@@ -27,8 +28,7 @@ export function gavetaDoItem(item: ItemDoDia): GavetaDoDia | null {
     case "responder":
     case "esperando": {
       const { conversa } = item;
-      if (conversa.canal === "email") return { tipo: "email", canal: "email", chave: conversa.id };
-      return item.tipo === "responder" && item.conversa.canal === "whatsapp" && item.conversa.em_quarentena ? { tipo: "quarentena", canal: "whatsapp", chave: item.conversa.telefone } : null;
+      return conversa.canal === "email" ? { tipo: "email", canal: "email", chave: conversa.id } : { tipo: "conversa", canal: "whatsapp", chave: conversa.telefone };
     }
     default:
       return null;
