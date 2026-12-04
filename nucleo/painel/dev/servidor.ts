@@ -14,7 +14,7 @@
  * O teste do login leva 3 s e passa, menos com a senha `errada`. `&teste=lento` deixa o teste
  * rodando até alguém cancelar. A gaveta abre pelo hash: `#/conexoes/email/nova`,
  * `#/conexoes/email/nova/gmail` ou `#/conexoes/email/<id da conta>` (`/cenas` lista exemplos).
- * Os ignorados pelo agente abrem em `#/meu-dia/ignorados`, com `&crm=ignorados` (`/cenas` lista exemplos).
+ * Os itens ignorados, do vendedor e do agente, abrem na gaveta por `#/meu-dia/ignorados`, com `&crm=ignorados` (`/cenas` lista exemplos).
  * `&conversas=cheio` traz uma conversa de cada tipo em Responder e uma em Esperando cliente; `&conversas=vazio`,
  * a leitura sem nenhuma. Escolher o cliente, ignorar, criar tarefa, abrir a conversa e a mensagem em quarentena
  * respondem às rotas de verdade, sobre as conversas de mentira de `conversas.ts`. A conversa responde erro com
@@ -47,6 +47,7 @@ import {
   type Resultado,
 } from "../../dominio";
 import type { ResultadoDaFonte } from "../../conectores";
+import { todosOsIgnorados, type MeuDiaDoPainel } from "../../tarefas";
 import painel from "../index.html";
 import { CENA_PADRAO, GAVETAS_DE_EXEMPLO, MEU_DIA_DE_EXEMPLO, NOMES_DAS_CENAS, montarCena, qrDaRodada } from "./cenas";
 import * as emailDev from "./email";
@@ -209,8 +210,11 @@ const servidor = Bun.serve({
     "/api/meu-dia": (req) => {
       const palco = palcoDoPedido(req);
       const agora = instante(new Date());
-      const dia = lojaDoPedido(req).meuDia(palco.retrato, palco.crm.leituras(agora), palco.crm.ignorados(diaEm(agora)), palco.conversas.dados(agora) ?? SEM_CONVERSAS);
-      return responder(ok(comExtras(dia, parametrosDaPagina(req), agora)));
+      const ignorados = palco.crm.ignorados(diaEm(agora));
+      const conversas = palco.conversas.dados(agora) ?? SEM_CONVERSAS;
+      const dia = lojaDoPedido(req).meuDia(palco.retrato, palco.crm.leituras(agora), ignorados, conversas);
+      const doPainel: MeuDiaDoPainel = { ...comExtras(dia, parametrosDaPagina(req), agora), todos_os_ignorados: todosOsIgnorados(ignorados, conversas) };
+      return responder(ok(doPainel));
     },
     "/api/escritas/:id": (req) => {
       const visto = cartaoDeMentira(req.params.id, instante(new Date()));

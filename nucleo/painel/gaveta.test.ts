@@ -37,5 +37,7 @@ describe("Anterior e Próximo da gaveta", () => {
     expect(mesmaGaveta(TAREFA_A, { tipo: "cartao", id: "a" })).toBe(false);
     expect(mesmaGaveta(CONVERSA, { tipo: "escolher", canal: "whatsapp", chave: CONVERSA.chave })).toBe(false);
     expect(mesmaGaveta(EMAIL, { tipo: "email", canal: "email", chave: "e-2" })).toBe(false);
+    expect(mesmaGaveta({ tipo: "ignorados" }, { tipo: "ignorados" })).toBe(true);
+    expect(mesmaGaveta({ tipo: "ignorados" }, TAREFA_A)).toBe(false);
   });
 });

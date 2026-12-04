@@ -8,7 +8,8 @@ import { ListaDeNotas, MioloDaTarefa } from "./DetalheDaTarefa";
 import { MioloDoCompromisso } from "./GavetaDoCompromisso";
 import { AvisoFlutuante } from "./comum";
 import { LinhaDaTarefa } from "./AcoesDaTarefa";
-import { AcoesDaConversaNaGaveta, FiltroPorCanal, LinhaDoIgnorado, LinhaDoItem, NaoClientes } from "./MeuDia";
+import { AcoesDaConversaNaGaveta, FiltroPorCanal, LinhaDoItem, NaoClientes } from "./MeuDia";
+import { LinhaDoIgnorado } from "./GavetaDosIgnorados";
 import { MioloDoCartao, type PropsDoMiolo } from "./GavetaDoCartao";
 import { ConteudoDaConversa, EscolherCliente, MensagemDaConversa, type LeituraDaConversa } from "./GavetasDasConversas";
 import type { FilaDeAprovacao } from "./useFila";
@@ -155,13 +156,23 @@ describe("texto de tarefa e nota sai como texto", () => {
   });
 
   test("o motivo de um item ignorado pelo agente sai como texto, entre aspas, sem link", () => {
-    const item = { tipo: "proposta" as const, id: 1, nome: textoExterno(ATAQUE), codigo: textoExterno("0001/26"), motivo: ATAQUE, ate: "2026-11-18" as Dia };
-    const html = renderToStaticMarkup(<LinhaDoIgnorado item={item} hoje={HOJE} acoes={acoes} />);
+    const item = { tipo: "proposta" as const, id: 1, nome: textoExterno(ATAQUE), codigo: textoExterno("0001/26"), quem: "agente" as const, motivo: ATAQUE, ate: "2026-11-18" as Dia };
+    const html = renderToStaticMarkup(<LinhaDoIgnorado item={item} hoje={HOJE} ocupado={false} trazerDeVolta={() => {}} />);
     expect(html).not.toContain("<img");
     expect(linksDe(html)).toEqual([]);
     expect(html).toContain("&quot;&lt;img");
+    expect(html).toContain("O agente, a seu pedido");
     expect(html).toContain("volta em 18 de novembro");
-    expect(html).toContain("Desfazer");
+    expect(html).toContain("Trazer de volta");
+  });
+
+  test("o item que você ignorou sem motivo diz Você e deixa a célula do motivo vazia", () => {
+    const item = { tipo: "conversa" as const, canal: "whatsapp" as const, id: "+5541999990001", nome: textoExterno("+5541999990001"), codigo: null, quem: "vendedor" as const, motivo: null, ate: "2026-11-18" as Dia };
+    const html = renderToStaticMarkup(<LinhaDoIgnorado item={item} hoje={HOJE} ocupado={false} trazerDeVolta={() => {}} />);
+    expect(html).toContain("Conversa do WhatsApp");
+    expect(html).toContain("(41) 99999-0001");
+    expect(html).toContain("Quem ignorou: </span>Você");
+    expect(html).not.toContain("Motivo:");
   });
 
   test("proposta: Abrir no CRM só com link, depois Ignorar, e Criar tarefa por último e em destaque", () => {

@@ -18,13 +18,11 @@ import {
   type Dia,
   type EstadoCrm,
   type EstadoWhatsapp,
-  type IgnoradoDeConversa,
   type MotivoDaDuvida,
   type MotivoDoBlocoDeConversas,
   type VinculoDeContato,
   type ConversaLida,
   type IdContaEmail,
-  type IgnoradoPeloAgente,
   type ItemDeEsperando,
   type ItemDeEsperandoDeEmail,
   type ItemDeResponder,
@@ -36,7 +34,7 @@ import {
   type LeiturasDoCrm,
   type PropostaAberta,
 } from "../dominio";
-import type { MeuDia, Tarefa, TarefaDoDia } from "../tarefas";
+import type { IgnoradoNoMeuDia, MeuDia, Tarefa, TarefaDoDia } from "../tarefas";
 import { resumo } from "./fixtures-da-fila";
 import {
   BLOCOS,
@@ -48,14 +46,12 @@ import {
   diaVazio,
   horaDe,
   alvoDoIgnorado,
-  apoioDoIgnorado,
   explicacaoDoMotivo,
   filtroAplicado,
   itensFiltrados,
   limparFiltros,
   linhasSemLeitura,
   linkDoCrm,
-  listaEscolhida,
   montarBlocos,
   reduzirSincronizacao,
   resumoDaSincronizacao,
@@ -67,7 +63,7 @@ import {
   textoDoEnvio,
   textoDosIgnorados,
   textoSemAtendimento,
-  tituloDoIgnorado,
+  celulasDoIgnorado,
   valorDaProposta,
   type AcaoDoMotivo,
   type EstadoDaSincronizacao,
@@ -278,30 +274,25 @@ describe("bloco escolhido", () => {
     expect(lerRota("#/meu-dia/desconhecida")).toBeNull();
   });
 
-  test("os ignorados ficam abertos enquanto há item; sem item, a tela volta aos blocos", () => {
-    const blocos = montarBlocos(dia({ sem_data: [tarefa("s")] }));
-    expect(listaEscolhida("ignorados", blocos, 2)).toBe("ignorados");
-    expect(listaEscolhida("ignorados", blocos, 0)).toBe("sem-data");
-    expect(listaEscolhida(null, blocos, 2)).toBe("sem-data");
-    expect(listaEscolhida("propostas", blocos, 2)).toBe("propostas");
-  });
 });
 
-describe("ignorados pelo agente", () => {
-  const ignorado = (campos: Partial<IgnoradoPeloAgente> = {}): IgnoradoPeloAgente => ({
-    tipo: "proposta",
-    id: 81,
-    nome: textoExterno("Metalúrgica Sabiá"),
-    codigo: textoExterno("0081/26"),
-    motivo: "Cliente pediu para esperar a obra",
-    ate: "2026-11-20" as Dia,
-    ...campos,
-  });
+describe("itens ignorados", () => {
+  const ignorado = (campos: Partial<IgnoradoNoMeuDia> = {}): IgnoradoNoMeuDia =>
+    ({
+      tipo: "proposta",
+      id: 81,
+      nome: textoExterno("Metalúrgica Sabiá"),
+      codigo: textoExterno("0081/26"),
+      quem: "agente",
+      motivo: "Cliente pediu para esperar a obra",
+      ate: "2026-11-20" as Dia,
+      ...campos,
+    }) as IgnoradoNoMeuDia;
 
-  test("a linha acima do rodapé no singular e no plural, e nenhuma sem item", () => {
+  test("o botão embaixo da lista no singular e no plural, e nenhum sem item", () => {
     expect(textoDosIgnorados(0)).toBeNull();
-    expect(textoDosIgnorados(1)).toBe("1 item ignorado pelo agente a seu pedido");
-    expect(textoDosIgnorados(2)).toBe("2 itens ignorados pelo agente a seu pedido");
+    expect(textoDosIgnorados(1)).toBe("Ver o item ignorado");
+    expect(textoDosIgnorados(3)).toBe("Ver os 3 itens ignorados");
   });
 
   test("a volta diz o dia por extenso, e amanhã quando é amanhã", () => {
@@ -310,10 +301,21 @@ describe("ignorados pelo agente", () => {
     expect(textoDaVolta("2027-01-02" as Dia, "2026-12-31" as Dia)).toBe("volta em 2 de janeiro de 2027");
   });
 
-  test("título com código e cliente, ou só o cliente; apoio com o motivo entre aspas", () => {
-    expect(tituloDoIgnorado(ignorado())).toBe("0081/26 · Metalúrgica Sabiá");
-    expect(tituloDoIgnorado(ignorado({ tipo: "cliente", codigo: null, nome: textoExterno("Vidros Jaçanã") }))).toBe("Vidros Jaçanã");
-    expect(apoioDoIgnorado(ignorado(), HOJE)).toBe('"Cliente pediu para esperar a obra" · volta em 20 de novembro');
+  test("uma célula por coluna: o que é, o nome com o código, quem ignorou, o motivo entre aspas e a volta", () => {
+    expect(celulasDoIgnorado(ignorado(), HOJE)).toEqual({
+      oQueE: "Proposta",
+      nome: "0081/26 · Metalúrgica Sabiá",
+      quem: "O agente, a seu pedido",
+      motivo: '"Cliente pediu para esperar a obra"',
+      ate: "volta em 20 de novembro",
+    });
+    expect(celulasDoIgnorado(ignorado({ tipo: "cliente", codigo: null, nome: textoExterno("Vidros Jaçanã"), quem: "vendedor", motivo: null, ate: "2026-11-14" as Dia }), HOJE)).toEqual({
+      oQueE: "Cliente sem atendimento",
+      nome: "Vidros Jaçanã",
+      quem: "Você",
+      motivo: null,
+      ate: "volta amanhã",
+    });
   });
 });
 
@@ -714,16 +716,15 @@ describe("conversas do WhatsApp no Meu dia", () => {
     expect(idade(doDia(SEM_CONVERSAS, { fase: "conectado", conta: { telefone: "+5511900004321" }, verificadoEm: AGORA, espelho: "ao_vivo", ultimaAtividade: null } as unknown as EstadoWhatsapp))).toBe("não sincronizado");
   });
 
-  test("conversa entre os ignorados pelo agente: título com o canal, motivo entre aspas e o alvo do Desfazer", () => {
-    const ignorada: IgnoradoDeConversa = { tipo: "conversa", canal: "whatsapp", id: telefone(1), nome: textoExterno("CANARIO Cliente 9201"), codigo: null, motivo: "Ele pediu para esperar.", ate: "2026-11-20" as Dia };
-    expect(tituloDoIgnorado(ignorada)).toBe("WhatsApp · CANARIO Cliente 9201");
-    expect(tituloDoIgnorado({ ...ignorada, nome: textoExterno(telefone(2)) })).toBe("WhatsApp · (41) 99999-0002");
-    expect(apoioDoIgnorado(ignorada, HOJE)).toBe('"Ele pediu para esperar." · volta em 20 de novembro');
+  test("conversa entre os ignorados: o canal em O que é, o telefone formatado e o alvo do Trazer de volta", () => {
+    const ignorada: IgnoradoNoMeuDia = { tipo: "conversa", canal: "whatsapp", id: telefone(1), nome: textoExterno("CANARIO Cliente 9201"), codigo: null, quem: "vendedor", motivo: null, ate: "2026-11-20" as Dia };
+    expect(celulasDoIgnorado(ignorada, HOJE)).toMatchObject({ oQueE: "Conversa do WhatsApp", nome: "CANARIO Cliente 9201", quem: "Você", motivo: null });
+    expect(celulasDoIgnorado({ ...ignorada, nome: textoExterno(telefone(2)) }, HOJE).nome).toBe("(41) 99999-0002");
     expect(alvoDoIgnorado(ignorada)).toEqual({ tipo: "conversa", canal: "whatsapp", id: telefone(1) });
-    const doEmail: IgnoradoDeConversa = { ...ignorada, canal: "email", id: "e-0123456789abcdef", nome: textoExterno("compras@cliente.exemplo.test") };
-    expect(tituloDoIgnorado(doEmail)).toBe("E-mail · compras@cliente.exemplo.test");
+    const doEmail: IgnoradoNoMeuDia = { ...ignorada, canal: "email", id: "e-0123456789abcdef", nome: textoExterno("compras@cliente.exemplo.test"), quem: "agente", motivo: "Ele pediu para esperar." };
+    expect(celulasDoIgnorado(doEmail, HOJE)).toMatchObject({ oQueE: "E-mail", nome: "compras@cliente.exemplo.test", quem: "O agente, a seu pedido", motivo: '"Ele pediu para esperar."' });
     expect(alvoDoIgnorado(doEmail)).toEqual({ tipo: "conversa", canal: "email", id: "e-0123456789abcdef" });
-    expect(alvoDoIgnorado({ tipo: "proposta", id: 81, nome: textoExterno("x"), codigo: null, motivo: "motivo certo", ate: "2026-11-20" as Dia })).toEqual({ tipo: "proposta", id: 81 });
+    expect(alvoDoIgnorado({ tipo: "proposta", id: 81, nome: textoExterno("x"), codigo: null, quem: "agente", motivo: "motivo certo", ate: "2026-11-20" as Dia })).toEqual({ tipo: "proposta", id: 81 });
   });
 });
 

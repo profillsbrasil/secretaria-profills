@@ -236,7 +236,7 @@ export const GAVETAS_DE_EXEMPLO = {
   erroNoConectar: "/?cena=email-sem-conta&falha=1#/conexoes/email/nova/profills",
 } as const;
 
-/** Endereços do Meu dia para cada estado dos ignorados pelo agente, das ações da proposta, da agenda e das gavetas. */
+/** Endereços do Meu dia para os itens ignorados, as ações da proposta, a agenda e as gavetas. */
 export const MEU_DIA_DE_EXEMPLO = {
   umIgnorado: "/?cena=tudo-conectado&crm=cheio#/meu-dia",
   doisIgnorados: "/?cena=tudo-conectado&crm=ignorados#/meu-dia",

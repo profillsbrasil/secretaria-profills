@@ -9,7 +9,7 @@
  * | POST   | /api/email/contas           | `CorpoDeAdicionarEmail`             | `Saida<VisaoDaContaEmail>`                 |
  * | POST   | /api/email/contas/:id/:acao | `CorpoDaAcaoDoEmail[acao]` ou nenhum | `Saida<VisaoDaContaEmail>`; `remover` dá `Saida<{ removida }>` |
  * | POST   | /api/email/pular            | `{ pulado: boolean }`               | `Saida<VisaoDoEmail>`                      |
- * | GET    | /api/meu-dia                |                                     | `Saida<MeuDia>`                            |
+ * | GET    | /api/meu-dia                |                                     | `Saida<MeuDiaDoPainel>`, com `todos_os_ignorados` |
  * | GET    | /api/tarefas?estado=        |                                     | `Saida<{ tarefas: Tarefa[] }>`             |
  * | POST   | /api/tarefas                | `CorpoDeCriar`                      | `Saida<RespostaDaTarefa>`                  |
  * | GET    | /api/tarefas/:id            |                                     | `Saida<RespostaDaTarefa>`                  |
@@ -69,7 +69,7 @@ import type { EstadoDaAtualizacao } from "../atualizacao";
 import type { Info, ItemIgnorado, RespostaDaTarefa } from "../servidor";
 import type { AlvoDeVinculo, Escolha, RespostaDaEscolha } from "./conversas";
 import type { AlvoDoDia } from "./meu-dia";
-import type { AcaoDaTarefa, CorpoDaAcao as CorpoDaAcaoDaTarefa, CorpoDeCriar, EstadoDaTarefa, MeuDia, Tarefa } from "../tarefas";
+import type { AcaoDaTarefa, CorpoDaAcao as CorpoDaAcaoDaTarefa, CorpoDeCriar, EstadoDaTarefa, MeuDiaDoPainel, Tarefa } from "../tarefas";
 
 export const ROTA_DOS_EVENTOS = "/api/eventos";
 export const ROTA_DO_LOGIN_DO_CRM = "/oauth/crm/iniciar";
@@ -218,7 +218,8 @@ export interface CorpoDeEditarEscrita extends CorpoDeDecidirEscrita {
 }
 
 export interface ApiDeTarefas {
-  meuDia(): Promise<Resposta<MeuDia>>;
+  /** O Meu dia da sessão do painel: o do agente mais tudo o que saiu dele, com quem tirou. */
+  meuDia(): Promise<Resposta<MeuDiaDoPainel>>;
   listar(estado: EstadoDaTarefa): Promise<Resposta<{ readonly tarefas: readonly Tarefa[] }>>;
   ver(id: string): Promise<Resposta<RespostaDaTarefa>>;
   criar(corpo: CorpoDeCriar): Promise<Resposta<RespostaDaTarefa>>;

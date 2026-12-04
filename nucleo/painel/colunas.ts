@@ -1,7 +1,7 @@
 import type { IdDoBloco } from "./meu-dia";
 
 /**
- * As colunas de cada lista do painel: um bloco do Meu dia, os ignorados pelo agente ou a tela Tarefas.
+ * As colunas de cada lista do painel: um bloco do Meu dia, os itens ignorados (na gaveta) ou a tela Tarefas.
  * A linha não decide colunas: ela entrega uma célula por coluna desta tabela, na ordem, e as ações
  * vão sempre na última coluna, à direita. O compilador cobra o número de células de cada lista.
  */
@@ -43,7 +43,13 @@ export const COLUNAS = {
   ],
   "esperando-cliente": [CLIENTE, { titulo: "Última mensagem", largura: "minmax(10rem,1.6fr)" }, SELOS],
   "sem-atendimento": [CLIENTE, { titulo: "Cidade", largura: "minmax(7rem,1fr)" }, { titulo: "Sem atendimento", largura: "minmax(9rem,1fr)" }],
-  ignorados: [{ titulo: "Item", largura: "minmax(10rem,1.2fr)" }, { titulo: "Motivo", largura: "minmax(12rem,2fr)" }],
+  ignorados: [
+    { titulo: "O que é", largura: "minmax(7rem,max-content)" },
+    { titulo: "Nome", largura: "minmax(9rem,1.2fr)" },
+    { titulo: "Quem ignorou", largura: "minmax(7rem,max-content)" },
+    { titulo: "Motivo", largura: "minmax(10rem,2fr)" },
+    { titulo: "Até quando", largura: "minmax(7rem,max-content)" },
+  ],
   tarefas: DA_TAREFA,
 } as const satisfies { readonly [L in IdDoBloco | "ignorados" | "tarefas"]: readonly Coluna[] };
 

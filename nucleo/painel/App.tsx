@@ -1,6 +1,6 @@
 import { LoaderCircle, WifiOff } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import type { MeuDia as DadosDoDia } from "../tarefas";
+import type { MeuDiaDoPainel as DadosDoDia } from "../tarefas";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useAtualizacao } from "./AvisoDaAtualizacao";
 import { Lateral, MenuDoCelular } from "./Navegacao";

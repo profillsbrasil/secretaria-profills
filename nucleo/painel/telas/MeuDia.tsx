@@ -1,14 +1,12 @@
-import { ArrowLeftRight, Check, ExternalLink, Eye, EyeOff, Mail, MessageSquare, Plus, UserX, Undo2, Users } from "lucide-react";
+import { ArrowLeftRight, Check, ExternalLink, Eye, EyeOff, Mail, MessageSquare, Plus, UserX, Users } from "lucide-react";
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { chaveDoItem, type CanalDeVinculo, type ClienteSemAtendimento, type Compromisso, type Dia, type EstadoPainel, type NaoClienteDoDia, type PropostaAberta } from "../../dominio";
-import type { MeuDia as DadosDoDia } from "../../tarefas";
+import type { MeuDiaDoPainel as DadosDoDia } from "../../tarefas";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "cn";
 import {
   SINCRONIZACAO_PARADA,
-  alvoDoIgnorado,
-  apoioDoIgnorado,
   atencaoDaProposta,
   blocoEscolhido,
   contador,
@@ -20,7 +18,6 @@ import {
   limparFiltros,
   linhasSemLeitura,
   linkDoCrm,
-  listaEscolhida,
   cidadeDoCliente,
   fantasiaDoCliente,
   horaDe,
@@ -32,7 +29,6 @@ import {
   textoDoEnvio,
   textoDosIgnorados,
   textoSemAtendimento,
-  tituloDoIgnorado,
   valorDaProposta,
   type AlvoDoDia,
   type BlocoMontado,
@@ -41,7 +37,6 @@ import {
   type Explicacao,
   type FiltroDeCanal,
   type FiltrosPorBloco,
-  type IgnoradoDoDia,
   type ItemDoDia,
   type ListaDoDia,
 } from "../meu-dia";
@@ -68,6 +63,7 @@ import { AvisoFlutuante, BotaoDoMotivo, CabecalhoDaTela, ErroDeCarga, api, useEx
 import { BotaoDoCartao, GavetaDoCartao } from "./GavetaDoCartao";
 import { GavetaDaTarefa } from "./DetalheDaTarefa";
 import { GavetaDoCompromisso } from "./GavetaDoCompromisso";
+import { GavetaDosIgnorados } from "./GavetaDosIgnorados";
 import type { PassoDaLista } from "./Gaveta";
 import { SeloDaLeituraNaTela } from "./Leitura";
 import { GavetasDasConversas } from "./GavetasDasConversas";
@@ -570,48 +566,6 @@ function ListaDoBloco({ bloco, filtro, escolherFiltro, dia, tudoVazio, executor,
   );
 }
 
-export function LinhaDoIgnorado({ item, hoje, acoes }: { item: IgnoradoDoDia; hoje: Dia; acoes: AcoesDoDia }) {
-  const titulo = tituloDoIgnorado(item);
-  const apoio = apoioDoIgnorado(item, hoje);
-  return (
-    <LinhaEmColunas
-      lista="ignorados"
-      celulas={[
-        titulo,
-        <p className="line-clamp-2" title={apoio}>
-          {apoio}
-        </p>,
-      ]}
-      acoes={
-        <Button size="sm" disabled={acoes.ocupado} onClick={() => acoes.desfazer(alvoDoIgnorado(item), titulo)}>
-          <Undo2 aria-hidden />
-          Desfazer
-        </Button>
-      }
-    />
-  );
-}
-
-function ListaDosIgnorados({ itens, hoje, acoes }: { itens: readonly IgnoradoDoDia[]; hoje: Dia; acoes: AcoesDoDia }) {
-  const idDoTitulo = "titulo-da-lista-do-dia";
-  return (
-    <Card id="lista-do-dia" role="region" aria-labelledby={idDoTitulo} className="gap-0 overflow-hidden py-0">
-      <header className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b px-4 py-3 md:px-5">
-        <h2 id={idDoTitulo} className="text-base font-semibold">
-          Ignorados pelo agente
-        </h2>
-        <span className="text-sm text-muted-foreground tabular-nums">{itens.length}</span>
-        <span className="ml-auto text-right text-xs text-muted-foreground">A seu pedido, por 7 dias</span>
-      </header>
-      <ListaEmColunas lista="ignorados">
-        {itens.map((item) => (
-          <LinhaDoIgnorado key={`${item.tipo}:${item.id}`} item={item} hoje={hoje} acoes={acoes} />
-        ))}
-      </ListaEmColunas>
-    </Card>
-  );
-}
-
 /**
  * Uma linha discreta por número ou endereço que o vendedor marcou como não cliente, com Desfazer, na
  * ordem do servidor. Fica até ele desfazer. Passando de 5, as 5 mais novas e "e mais N". Sem nenhum, não existe.
@@ -637,13 +591,13 @@ export function NaoClientes({ itens, acoes }: { itens: readonly NaoClienteDoDia[
   );
 }
 
-/** Abre e fecha a lista dos ignorados pelo agente. Sem item, não existe. */
-function LinhaDosIgnorados({ quantos, aberta, alternar }: { quantos: number; aberta: boolean; alternar: () => void }) {
+/** Abre a gaveta com tudo o que saiu do Meu dia, de você e do agente. Sem item, não existe. */
+function BotaoDosIgnorados({ quantos, abrir }: { quantos: number; abrir: () => void }) {
   const texto = textoDosIgnorados(quantos);
   if (texto === null) return null;
   return (
     <div>
-      <Button variant="outline" size="sm" aria-pressed={aberta} aria-controls="lista-do-dia" onClick={alternar} className={cn("text-muted-foreground", aberta && "border-primary text-foreground")}>
+      <Button variant="outline" size="sm" onClick={abrir} className="text-muted-foreground">
         <EyeOff aria-hidden />
         {texto}
       </Button>
@@ -786,8 +740,8 @@ export function MeuDia({ carga, mudancas, lista, sincronizacao, estado }: PropsD
   const executor = useExecutor(carga.recarregar);
   const dia = carga.dados;
   const blocos = dia === null ? [] : montarBlocos(dia);
-  const ignorados = dia?.ignorados_pelo_agente ?? [];
-  const escolhida = listaEscolhida(lista ?? null, blocos, ignorados.length);
+  const ignorados = dia?.todos_os_ignorados ?? [];
+  const escolhida = blocoEscolhido(lista === undefined || lista === "ignorados" ? null : lista, blocos);
   const escolher = (id: ListaDoDia) => window.location.replace(hashDaRota({ tela: "meu-dia", lista: id }));
   const sinc = useSincronizacao(sincronizacao, carga.recarregar, executor);
   const selo = dia === null ? null : seloDaLeitura(dia, sinc.naTela, sinc.pedindo);
@@ -814,9 +768,11 @@ export function MeuDia({ carga, mudancas, lista, sincronizacao, estado }: PropsD
   const [filtros, setFiltros] = useState<FiltrosPorBloco>({});
 
   // A escolha vai para o hash: recarregar mantém a lista, e um bloco que esvazia segue escolhido.
-  // Os ignorados que acabam voltam aos blocos, e o hash acompanha.
+  // `#/meu-dia/ignorados` abre a gaveta dos ignorados por cima do bloco, e o hash volta ao bloco.
   useEffect(() => {
-    if (dia !== null && lista !== escolhida) escolher(escolhida);
+    if (dia === null) return;
+    if (lista === "ignorados" && ignorados.length > 0) abrir({ tipo: "ignorados" });
+    if (lista !== escolhida) escolher(escolhida);
   }, [lista, dia === null, escolhida]);
 
   // O bloco que perde a fileira esquece a escolha, e ela volta em "Tudo" se a fileira reaparecer.
@@ -841,7 +797,6 @@ export function MeuDia({ carga, mudancas, lista, sincronizacao, estado }: PropsD
   const faseDoWhatsapp = estado?.conectores.whatsapp.estado.fase;
   const foraDoAr = faseDoWhatsapp === undefined || faseDoWhatsapp === "conectado" ? null : faseDoWhatsapp === "atencao" ? "whatsapp_em_atencao" : "whatsapp_desconectado";
   const semLeitura = dia === null ? [] : linhasSemLeitura(dia, escolhida);
-  const alternarIgnorados = () => escolher(escolhida === "ignorados" ? blocoEscolhido(null, blocos) : "ignorados");
 
   return (
     <div className="flex flex-col gap-4">
@@ -853,10 +808,7 @@ export function MeuDia({ carga, mudancas, lista, sincronizacao, estado }: PropsD
       {carga.erro && <ErroDeCarga erro={carga.erro} tentar={carga.recarregar} />}
       {dia !== null && (
         <>
-          {escolhida === "ignorados" ? (
-            <ListaDosIgnorados itens={ignorados} hoje={dia.hoje} acoes={acoes} />
-          ) : (
-            selecionado !== undefined && (
+          {selecionado !== undefined && (
               <ListaDoBloco
                 bloco={selecionado}
                 filtro={filtros[selecionado.definicao.id]}
@@ -870,7 +822,6 @@ export function MeuDia({ carga, mudancas, lista, sincronizacao, estado }: PropsD
                 portao={fila.portao}
                 crmFalhou={selo?.crmFalhou ?? false}
               />
-            )
           )}
           {semLeitura.map((linha) => (
             <div key={linha.texto} className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted-foreground">
@@ -880,7 +831,7 @@ export function MeuDia({ carga, mudancas, lista, sincronizacao, estado }: PropsD
             </div>
           ))}
           <NaoClientes itens={dia.nao_clientes} acoes={acoes} />
-          <LinhaDosIgnorados quantos={ignorados.length} aberta={escolhida === "ignorados"} alternar={alternarIgnorados} />
+          <BotaoDosIgnorados quantos={ignorados.length} abrir={() => abrir({ tipo: "ignorados" })} />
         </>
       )}
       <GavetasDasConversas
@@ -894,6 +845,7 @@ export function MeuDia({ carga, mudancas, lista, sincronizacao, estado }: PropsD
       />
       <GavetaDoCartao id={aberta?.tipo === "cartao" ? aberta.id : null} mudancas={mudancas} fila={fila} fechar={fechar} passo={passo} />
       <GavetaDaTarefa id={aberta?.tipo === "tarefa" ? aberta.id : null} mudancas={mudancas} executor={executor} passo={passo} fechar={fechar} />
+      {dia !== null && <GavetaDosIgnorados aberta={aberta?.tipo === "ignorados"} itens={ignorados} hoje={dia.hoje} ocupado={acoes.ocupado} trazerDeVolta={acoes.desfazer} fechar={fechar} />}
       <GavetaDoCompromisso id={aberta?.tipo === "compromisso" ? aberta.id : null} agenda={dia?.compromissos_de_hoje.itens ?? []} passo={passo} fechar={fechar} />
       <AvisoFlutuante aviso={executor.aviso} fechar={executor.fecharAviso} />
     </div>

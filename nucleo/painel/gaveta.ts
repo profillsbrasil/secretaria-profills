@@ -12,7 +12,9 @@ export type GavetaDoDia =
   | { readonly tipo: "cartao"; readonly id: string }
   | { readonly tipo: "escolher"; readonly canal: CanalDeVinculo; readonly chave: string }
   | { readonly tipo: "conversa"; readonly canal: "whatsapp"; readonly chave: string }
-  | { readonly tipo: "email"; readonly canal: "email"; readonly chave: string };
+  | { readonly tipo: "email"; readonly canal: "email"; readonly chave: string }
+  /** A lista de tudo o que saiu do Meu dia, aberta pelo botão embaixo do bloco. */
+  | { readonly tipo: "ignorados" };
 
 export type GavetaDaConversa = Extract<GavetaDoDia, { readonly canal: CanalDeVinculo }>;
 
@@ -37,7 +39,9 @@ export function gavetaDoItem(item: ItemDoDia): GavetaDoDia | null {
 
 export function mesmaGaveta(a: GavetaDoDia, b: GavetaDoDia): boolean {
   if (a.tipo !== b.tipo) return false;
-  return "id" in a && "id" in b ? a.id === b.id : "chave" in a && "chave" in b && a.canal === b.canal && a.chave === b.chave;
+  if ("id" in a && "id" in b) return a.id === b.id;
+  if ("chave" in a && "chave" in b) return a.canal === b.canal && a.chave === b.chave;
+  return true;
 }
 
 /** Onde o aberto está na lista: a posição contada de 1, o total e os vizinhos. */

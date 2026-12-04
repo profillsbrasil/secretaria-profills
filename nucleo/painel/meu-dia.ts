@@ -6,8 +6,6 @@ import type {
   Dia,
   ErroOperacao,
   FonteDaSincronizacao,
-  IgnoradoDeConversa,
-  IgnoradoPeloAgente,
   Instante,
   ItemDeEsperando,
   ItemDeResponder,
@@ -20,7 +18,7 @@ import type {
 } from "../dominio";
 import type { ResumoDaEscrita } from "../escritas";
 import type { AndamentoDaSincronizacao, MotivoDoPulo, ResultadoDaFonte, Sincronizacao } from "../conectores";
-import type { MeuDia, Tarefa } from "../tarefas";
+import type { IgnoradoNoMeuDia, MeuDia, Tarefa } from "../tarefas";
 import { apoioDoCartao, tituloDoCartao } from "./aprovar";
 import { apoioDeEsperando, apoioDeResponder, apoioDoEmailEmEsperando, apoioDoEmailEmResponder, nomeDoIgnoradoDeConversa, tituloDaConversa, tituloDoEmail } from "./conversas";
 import { formatarDia, idadeEmTexto, rodapeDasFontes, somarDias } from "./tarefas";
@@ -339,8 +337,8 @@ export function contador(conteudo: ConteudoDoBloco): { readonly texto: string; r
 }
 
 /**
- * A lista embaixo dos contadores: um bloco, ou os itens que o agente ignorou a pedido do vendedor.
- * Os ignorados não têm contador; abrem pela linha acima do rodapé.
+ * O que o hash do Meu dia pede: um bloco, ou os itens ignorados. Os ignorados abrem na gaveta, por
+ * cima do bloco escolhido, e o hash volta ao bloco.
  */
 export type ListaDoDia = IdDoBloco | "ignorados";
 
@@ -351,21 +349,15 @@ export function blocoEscolhido(pedido: IdDoBloco | null, blocos: readonly BlocoM
   return comItem?.definicao.id ?? "fazer-hoje";
 }
 
-/** A lista da tela. Os ignorados sem item nenhum voltam aos blocos, como se o hash não pedisse lista. */
-export function listaEscolhida(pedida: ListaDoDia | null, blocos: readonly BlocoMontado[], ignorados: number): ListaDoDia {
-  if (pedida === "ignorados") return ignorados > 0 ? pedida : blocoEscolhido(null, blocos);
-  return blocoEscolhido(pedida, blocos);
-}
-
 export function lerListaDoDia(texto: string | undefined): ListaDoDia | null {
   if (texto === "ignorados") return texto;
   return IDS_DOS_BLOCOS.find((id) => id === texto) ?? null;
 }
 
-/** O texto da linha acima do rodapé, ou `null` quando o agente não ignorou nada. */
+/** O botão embaixo da lista que abre os ignorados, de você e do agente, ou `null` sem nenhum. */
 export function textoDosIgnorados(n: number): string | null {
   if (n === 0) return null;
-  return n === 1 ? "1 item ignorado pelo agente a seu pedido" : `${n} itens ignorados pelo agente a seu pedido`;
+  return n === 1 ? "Ver o item ignorado" : `Ver os ${n} itens ignorados`;
 }
 
 /** "volta amanhã" ou "volta em 20 de novembro": o dia em que o item reaparece, se ainda pendente. */
@@ -373,21 +365,33 @@ export function textoDaVolta(ate: Dia, hoje: Dia): string {
   return ate === somarDias(hoje, 1) ? "volta amanhã" : `volta em ${formatarDia(ate, hoje)}`;
 }
 
-export type IgnoradoDoDia = IgnoradoPeloAgente | IgnoradoDeConversa;
-
-/** O que Desfazer manda de volta: o tipo e o id da marca. */
-export function alvoDoIgnorado(item: IgnoradoDoDia): AlvoDoDia {
+/** O que Trazer de volta manda: o tipo e o id da marca. */
+export function alvoDoIgnorado(item: IgnoradoNoMeuDia): AlvoDoDia {
   return item.tipo === "conversa" ? { tipo: "conversa", canal: item.canal, id: String(item.id) } : { tipo: item.tipo, id: Number(item.id) };
 }
 
-export function tituloDoIgnorado(item: IgnoradoDoDia): string {
-  if (item.tipo === "conversa") return item.canal === "email" ? `E-mail · ${item.nome}` : `WhatsApp · ${nomeDoIgnoradoDeConversa(item.nome)}`;
-  return item.codigo === null ? item.nome : `${item.codigo} · ${item.nome}`;
+/** Uma célula por coluna da lista dos ignorados. Cada uma se entende sozinha, porque a tela estreita empilha as células. */
+export interface CelulasDoIgnorado {
+  readonly oQueE: string;
+  readonly nome: string;
+  readonly quem: string;
+  /** As palavras de quem ignorou, entre aspas. `null` quando o vendedor ignorou sem dizer por quê. */
+  readonly motivo: string | null;
+  readonly ate: string;
 }
 
-/** A linha de apoio: o motivo, com as palavras do vendedor entre aspas, e a volta. */
-export function apoioDoIgnorado(item: IgnoradoDoDia, hoje: Dia): string {
-  return `"${item.motivo}" · ${textoDaVolta(item.ate, hoje)}`;
+const O_QUE_E: { readonly [T in IgnoradoNoMeuDia["tipo"]]: string } = { proposta: "Proposta", cliente: "Cliente sem atendimento", conversa: "Conversa do WhatsApp" };
+
+export function celulasDoIgnorado(item: IgnoradoNoMeuDia, hoje: Dia): CelulasDoIgnorado {
+  const doEmail = item.tipo === "conversa" && item.canal === "email";
+  const nome = item.tipo === "conversa" ? (doEmail ? item.nome : nomeDoIgnoradoDeConversa(item.nome)) : item.codigo === null ? item.nome : `${item.codigo} · ${item.nome}`;
+  return {
+    oQueE: doEmail ? "E-mail" : O_QUE_E[item.tipo],
+    nome,
+    quem: item.quem === "vendedor" ? "Você" : "O agente, a seu pedido",
+    motivo: item.motivo === null ? null : `"${item.motivo}"`,
+    ate: textoDaVolta(item.ate, hoje),
+  };
 }
 
 /** Tudo lido e vazio: a lista dá o estado vazio único, com o que fazer. */
