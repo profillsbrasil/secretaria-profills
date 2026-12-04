@@ -1040,6 +1040,19 @@ describe("a fila de aprovação na tela", () => {
       expect(botoesDe(html).at(-1)).toMatchObject({ texto: "Salvar", desabilitado: true });
     });
 
+    test("na edição, a faixa de Anterior e Próximo fica com os dois apagados, e Salvar apagado diz por quê, escrito", () => {
+      const c = cartao({ dados: { cliente_id: 9201, assunto: "CANARIO a", status: "Concluído" } });
+      const passo = { posicao: 1, total: 3, anterior: null, proximo: () => {} };
+      const html = gaveta({ cartao: c, passo, edicao: { valores: { assunto: "CANARIO a", descricao: "" }, erro: null } });
+      expect(html).toContain("1 de 3");
+      expect(botoesDe(html).filter((b) => b.texto === "Anterior" || b.texto === "Próximo").map((b) => b.desabilitado)).toEqual([true, true]);
+      const motivo = /<p id="([^"]+)"[^>]*>Salvar fica disponível depois que você mudar o texto.<\/p>/.exec(html);
+      expect(motivo).not.toBeNull();
+      expect(html).toContain(`aria-describedby="${motivo?.[1]}"`);
+      const mudou = gaveta({ cartao: c, passo, edicao: { valores: { assunto: "CANARIO outro", descricao: "" }, erro: null } });
+      expect(mudou).not.toContain("Salvar fica disponível");
+    });
+
     test("com mudança, Salvar habilita; com a edição recusada, o erro fica dentro da gaveta", () => {
       const c = cartao({ dados: { cliente_id: 9201, assunto: "CANARIO a", status: "Concluído" } });
       const mudou = gaveta({ cartao: c, edicao: { valores: { assunto: "CANARIO outro", descricao: "" }, erro: null } });

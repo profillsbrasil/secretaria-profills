@@ -42,3 +42,27 @@ describe("gaveta da conta com o servidor em espera", () => {
     expect(rodape(html)).toEqual(["Remover", "Conectar"]);
   });
 });
+
+describe("gaveta da conta", () => {
+  test("Remover no canto esquerdo do rodapé, Desconectar e Testar à direita, sem rótulo de tipo no cabeçalho", () => {
+    const html = detalhe("email-uma-conta", AGORA);
+    expect(rodape(html)).toEqual(["Remover", "Desconectar", "Testar"]);
+    const footer = /<footer[^>]*>([\s\S]*)<\/footer>/.exec(html)?.[1] ?? "";
+    expect(/<div class="mr-auto[^"]*"><button[^>]*>Remover<\/button><\/div>/.test(footer)).toBe(true);
+    expect(html).not.toContain("Conta de e-mail");
+  });
+
+  test("os dias que a coleta lê se salvam com Salvar, como o nome, e não no clique", () => {
+    const html = detalhe("email-uma-conta", AGORA);
+    const salvar = [...html.matchAll(/<button([^>]*)>Salvar<\/button>/g)];
+    expect(salvar).toHaveLength(2);
+    expect(/\sdisabled=""/.test(salvar[1]?.[1] ?? "")).toBe(true);
+    expect(html.indexOf("Quanto tempo para trás a Secretária olha")).toBeLessThan(salvar[1]?.index ?? -1);
+  });
+
+  test("a senha recusada diz os passos na ordem em que o vendedor os faz: digitar a senha e clicar em Conectar", () => {
+    const html = detalhe("email-uma-em-atencao", AGORA);
+    expect(html).toContain("Digite a senha de novo no campo abaixo e clique em Conectar.");
+    expect(html).not.toContain("Clique em Conectar e digite a senha de novo.");
+  });
+});
