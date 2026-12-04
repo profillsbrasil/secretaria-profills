@@ -3,7 +3,7 @@ import type { PedidoDeAcao } from "../api";
 import type { Conexao } from "../conexao";
 import { PEDIDO_DO_QR_AO_ABRIR, decidirQrAoAbrir, vistaParaODisparo, type DecisaoDoQr } from "../qr-ao-abrir";
 
-function useAbaVisivel(): boolean {
+export function useAbaVisivel(): boolean {
   const [visivel, setVisivel] = useState(() => document.visibilityState === "visible");
   useEffect(() => {
     const mudou = () => setVisivel(document.visibilityState === "visible");

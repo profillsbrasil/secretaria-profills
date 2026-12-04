@@ -1,6 +1,6 @@
-import { ArrowLeftRight, Check, ExternalLink, EyeOff, LoaderCircle, Mail, MessageSquareWarning, Plus, RefreshCw, Undo2, Users } from "lucide-react";
+import { ArrowLeftRight, Check, ExternalLink, EyeOff, Mail, MessageSquareWarning, Plus, Undo2, Users } from "lucide-react";
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { chaveDoItem, type CanalDeVinculo, type ClienteSemAtendimento, type Compromisso, type Dia, type EstadoCrm, type NaoClienteDoDia, type PropostaAberta } from "../../dominio";
+import { chaveDoItem, type CanalDeVinculo, type ClienteSemAtendimento, type Compromisso, type Dia, type EstadoPainel, type NaoClienteDoDia, type PropostaAberta } from "../../dominio";
 import type { MeuDia as DadosDoDia } from "../../tarefas";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -25,7 +25,6 @@ import {
   fantasiaDoCliente,
   montarBlocos,
   resumoDaSincronizacao,
-  rodapeDoDia,
   rotuloDaSincronizacao,
   textoDaFaixa,
   textoDoCompromisso,
@@ -46,6 +45,7 @@ import {
   type ListaDoDia,
 } from "../meu-dia";
 import { gavetasDaLista, mesmaGaveta, passoNaLista, type GavetaDoDia } from "../gaveta";
+import { seloDaLeitura } from "../leitura";
 import { hashDaRota } from "../rota";
 import { diaPorExtenso, formatarDia } from "../tarefas";
 import {
@@ -67,6 +67,7 @@ import { AvisoFlutuante, BotaoDoMotivo, CabecalhoDaTela, ErroDeCarga, api, useEx
 import { BotaoDoCartao, GavetaDoCartao } from "./GavetaDoCartao";
 import { GavetaDaTarefa } from "./DetalheDaTarefa";
 import type { PassoDaLista } from "./Gaveta";
+import { SeloDaLeituraNaTela } from "./Leitura";
 import { GavetasDasConversas } from "./GavetasDasConversas";
 import { LinhaEmColunas, ListaEmColunas } from "./Lista";
 import { useFila, type FilaDeAprovacao } from "./useFila";
@@ -421,7 +422,7 @@ function DiaLivre() {
     <div className="flex flex-wrap items-center gap-3 px-4 py-5 md:px-5">
       <div className="flex min-w-0 flex-[1_1_14rem] flex-col gap-1">
         <p className="text-[15px] font-medium">Nada pendente hoje.</p>
-        <p className="text-sm text-muted-foreground">Crie uma tarefa ou peça ao seu agente. Para conferir o CRM e o WhatsApp de novo, use Sincronizar, no rodapé.</p>
+        <p className="text-sm text-muted-foreground">Crie uma tarefa ou peça ao seu agente. Para conferir o CRM e o WhatsApp de novo, use Sincronizar, no alto da tela.</p>
       </div>
       <div className="ml-auto">
         <Button size="sm" asChild>
@@ -471,9 +472,11 @@ interface PropsDaLista {
   readonly sincronizando: boolean;
   /** O CRM fora de `conectado` barra Aprovar: a frase aparece uma vez, na faixa de notas de Aprovar. */
   readonly portao: PortaoDoCrm | null;
+  /** A última rodada não leu o CRM: o bloco do CRM diz que mostra a leitura anterior, com Sincronizar. */
+  readonly crmFalhou: boolean;
 }
 
-function ListaDoBloco({ bloco, filtro, escolherFiltro, dia, tudoVazio, executor, acoes, sincronizar, sincronizando, portao }: PropsDaLista) {
+function ListaDoBloco({ bloco, filtro, escolherFiltro, dia, tudoVazio, executor, acoes, sincronizar, sincronizando, portao, crmFalhou }: PropsDaLista) {
   const { definicao, conteudo } = bloco;
   const idDoTitulo = "titulo-da-lista-do-dia";
   const numero = contador(conteudo);
@@ -496,6 +499,7 @@ function ListaDoBloco({ bloco, filtro, escolherFiltro, dia, tudoVazio, executor,
 
   const notas = conteudo.leitura === "lido" ? conteudo.notas : [];
   const avisoDoCrm = definicao.id === "aprovar" && portao !== null && visiveis.length > 0 ? portao : null;
+  const leituraAnterior = crmFalhou && definicao.origem === "crm" && conteudo.leitura === "lido";
   return (
     <Card id="lista-do-dia" role="region" aria-labelledby={idDoTitulo} className="gap-0 overflow-hidden py-0">
       <header className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b px-4 py-3 md:px-5">
@@ -506,17 +510,18 @@ function ListaDoBloco({ bloco, filtro, escolherFiltro, dia, tudoVazio, executor,
         <span className="ml-auto text-right text-xs text-muted-foreground">{definicao.dica(dia)}</span>
       </header>
       {contagem !== undefined && <FiltroPorCanal contagem={contagem} escolhido={aplicado} escolher={escolherFiltro} />}
-      {(notas.length > 0 || avisoDoCrm !== null) && (
+      {(notas.length > 0 || avisoDoCrm !== null || leituraAnterior) && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-2 text-xs text-muted-foreground md:px-5">
           <div className="min-w-0 flex-[1_1_16rem]">
+            {leituraAnterior && <p className="text-sm text-foreground">O CRM não respondeu na última sincronização. Esta lista é a leitura anterior.</p>}
             {notas.map((nota) => (
               <p key={nota}>{nota}</p>
             ))}
             {avisoDoCrm !== null && <p>{fraseDoPortao(avisoDoCrm)}</p>}
           </div>
-          {avisoDoCrm !== null && (
+          {(avisoDoCrm !== null || leituraAnterior) && (
             <div className="ml-auto">
-              <BotaoDoMotivo botao="conexoes" sincronizar={sincronizar} sincronizando={sincronizando} />
+              <BotaoDoMotivo botao={avisoDoCrm !== null ? "conexoes" : "sincronizar"} sincronizar={sincronizar} sincronizando={sincronizando} />
             </div>
           )}
         </div>
@@ -607,24 +612,6 @@ function LinhaDosIgnorados({ quantos, aberta, alternar }: { quantos: number; abe
   );
 }
 
-function Rodape({ dia, rotulo, sincronizando, sincronizar }: { dia: DadosDoDia; rotulo: string; sincronizando: boolean; sincronizar: () => void }) {
-  return (
-    <footer className="flex flex-wrap items-center gap-x-5 gap-y-3 border-t pt-4 text-sm text-muted-foreground">
-      <ul aria-label="Idade dos dados" className="flex flex-wrap gap-x-5 gap-y-1">
-        {rodapeDoDia(dia).map((fonte) => (
-          <li key={fonte.fonte} className="whitespace-nowrap tabular-nums">
-            <span className="text-foreground">{fonte.nome}</span> {fonte.idade}
-          </li>
-        ))}
-      </ul>
-      <Button variant="outline" className="ml-auto" disabled={sincronizando} onClick={sincronizar} aria-live="polite">
-        {sincronizando ? <LoaderCircle aria-hidden className="animate-spin" /> : <RefreshCw aria-hidden />}
-        {rotulo}
-      </Button>
-    </footer>
-  );
-}
-
 /**
  * A rodada pedida aqui, mais o andamento que o SSE mostra, de qualquer rodada. A resposta do POST
  * fecha a rodada dela mesmo se o `terminou` do SSE se perdeu.
@@ -647,9 +634,9 @@ function useSincronizacao(rodada: EstadoDaSincronizacao, recarregar: () => void,
     executor.avisar(resumo.tom === "feito" ? { tom: "feito", texto: resumo.texto, detalhe: null, linhas: resumo.linhas } : { tom: "erro", texto: resumo.texto, detalhe: "", linhas: resumo.linhas });
   };
 
-  const naTela = rodada.tipo === "rodando" && rodada.id !== fechada ? rodada : SINCRONIZACAO_PARADA;
-  const rotulo = naTela.tipo === "parada" && pedindo ? "Sincronizando" : rotuloDaSincronizacao(naTela);
-  return { rodando: pedindo || naTela.tipo === "rodando", rotulo, sincronizar: () => void sincronizar() };
+  const naTela = rodada.tipo === "rodando" && rodada.id === fechada ? SINCRONIZACAO_PARADA : rodada;
+  const rotulo = naTela.tipo === "parada" ? (pedindo ? "Sincronizando" : "Sincronizar agora") : rotuloDaSincronizacao(naTela);
+  return { naTela, pedindo, rodando: pedindo || naTela.tipo === "rodando", rotulo, sincronizar: () => void sincronizar() };
 }
 
 /** Criar tarefa, ignorar e desfazer, a partir de uma proposta, de um cliente ou de uma conversa. */
@@ -744,11 +731,12 @@ export interface PropsDoMeuDia {
   readonly mudancas: number;
   readonly lista: ListaDoDia | undefined;
   readonly sincronizacao: EstadoDaSincronizacao;
-  /** O estado do CRM, para barrar Aprovar na tela com o motivo. `null` até o primeiro estado do SSE: o servidor responde. */
-  readonly crm: EstadoCrm | null;
+  /** O snapshot do SSE: o CRM barra Aprovar com o motivo, e as contas de e-mail entram no selo da leitura. `null` até o primeiro estado: o servidor responde. */
+  readonly estado: EstadoPainel | null;
 }
 
-export function MeuDia({ carga, mudancas, lista, sincronizacao, crm }: PropsDoMeuDia) {
+export function MeuDia({ carga, mudancas, lista, sincronizacao, estado }: PropsDoMeuDia) {
+  const crm = estado?.conectores.crm.estado ?? null;
   const executor = useExecutor(carga.recarregar);
   const dia = carga.dados;
   const blocos = dia === null ? [] : montarBlocos(dia);
@@ -756,6 +744,7 @@ export function MeuDia({ carga, mudancas, lista, sincronizacao, crm }: PropsDoMe
   const escolhida = listaEscolhida(lista ?? null, blocos, ignorados.length);
   const escolher = (id: ListaDoDia) => window.location.replace(hashDaRota({ tela: "meu-dia", lista: id }));
   const sinc = useSincronizacao(sincronizacao, carga.recarregar, executor);
+  const selo = dia === null ? null : seloDaLeitura(dia, sinc.naTela, sinc.pedindo);
   // Uma gaveta por vez. O aviso fica acima do véu: o que veio de antes sai ao abrir uma gaveta, para não cobrir os botões dela.
   const [aberta, setAberta] = useState<GavetaDoDia | null>(null);
   const fechar = useCallback(() => setAberta(null), []);
@@ -808,7 +797,11 @@ export function MeuDia({ carga, mudancas, lista, sincronizacao, crm }: PropsDoMe
 
   return (
     <div className="flex flex-col gap-4">
-      <CabecalhoDaTela titulo="Meu dia" descricao={dia === null ? "O que pede a sua atenção hoje." : `${diaPorExtenso(dia.hoje)}. O que pede a sua atenção hoje.`} />
+      <CabecalhoDaTela
+        titulo="Meu dia"
+        descricao={dia === null ? "O que pede a sua atenção hoje." : `${diaPorExtenso(dia.hoje)}. O que pede a sua atenção hoje.`}
+        acao={dia !== null && selo !== null && <SeloDaLeituraNaTela selo={selo} dia={dia} estado={estado} rotulo={sinc.rotulo} sincronizar={sinc.sincronizar} />}
+      />
       {carga.erro && <ErroDeCarga erro={carga.erro} tentar={carga.recarregar} />}
       {dia !== null && (
         <>
@@ -827,19 +820,19 @@ export function MeuDia({ carga, mudancas, lista, sincronizacao, crm }: PropsDoMe
                 sincronizar={sinc.sincronizar}
                 sincronizando={sinc.rodando}
                 portao={fila.portao}
+                crmFalhou={selo?.crmFalhou ?? false}
               />
             )
           )}
           {semLeitura.map((linha) => (
             <div key={linha.texto} className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted-foreground">
               <p className="min-w-0 flex-[1_1_16rem]">{linha.texto}</p>
-              {/* Sincronizar já está no rodapé, logo abaixo. */}
+              {/* Sincronizar fica no selo da leitura, no alto da tela. */}
               {linha.botao === "conexoes" && <BotaoDoMotivo botao="conexoes" sincronizar={sinc.sincronizar} sincronizando={sinc.rodando} />}
             </div>
           ))}
           <NaoClientes itens={dia.nao_clientes} acoes={acoes} />
           <LinhaDosIgnorados quantos={ignorados.length} aberta={escolhida === "ignorados"} alternar={alternarIgnorados} />
-          <Rodape dia={dia} rotulo={sinc.rotulo} sincronizando={sinc.rodando} sincronizar={sinc.sincronizar} />
         </>
       )}
       <GavetasDasConversas
