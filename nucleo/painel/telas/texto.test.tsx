@@ -64,6 +64,12 @@ describe("texto de tarefa e nota sai como texto", () => {
     expect(linksDe(html).every((href) => href.startsWith("#/tarefas/"))).toBe(true);
   });
 
+  test("a linha da tarefa: Ver tarefa, Descartar, Adiar 1 dia com a seta dos outros prazos, e Concluir por último", () => {
+    const html = renderToStaticMarkup(<LinhaDaTarefa tarefa={tarefa} hoje={HOJE} executor={executor} />);
+    const textos = [...html.matchAll(/<(?:button|a)\b([^>]*)>([\s\S]*?)<\/(?:button|a)>/g)].map(([, atributos, miolo]) => (miolo ?? "").replace(/<[^>]+>/g, "").trim() || /aria-label="([^"]*)"/.exec(atributos ?? "")?.[1]);
+    expect(textos).toEqual(["Ver tarefa", "Descartar", "Adiar 1 dia", "Adiar mais dias", "Concluir"]);
+  });
+
   test("a linha do dia mostra o selo do agente e o prazo atrasado", () => {
     const html = renderToStaticMarkup(<LinhaDaTarefa tarefa={tarefa} hoje={HOJE} executor={executor} />);
     expect(html).toContain("sugerida pelo agente");

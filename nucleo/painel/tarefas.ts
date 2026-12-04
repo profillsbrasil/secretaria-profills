@@ -74,6 +74,23 @@ export function rodapeDasFontes(fontes: readonly IdadeDaFonte[]): { readonly fon
   return fontes.map((fonte) => ({ fonte: fonte.fonte, nome: NOMES_DAS_FONTES[fonte.fonte], idade: idadeDaFonte(fonte) }));
 }
 
+/** Quantos dias cada botão de adiar soma. O primeiro fica à vista na linha; os outros, a um clique. */
+export const DIAS_DE_ADIAR = [1, 3, 7] as const;
+
+/** "Adiar 1 dia", "Adiar 3 dias": o botão diz o que faz. */
+export function rotuloDeAdiar(dias: number): string {
+  return dias === 1 ? "Adiar 1 dia" : `Adiar ${dias} dias`;
+}
+
+/**
+ * Adiar soma os dias ao prazo da tarefa, ou a hoje quando ela venceu, vence hoje ou não tem data:
+ * adiar nunca traz o prazo para mais perto.
+ */
+export function pedidoDeAdiar(tarefa: Pick<Tarefa, "versao" | "venceEm">, hoje: Dia, dias: number): PedidoDaTarefa {
+  const base = tarefa.venceEm !== null && tarefa.venceEm > hoje ? tarefa.venceEm : hoje;
+  return { acao: "adiar", corpo: { versao: tarefa.versao, para: somarDias(base, dias) } };
+}
+
 /** O passo curto que abre embaixo da tarefa. Só um de cada vez, e os campos vivem só enquanto ele está aberto. */
 export type Passo =
   | { readonly tipo: "fechado" }
