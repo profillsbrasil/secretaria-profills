@@ -42,8 +42,8 @@ import { respostaJson, type Rota } from "./rotas";
 
 export interface DependenciasDasEscritas {
   readonly banco: BancoAberto;
-  /** Só o que as rotas usam: o teste troca `gravarNoCrm` por uma função dele. */
-  readonly conectores: Pick<Conectores, "conferirCliente" | "estado" | "gravarNoCrm">;
+  /** Só o que as rotas usam: o teste troca `gravarNoCrm` e `relerAgenda` por funções dele. */
+  readonly conectores: Pick<Conectores, "conferirCliente" | "estado" | "gravarNoCrm" | "relerAgenda">;
   readonly publicador: Publicador;
   readonly aplicador: Pick<Aplicador, "recusaDuranteAAtualizacao">;
   agora(): Instante;
@@ -201,7 +201,18 @@ export function montarRotasDeEscritas(deps: DependenciasDasEscritas): readonly R
       const fecho = fechar(id, desfecho);
       if (!fecho.ok) return falha("interno");
       publicador.tarefasMudaram();
+      if (desfecho.tipo === "gravou" && gravando.escrita.tool === "criar_compromisso") relerAAgenda();
       return ok(ver(fecho.dados.cartao, chamador));
+    });
+  }
+
+  /**
+   * O compromisso gravado entra no Meu dia sem esperar a próxima rodada. Fora da fila das gravações e sem `await`: a resposta
+   * do aprovar não espera a leitura. A leitura que falha guarda a anterior e não avisa o vendedor.
+   */
+  function relerAAgenda(): void {
+    void conectores.relerAgenda().then((lida) => {
+      if (lida.situacao === "leu") publicador.tarefasMudaram();
     });
   }
 

@@ -297,4 +297,96 @@ describe("sincronização automática ao conectar", () => {
       process.off("unhandledRejection", ouvir);
     }
   });
+
+  test("a rodada que rejeita também segura a próxima: o painel aberto a cada minuto não a repete", async () => {
+    nova();
+    const registro = {
+      info() {},
+      aviso(evento: string) {
+        if (evento === "sincronizacao.fonte_falhou") throw new Error("disco cheio");
+      },
+      erro() {},
+    };
+    const conectores = bancada.ligar({ registro, sincronizacaoAutomatica: true });
+    await conectores.pronto;
+    await conectar(conectores);
+    crm.botoes.ferramentasForaDoAr.add("minha_agenda");
+    await conectores.sincronizar().catch(() => {});
+    const antes = crm.registro().chamadasDeFerramenta.length;
+
+    for (let minuto = 0; minuto < 5; minuto += 1) {
+      bancada.avancar(60_000);
+      expect(await conectores.sincronizarAoAbrirOPainel()).toEqual({ dispara: false, motivo: "rodou_ha_pouco" });
+    }
+    await Bun.sleep(100);
+    expect(crm.registro().chamadasDeFerramenta.length).toBe(antes);
+  });
+});
+
+describe("reler só a agenda", () => {
+  const MINUTO = 60_000;
+
+  test("lê só a agenda e grava, sem contar como rodada: a próxima rodada ao abrir o painel não fica segurada", async () => {
+    const conectores = await ligado();
+    await conectores.sincronizar();
+    bancada.avancar(31 * MINUTO);
+    const antes = crm.registro().chamadasDeFerramenta.length;
+
+    const lida = await conectores.relerAgenda();
+    if (lida.situacao !== "leu") throw new Error(`a releitura não leu: ${JSON.stringify(lida)}`);
+    expect(lida.itens).toBe(2);
+    expect(nomesChamados().slice(antes)).toEqual(["minha_agenda"]);
+    expect(conectores.leiturasDoCrm().agenda?.lidoEm).toBe(lida.lidoEm);
+    expect(await conectores.sincronizarAoAbrirOPainel()).toEqual({ dispara: true, motivo: "leitura_velha", fonte: "propostas" });
+  });
+
+  test("espera a rodada em voo acabar e lê depois dela, em vez de ao lado", async () => {
+    const conectores = await ligado();
+    const antes = crm.registro().chamadasDeFerramenta.length;
+    let soltar: () => void = () => {};
+    crm.botoes.segurar = new Promise<void>((resolver) => (soltar = resolver));
+    const chegou = new Promise<string>((resolver) => (crm.botoes.aoChamar = resolver));
+    const rodada = conectores.sincronizar();
+    expect(await chegou).toBe("minha_agenda");
+    const releitura = conectores.relerAgenda();
+    crm.botoes.aoChamar = null;
+    crm.botoes.segurar = null;
+    soltar();
+    await rodada;
+    expect((await releitura).situacao).toBe("leu");
+    const nomes = nomesChamados().slice(antes);
+    expect(nomes.filter((nome) => nome === "minha_agenda")).toHaveLength(2);
+    expect(nomes.at(-1)).toBe("minha_agenda");
+    expect(nomes.indexOf("minha_agenda", 1)).toBe(nomes.length - 1);
+  });
+
+  test("com o CRM fora de conectado, pula sem chamar o MCP", async () => {
+    const conectores = nova().ligar();
+    await conectores.pronto;
+    const antes = crm.registro().chamadasAoMcp;
+    expect(await conectores.relerAgenda()).toEqual({ fonte: "agenda", situacao: "pulada", motivo: "crm_desconectado" });
+    expect(crm.registro().chamadasAoMcp).toBe(antes);
+  });
+
+  test("respeita a espera que o CRM pediu, e a espera que ela leva segura a rodada ao abrir o painel", async () => {
+    const conectores = await ligado();
+    await conectores.sincronizar();
+    crm.botoes.limiteHttpS = 3_600;
+    expect(await conectores.relerAgenda()).toMatchObject({ fonte: "agenda", situacao: "falhou", erro: { codigo: "crm_limite_de_chamadas" } });
+    const antes = crm.registro().chamadasDeFerramenta.length;
+    expect(await conectores.relerAgenda()).toEqual({ fonte: "agenda", situacao: "pulada", motivo: "crm_limite_de_chamadas" });
+    bancada.avancar(31 * MINUTO);
+    expect(await conectores.sincronizarAoAbrirOPainel()).toEqual({ dispara: false, motivo: "crm_pediu_espera" });
+    expect(crm.registro().chamadasDeFerramenta.length).toBe(antes);
+  });
+
+  test("a leitura que falha guarda a agenda anterior", async () => {
+    const conectores = await ligado();
+    await conectores.sincronizar();
+    const anterior = conectores.leiturasDoCrm().agenda;
+    bancada.avancar(MINUTO);
+    crm.botoes.ferramentasForaDoAr.add("minha_agenda");
+    expect(await conectores.relerAgenda()).toMatchObject({ fonte: "agenda", situacao: "falhou", erro: { codigo: "crm_fora_do_ar" } });
+    expect(conectores.leiturasDoCrm().agenda).toEqual(anterior);
+  });
 });

@@ -4,6 +4,7 @@ import type { Cofre, Segredo } from "../cofre";
 import {
   decidirSincronizacaoAutomatica,
   falha,
+  instante,
   lerIdContaEmail,
   motivoDoPulo,
   ok,
@@ -42,9 +43,9 @@ import { criarCascaCrm } from "./crm/casca";
 import type { Dependencias } from "./dependencias";
 import { criarContasDeEmail } from "./email/contas";
 import { criarPortao } from "./email/portao";
-import { criarSincronizador, esperaPedidaNaRodada, type AndamentoDaSincronizacao, type OpcoesDaSincronizacao, type Sincronizacao } from "./sincronizacao";
+import { criarSincronizador, esperaPedidaNaRodada, type AndamentoDaSincronizacao, type OpcoesDaSincronizacao, type ResultadoDaFonte, type Sincronizacao } from "./sincronizacao";
 import { temporizadorPadrao, type Temporizador } from "./motor";
-import { criarCascaWhatsapp, type OpcoesDasConversas } from "./whatsapp/casca";
+import { criarCascaWhatsapp, type MensagensLidas, type OpcoesDasConversas } from "./whatsapp/casca";
 
 export { CAMINHO_DE_RETORNO } from "./crm/oauth";
 export { FERRAMENTAS_DE_LEITURA, type ArgumentosDe, type FerramentaDeLeitura, type LeitorDoCrm, type RespostaDe } from "./crm/leitura";
@@ -59,7 +60,7 @@ export type {
   Sincronizacao,
 } from "./sincronizacao";
 export { LEITURAS_PERMITIDAS } from "./whatsapp/wacli";
-export { LIMITE_DAS_LEITURAS, type OpcoesDasConversas } from "./whatsapp/casca";
+export { LIMITE_DAS_LEITURAS, type MensagensLidas, type OpcoesDasConversas } from "./whatsapp/casca";
 export type { Temporizador } from "./motor";
 
 export interface RespostaDaAcao<C extends IdConectorUnico = IdConectorUnico> {
@@ -118,8 +119,14 @@ export interface Conectores {
   /** Lê o CRM agora e guarda no cache. Uma rodada por vez: o pedido no meio de uma rodada recebe o resultado dela. */
   sincronizar(opcoes?: OpcoesDaSincronizacao): Promise<Sincronizacao>;
   /**
-   * O vendedor abriu o painel. Depois da reconciliação de boot, sincroniza se `decidirSincronizacaoAutomatica`
-   * mandar e devolve a decisão sem esperar a rodada. A rodada que o conector dispara ao conectar sai daqui de dentro, sem chamada.
+   * Lê de novo só a agenda de hoje, depois que um compromisso foi gravado no CRM. Não é rodada: não segura a próxima por
+   * 30 minutos e não manda `event: sincronizacao`. Espera a rodada em voo, pula fora de `conectado` e durante a espera que
+   * o CRM pediu, e a leitura que falha guarda a anterior. Uma releitura por vez. Nunca rejeita.
+   */
+  relerAgenda(): Promise<ResultadoDaFonte>;
+  /**
+   * O painel do vendedor está aberto e visível: ele pede ao ficar visível e a cada minuto. Depois da reconciliação de boot,
+   * sincroniza se `decidirSincronizacaoAutomatica` mandar e devolve a decisão sem esperar a rodada. A rodada que o conector dispara ao conectar sai daqui de dentro, sem chamada.
    */
   sincronizarAoAbrirOPainel(): Promise<DecisaoAutomatica>;
   /** O que a última sincronização guardou. Não chama o CRM. */
@@ -150,8 +157,11 @@ export interface Conectores {
   lerWhatsapp(args: readonly string[]): Promise<Resultado<LeituraDeWhatsapp>>;
   /** As conversas do espelho do wacli, da mais recente para a mais antiga. `naoLidas` filtra; `limite` vai de 1 a 200 (padrão 50). */
   listarConversas(opcoes?: OpcoesDasConversas): Promise<Resultado<readonly Conversa[]>>;
-  /** As últimas `limite` mensagens de uma conversa (padrão 20, até 200), da mais nova para a mais antiga. `conversa` é o JID. */
-  ultimasMensagens(conversa: string, limite?: number): Promise<Resultado<readonly Mensagem[]>>;
+  /**
+   * As últimas `limite` mensagens de uma conversa (padrão 20, até 200), da mais nova para a mais antiga, e quantas o wacli
+   * devolveu fora da regra. `conversa` é o JID. O texto vem sem limpeza: só o painel o lê.
+   */
+  ultimasMensagens(conversa: string, limite?: number): Promise<Resultado<MensagensLidas>>;
   /** Telefone e `@lid` de cada entrada (telefone `+55...`, número só com dígitos ou JID), de 1 a 50, no mesmo número e ordem. */
   resolverIdentidades(entradas: readonly string[]): Promise<Resultado<readonly ParDeIdentidade[]>>;
   /** Uma mensagem pelo JID da conversa e pelo id. `nao_encontrado` quando o wacli não a tem. O texto vem sem limpeza: só o painel o lê. */
@@ -263,7 +273,11 @@ export function criarConectores(ambiente: Ambiente, banco: BancoAberto, cofre: C
   }
 
   /** Só em memória: depois de um reinício, a primeira abertura do painel decide pelo `lido_em` das fontes. */
-  let ultimaRodada: { readonly iniciadaEm: Instante; readonly esperarAte: Instante | null } | null = null;
+  let ultimaRodadaEm: Instante | null = null;
+  /** O CRM pediu para não ser chamado antes disto, na última rodada ou na última releitura da agenda. */
+  let esperarAte: Instante | null = null;
+  /** As releituras da agenda, uma depois da outra: a de um cartão aprovado depois lê depois da gravação dele. */
+  let releituras: Promise<unknown> = Promise.resolve();
   /** Assenta quando a rodada que roda agora termina, de qualquer origem. `null` sem rodada. */
   let emVoo: Promise<void> | null = null;
   /**
@@ -273,10 +287,19 @@ export function criarConectores(ambiente: Ambiente, banco: BancoAberto, cofre: C
   let conexaoNaFila: GatilhoAutomatico | null = null;
 
   function sincronizar(opcoes?: OpcoesDaSincronizacao): Promise<Sincronizacao> {
-    const rodada = sincronizador.sincronizar(opcoes).then((feita) => {
-      ultimaRodada = { iniciadaEm: feita.iniciadaEm, esperarAte: esperaPedidaNaRodada(feita) };
-      return feita;
-    });
+    const pedidaEm = ambiente.agora();
+    const rodada = sincronizador.sincronizar(opcoes).then(
+      (feita) => {
+        ultimaRodadaEm = feita.iniciadaEm;
+        esperarAte = esperaPedidaNaRodada(feita);
+        return feita;
+      },
+      (erro: unknown) => {
+        // A rodada que rejeitou (a gravação do cache falhou) também segura a próxima: o painel pede a cada minuto.
+        ultimaRodadaEm = pedidaEm;
+        throw erro;
+      },
+    );
     // Quem pediu a rodada recebe a rejeição dela; a marca só diz que ela terminou.
     const terminou = rodada.then(
       () => {},
@@ -290,7 +313,28 @@ export function criarConectores(ambiente: Ambiente, banco: BancoAberto, cofre: C
   }
 
   function decidir(gatilho: GatilhoAutomatico): DecisaoAutomatica {
-    return decidirSincronizacaoAutomatica({ gatilho, agora: ambiente.agora(), ultimaRodadaEm: ultimaRodada?.iniciadaEm ?? null, esperarAte: ultimaRodada?.esperarAte ?? null });
+    return decidirSincronizacaoAutomatica({ gatilho, agora: ambiente.agora(), ultimaRodadaEm, esperarAte });
+  }
+
+  /**
+   * Fora da rodada: não conta como a última rodada, então não segura a próxima por 30 minutos. Espera a rodada em voo, e
+   * a espera que ela ou a releitura anterior levou do CRM pula a leitura. A espera que esta leva do CRM segura os gatilhos.
+   */
+  async function lerAgendaDeNovo(): Promise<ResultadoDaFonte> {
+    while (emVoo !== null) await emVoo;
+    if (esperarAte !== null && Date.parse(esperarAte) > Date.parse(ambiente.agora())) return { fonte: "agenda", situacao: "pulada", motivo: "crm_limite_de_chamadas" };
+    const lida = await sincronizador.relerAgenda();
+    if (lida.situacao === "falhou" && lida.erro.esperaS !== undefined) esperarAte = instante(new Date(Date.parse(ambiente.agora()) + lida.erro.esperaS * 1000));
+    return lida;
+  }
+
+  function relerAgenda(): Promise<ResultadoDaFonte> {
+    const lida = releituras.then(lerAgendaDeNovo).catch((erro: unknown): ResultadoDaFonte => {
+      registro.erro("conectores.operacao_falhou", { operacao: "crm.reler_agenda", erro: erro instanceof Error ? erro.name : typeof erro });
+      return { fonte: "agenda", situacao: "falhou", erro: erroDe("interno") };
+    });
+    releituras = lida;
+    return lida;
   }
 
   /** Roda se a decisão mandar. A decisão é tomada na hora de começar, com a última rodada e a espera do CRM já contadas. */
@@ -389,6 +433,7 @@ export function criarConectores(ambiente: Ambiente, banco: BancoAberto, cofre: C
       return token.ok ? token.dados : null;
     },
     sincronizar,
+    relerAgenda,
     async sincronizarAoAbrirOPainel() {
       await pronto;
       const { agenda, propostas, carteira } = sincronizador.leituras();
@@ -396,7 +441,7 @@ export function criarConectores(ambiente: Ambiente, banco: BancoAberto, cofre: C
         tipo: "painel_aberto",
         conectores: estado(),
         lidoEm: {
-          agenda: agenda?.lidoEm ?? null,
+          agenda: agenda === null ? null : { lidoEm: agenda.lidoEm, dia: agenda.dia },
           propostas: propostas?.lidoEm ?? null,
           carteira: carteira?.lidoEm ?? null,
           conversas: sincronizador.conversas()?.lidoEm ?? null,
@@ -451,11 +496,7 @@ export function criarConectores(ambiente: Ambiente, banco: BancoAberto, cofre: C
     },
     lerWhatsapp: (args) => seguro("whatsapp.ler", () => whatsapp.ler(args)),
     listarConversas: (opcoes = {}) => seguro("whatsapp.conversas", () => whatsapp.conversas(opcoes)),
-    ultimasMensagens: (conversa, limite = 20) =>
-      seguro("whatsapp.ultimas_mensagens", async () => {
-        const lidas = await whatsapp.ultimasMensagens(conversa, limite);
-        return lidas.ok ? ok(lidas.dados.mensagens) : lidas;
-      }),
+    ultimasMensagens: (conversa, limite = 20) => seguro("whatsapp.ultimas_mensagens", () => whatsapp.ultimasMensagens(conversa, limite)),
     resolverIdentidades: (entradas) => seguro("whatsapp.identidades", () => whatsapp.identidades(entradas)),
     lerMensagem: (conversa, id) => seguro("whatsapp.mensagem", () => whatsapp.mensagem(conversa, id)),
     parar() {

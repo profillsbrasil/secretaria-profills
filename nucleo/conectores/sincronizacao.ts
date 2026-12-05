@@ -206,6 +206,12 @@ export interface OpcoesDaSincronizacao {
 
 export interface Sincronizador {
   sincronizar(opcoes?: OpcoesDaSincronizacao): Promise<Sincronizacao>;
+  /**
+   * Lê de novo só a agenda de hoje e a grava, sem rodada: sem evento de andamento e sem contar como rodada. Espera a rodada
+   * em voo acabar, que pode ter lido a agenda antes, em vez de rodar ao lado dela. Fora de `conectado`, pula sem chamar o CRM.
+   * A leitura que falha guarda a anterior. Nunca rejeita.
+   */
+  relerAgenda(): Promise<ResultadoDaFonte>;
   /** O que o cache tem, já conferido. Linha que não bate com a forma conta como sem leitura. */
   leituras(): LeiturasDoCrm;
   /** A última leitura das conversas do WhatsApp, já conferida. `null` sem leitura. */
@@ -900,8 +906,31 @@ export function criarSincronizador(deps: DependenciasDoSincronizador): Sincroniz
     return rodada;
   }
 
+  async function relerAgenda(): Promise<ResultadoDaFonte> {
+    while (emCurso !== null) await emCurso.rodada.catch(() => {});
+    const pulo = parado ? "crm_desconectado" : motivoDoPulo(deps.estadoDoCrm());
+    if (pulo !== null) return { fonte: "agenda", situacao: "pulada", motivo: pulo };
+    let lido: Resultado<Lido>;
+    try {
+      lido = await lerAgenda(deps.leitor(AbortSignal.timeout(deps.prazoDaRodadaMs ?? PRAZO_DA_RODADA_MS)), diaEm(deps.agora()));
+      if (lido.ok && !parado) {
+        const lidoEm = deps.agora();
+        lido.dados.gravar(lidoEm);
+        const { itens, cortado, foraPorCadastroIncompleto } = lido.dados;
+        return { fonte: "agenda", situacao: "leu", itens, lidoEm, cortado, ...(foraPorCadastroIncompleto === undefined ? {} : { foraPorCadastroIncompleto }) };
+      }
+    } catch (erro) {
+      deps.registro.erro("sincronizacao.fonte_quebrou", { fonte: "agenda", erro: erro instanceof Error ? erro.name : typeof erro });
+      lido = falha("interno");
+    }
+    if (lido.ok) return { fonte: "agenda", situacao: "falhou", erro: { ...ERRO_PARADO } };
+    deps.registro.aviso("sincronizacao.releitura_da_agenda_falhou", { codigo: lido.erro.codigo });
+    return { fonte: "agenda", situacao: "falhou", erro: lido.erro };
+  }
+
   return {
     sincronizar,
+    relerAgenda,
     conversas: () => lerConversasGuardadas(banco),
     leituras() {
       const agenda = lerGuardado<Agenda>(banco, "agenda", guardado.agenda);

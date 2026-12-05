@@ -18,6 +18,8 @@ import {
   type IgnoradoPeloAgente,
   type Ignorados,
   type LeiturasDoCrm,
+  type MarcaDeConversaIgnorada,
+  type QuemIgnorou,
   conflito,
   falha,
   ok,
@@ -403,8 +405,41 @@ export interface MeuDia extends BlocosDoCrm, BlocosDeConversas {
   readonly nao_clientes: readonly NaoClienteDoDia[];
 }
 
+/** Um item que saiu do Meu dia, de quem quer que o tenha tirado. `motivo` é `null` quando o vendedor ignorou no painel sem dizer por quê. */
+export type IgnoradoNoMeuDia =
+  | (Omit<IgnoradoPeloAgente, "motivo"> & { readonly quem: QuemIgnorou; readonly motivo: string | null })
+  | (Omit<IgnoradoDeConversa, "motivo"> & { readonly quem: QuemIgnorou; readonly motivo: string | null });
+
+/** O Meu dia como a sessão do painel o recebe. O agente recebe só `MeuDia`. */
+export interface MeuDiaDoPainel extends MeuDia {
+  /**
+   * Tudo o que saiu do Meu dia, do vendedor e do agente, das marcas que voltam antes para as que voltam depois, com `quem`.
+   * Vale mesmo sem leitura do CRM. Só o painel recebe: o agente segue com `ignorados_pelo_agente`.
+   */
+  readonly todos_os_ignorados: readonly IgnoradoNoMeuDia[];
+}
+
+/** As marcas que valem hoje, das duas tabelas e dos dois canais, como o painel as lista. */
+export function todosOsIgnorados(ignorados: Ignorados, conversas: DadosDasConversas): IgnoradoNoMeuDia[] {
+  const daConversa = (canal: CanalDeVinculo) => (marca: MarcaDeConversaIgnorada): IgnoradoNoMeuDia => ({
+    tipo: "conversa",
+    canal,
+    id: marca.id,
+    nome: marca.nome,
+    codigo: null,
+    quem: marca.quem,
+    motivo: marca.motivo,
+    ate: marca.ate,
+  });
+  return [
+    ...ignorados.map(({ tipo, id, nome, codigo, quem, motivo, ate }): IgnoradoNoMeuDia => ({ tipo, id, nome, codigo, quem, motivo, ate })),
+    ...conversas.ignoradas.map(daConversa("whatsapp")),
+    ...(conversas.email?.ignoradas ?? []).map(daConversa("email")),
+  ].sort(ordemDoIgnorado);
+}
+
 /** Proposta e cliente pelo id do CRM, conversa pelo telefone: das marcas que voltam antes para as que voltam depois. */
-function ordemDoIgnorado(a: IgnoradoPeloAgente | IgnoradoDeConversa, b: IgnoradoPeloAgente | IgnoradoDeConversa): number {
+function ordemDoIgnorado(a: Pick<IgnoradoNoMeuDia, "tipo" | "id" | "ate">, b: Pick<IgnoradoNoMeuDia, "tipo" | "id" | "ate">): number {
   const ids = typeof a.id === "number" && typeof b.id === "number" ? a.id - b.id : String(a.id).localeCompare(String(b.id));
   return a.ate.localeCompare(b.ate) || a.tipo.localeCompare(b.tipo) || ids;
 }

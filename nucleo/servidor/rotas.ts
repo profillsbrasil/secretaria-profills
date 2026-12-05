@@ -59,6 +59,8 @@ import {
   lerMotivo,
   leituraParaOAgente,
   mensagemParaOPainel,
+  conversaParaLer,
+  MENSAGENS_DA_CONVERSA_PARA_LER,
   montarRelatorio,
   periodoDoRelatorio,
   soOVendedorIgnora,
@@ -113,8 +115,10 @@ import {
   montarMeuDia,
   tarefaDaConversa,
   tarefaDoCrm,
+  todosOsIgnorados,
   type Contexto,
   type MeuDia,
+  type MeuDiaDoPainel,
   type NovaTarefa,
   type PedidoDeConversa,
   type Tarefa,
@@ -450,6 +454,11 @@ const consultaDaQuarentena = z.object({
 
 const SO_O_VENDEDOR_ABRE_A_MENSAGEM =
   "O texto de uma mensagem em quarentena só o vendedor lê, no painel. Avise o vendedor do id e da conversa; não leia o texto por outro caminho.";
+
+const consultaDaConversa = z.object({ conversa: consultaDaQuarentena.shape.conversa });
+
+const SO_O_VENDEDOR_ABRE_A_CONVERSA =
+  "A conversa inteira, com as mensagens em quarentena, só o vendedor abre, no painel. Para ler o WhatsApp, use `bun secretaria wa`.";
 
 /**
  * Dizer de quem é o número e desligar a conta do WhatsApp cabem ao vendedor. A recusa ao Bearer barra o
@@ -914,8 +923,13 @@ export function montarRotas(deps: DependenciasDasRotas): readonly Rota[] {
         deps.garantirBackup();
         const agora = deps.agora();
         const hoje = diaEm(agora);
-        const dia = montarMeuDia(listarTarefas(banco, "aberta"), conectores.estado(), agora, hoje, conectores.leiturasDoCrm(), ignoradosValendo(banco, hoje), dadosDasConversas(hoje), blocoAprovar(banco, chamador));
-        return respostaJson(ok(meuDiaPara(dia, chamador)), chamador);
+        const ignorados = ignoradosValendo(banco, hoje);
+        const conversas = dadosDasConversas(hoje);
+        const dia = montarMeuDia(listarTarefas(banco, "aberta"), conectores.estado(), agora, hoje, conectores.leiturasDoCrm(), ignorados, conversas, blocoAprovar(banco, chamador));
+        if (chamador !== "painel") return respostaJson(ok(meuDiaPara(dia, chamador)), chamador);
+        // Só o painel lista o que o vendedor ignorou: desfazer e mudar a marca dele são `so_no_painel`.
+        const doPainel: MeuDiaDoPainel = { ...dia, todos_os_ignorados: todosOsIgnorados(ignorados, conversas) };
+        return respostaJson(ok(doPainel), chamador);
       },
     },
     {
@@ -1091,6 +1105,19 @@ export function montarRotas(deps: DependenciasDasRotas): readonly Rota[] {
         if (!lido.success) return respostaJson(falha("entrada_invalida", "Mande ?conversa=<jid da conversa>&id=<id da mensagem>."), chamador);
         const mensagem = await conectores.lerMensagem(lido.data.conversa, lido.data.id);
         return respostaJson(mensagem.ok ? ok(mensagemParaOPainel(mensagem.dados)) : mensagem, chamador);
+      },
+    },
+    {
+      // A conversa aberta no painel mostra o texto das mensagens em quarentena: o Bearer do agente não a recebe.
+      metodo: "GET",
+      caminho: "/api/whatsapp/conversa",
+      quem: ["painel", "agente"],
+      async tratar({ url, chamador }) {
+        if (chamador !== "painel") return respostaJson(falha("so_no_painel", SO_O_VENDEDOR_ABRE_A_CONVERSA), chamador);
+        const lido = consultaDaConversa.safeParse({ conversa: url.searchParams.get("conversa") });
+        if (!lido.success) return respostaJson(falha("entrada_invalida", "Mande ?conversa=<jid da conversa>."), chamador);
+        const lidas = await conectores.ultimasMensagens(lido.data.conversa, MENSAGENS_DA_CONVERSA_PARA_LER);
+        return respostaJson(lidas.ok ? ok(conversaParaLer(lido.data.conversa, lidas.dados.mensagens, lidas.dados.ilegiveis)) : lidas, chamador);
       },
     },
     {

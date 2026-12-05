@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { diaEm, lerDia, type ContaEmailComEstado, type Dia, type EnderecoEmail, type IdContaEmail, type Instante, type RetratoDosConectores } from "../dominio";
+import { SEM_CONVERSAS, SEM_EMAIL, diaEm, lerDia, textoExterno, type ContaEmailComEstado, type Dia, type EnderecoEmail, type IdContaEmail, type Instante, type RetratoDosConectores } from "../dominio";
 import {
   comClienteDoCrm,
   conversasTratadas,
@@ -9,6 +9,7 @@ import {
   lerCriacao,
   montarMeuDia,
   situacao,
+  todosOsIgnorados,
   type AcaoDaTarefa,
   type Comando,
   type Contexto,
@@ -357,5 +358,25 @@ describe("conversas tratadas por tarefa concluída", () => {
     const decisao = decidir(atual, { acao: "concluir", versao: atual.versao, proximoPasso: "Mandar a tabela" }, contexto("painel"));
     expect(decisao.ok && decisao.dados.tarefa?.conversa).toEqual(atual.conversa);
     expect(decisao.ok && decisao.dados.seguinte?.conversa).toBeNull();
+  });
+});
+
+describe("tudo o que saiu do Meu dia, para o painel", () => {
+  test("junta proposta, cliente e conversa dos dois canais, de quem for, das que voltam antes para as que voltam depois", () => {
+    const ate = (dia: string) => dia as Dia;
+    const conversa = (id: string, quem: "vendedor" | "agente", motivo: string | null, dia: string) => ({ tipo: "conversa" as const, id, nome: textoExterno(id), quem, motivo, ate: ate(dia) });
+    const lista = todosOsIgnorados(
+      [
+        { tipo: "proposta", id: 7004, nome: textoExterno("Cliente da proposta"), codigo: textoExterno("7004/26"), quem: "vendedor", motivo: null, ate: ate("2026-11-18") },
+        { tipo: "cliente", id: 8002, nome: textoExterno("Cliente 8002"), codigo: null, quem: "agente", motivo: "Está em obra.", ate: ate("2026-11-17") },
+      ],
+      { ...SEM_CONVERSAS, ignoradas: [conversa("+5511900000001", "vendedor", null, "2026-11-18")], email: { ...SEM_EMAIL, ignoradas: [conversa("e-0123456789abcdef", "agente", "Pediu para esperar.", "2026-11-16")] } },
+    );
+    expect(lista.map((item) => [item.tipo, "canal" in item ? item.canal : null, item.id, item.quem, item.motivo, item.ate])).toEqual([
+      ["conversa", "email", "e-0123456789abcdef", "agente", "Pediu para esperar.", "2026-11-16"],
+      ["cliente", null, 8002, "agente", "Está em obra.", "2026-11-17"],
+      ["conversa", "whatsapp", "+5511900000001", "vendedor", null, "2026-11-18"],
+      ["proposta", null, 7004, "vendedor", null, "2026-11-18"],
+    ]);
   });
 });

@@ -113,6 +113,16 @@ async function adicionarConta(p: Palco, eventos: Eventos<EstadoPainel>, caixa: I
   await eventos.ate((e) => e.email.contas.some((c) => c.config.endereco === endereco && c.estado.fase === "conectado"), `${endereco} conectada`);
 }
 
+/** Quanto falta para 23h59 de Brasília (UTC-3, sem horário de verão), pelo relógio do palco, com pelo menos um minuto de folga. */
+function ateUmMinutoAntesDaMeiaNoite(p: Palco): number {
+  const agora = Date.parse(p.bancada.ambiente.agora());
+  const meiaNoite = new Date(agora);
+  meiaNoite.setUTCHours(3, 0, 0, 0);
+  let alvo = meiaNoite.getTime() - MINUTO;
+  while (alvo <= agora + MINUTO) alvo += 24 * 60 * MINUTO;
+  return alvo - agora;
+}
+
 const abrirOPainel = (p: Palco) => dados<DecisaoAutomatica>(p.painel("/api/painel/aberto", { method: "POST" }));
 
 describe("a Secretária sincroniza sozinha só nos dois momentos do vendedor", () => {
@@ -147,6 +157,50 @@ describe("a Secretária sincroniza sozinha só nos dois momentos do vendedor", (
     expect(await abrirOPainel(p)).toEqual({ dispara: true, motivo: "leitura_velha", fonte: "agenda" });
     await eventos.ateTexto(FIM_DA_RODADA, "o fim da rodada de quando o painel abriu");
     expect(ferramentas(falso, desde)).toContain("minha_agenda");
+  });
+
+  test("depois da meia-noite, abrir o painel relê a agenda mesmo com a última rodada há minutos, e a rodada de hoje segura a seguinte", async () => {
+    const { p, crm: falso } = await subir();
+    await conectarCrm(p, falso);
+    p.bancada.avancar(ateUmMinutoAntesDaMeiaNoite(p));
+    await dados(p.agente("/api/sincronizar", { method: "POST" }));
+    const desde = falso.registro().chamadasDeFerramenta.length;
+    const eventos = await p.eventosDoPainel();
+
+    p.bancada.avancar(2 * MINUTO);
+    expect((await dados<MeuDia>(p.agente("/api/meu-dia"))).compromissos_de_hoje.lido_em).toBeNull();
+    expect(await abrirOPainel(p)).toEqual({ dispara: true, motivo: "virou_o_dia", fonte: "agenda" });
+    await eventos.ateTexto(FIM_DA_RODADA, "o fim da rodada do dia novo");
+    expect(agendasLidas(falso, desde)).toBe(1);
+    expect((await dados<MeuDia>(p.agente("/api/meu-dia"))).compromissos_de_hoje.lido_em).not.toBeNull();
+
+    expect(await abrirOPainel(p)).toEqual({ dispara: false, motivo: "rodou_ha_pouco" });
+    await Bun.sleep(JANELA_MS);
+    expect(agendasLidas(falso, desde)).toBe(1);
+  });
+
+  test("o painel pede a cada minuto: os pedidos durante a rodada em voo e nos 30 minutos depois dela não abrem outra", async () => {
+    const { p, crm: falso } = await subir();
+    const desde = await conectarCrm(p, falso);
+    const eventos = await p.eventosDoPainel();
+    p.bancada.avancar(LEITURA_VELHA_MS + MINUTO);
+    const crmPreso = segurarOCrm(falso);
+
+    expect(await abrirOPainel(p)).toEqual({ dispara: true, motivo: "leitura_velha", fonte: "agenda" });
+    expect(await crmPreso.chegou).toBe("minha_agenda");
+    for (let vez = 0; vez < 5; vez += 1) {
+      p.bancada.avancar(MINUTO);
+      await abrirOPainel(p);
+    }
+    crmPreso.soltar();
+    await eventos.ateTexto(FIM_DA_RODADA, "o fim da rodada do painel aberto");
+    for (let vez = 0; vez < 20; vez += 1) {
+      p.bancada.avancar(MINUTO);
+      expect(await abrirOPainel(p)).toEqual({ dispara: false, motivo: "rodou_ha_pouco" });
+    }
+    await Bun.sleep(JANELA_MS);
+    expect(agendasLidas(falso, desde)).toBe(1);
+    expect(eventos.vezes(FIM_DA_RODADA)).toBe(1);
   });
 
   test("o reinício com o CRM já conectado não sincroniza, e o painel aberto com a leitura recente também não", async () => {

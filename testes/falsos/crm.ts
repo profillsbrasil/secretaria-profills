@@ -530,17 +530,12 @@ export function iniciarCrmFalso(opcoes: { readonly agora?: () => number } = {}):
       const inicio = isoDaEscrita(String(args.inicio));
       const fim = args.fim === undefined ? umaHoraDepois(inicio) : isoDaEscrita(String(args.fim));
       if (Date.parse(fim) <= Date.parse(inicio)) return erroDaFerramenta("O fim precisa ser depois do início.");
-      return gravar("criar_compromisso", args, (id, cliente) => ({
-        id,
-        titulo: args.titulo,
-        descricao: args.descricao ?? null,
-        inicio,
-        fim,
-        tipo: args.tipo ?? (cliente === null ? "internal" : "client"),
-        cor: "#3b82f6",
-        cliente,
-        via_app: "secretaria",
-      }));
+      // O compromisso gravado entra na agenda do falso, como no CRM: a `minha_agenda` seguinte o devolve.
+      return gravar("criar_compromisso", args, (id, cliente) => {
+        const compromisso = { id, titulo: args.titulo, descricao: args.descricao ?? null, inicio, fim, tipo: args.tipo ?? (cliente === null ? "internal" : "client"), cliente, via_app: "secretaria" };
+        dados().compromissos.push(compromisso);
+        return { ...compromisso, cor: "#3b82f6" };
+      });
     },
     criar_contato: (args) =>
       gravar("criar_contato", args, (id, cliente) => ({

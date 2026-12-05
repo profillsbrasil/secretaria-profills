@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { textoExterno, type EstadoPainel, type Instante, type RetratoDosConectores } from "../../nucleo/dominio";
+import { diaEm, textoExterno, type EstadoPainel, type Instante, type RetratoDosConectores } from "../../nucleo/dominio";
 import { escolherParaAprovar, hashDaEscrita, novoCartao, type CartaoDaEscrita, type DesfechoDaGravacao, type Escrita } from "../../nucleo/escritas";
 import type { MeuDia } from "../../nucleo/tarefas";
 import { ALVO, TEL, cadastrarClientes, cenario } from "../falsos/conversas";
@@ -1033,6 +1033,80 @@ describe("uma gravação por vez e sem repetir", () => {
   });
 });
 
+describe("a agenda depois de um compromisso aprovado", () => {
+  const compromissoDeHoje = (p: Palco) => ({ titulo: "CANARIO Visita nova", inicio: `${diaEm(p.bancada.ambiente.agora())} 12:00` });
+  const titulosDeHoje = async (p: Palco) => (await dados<MeuDia>(p.painel("/api/meu-dia"))).compromissos_de_hoje.itens.map((item) => String(item.titulo));
+
+  /** Segura só a `minha_agenda` no CRM falso. `chegou` resolve quando ela chega; `soltar` a deixa responder. */
+  function segurarAAgenda(falso: CrmFalso, ateSoltar = true): { readonly chegou: Promise<void>; soltar(): void } {
+    let liberar: () => void = () => {};
+    let avisar: () => void = () => {};
+    const chegou = new Promise<void>((resolver) => (avisar = resolver));
+    falso.botoes.aoChamar = (nome) => {
+      if (nome !== "minha_agenda") return;
+      if (ateSoltar) falso.botoes.segurar = new Promise<void>((resolver) => (liberar = resolver));
+      avisar();
+    };
+    return {
+      chegou,
+      soltar() {
+        falso.botoes.aoChamar = null;
+        falso.botoes.segurar = null;
+        liberar();
+      },
+    };
+  }
+
+  test("criar_compromisso gravado relê só a agenda, sem segurar a resposta do aprovar, e o Meu dia recarrega com o compromisso", async () => {
+    const m = await subirConectado();
+    await dados(m.p.agente("/api/sincronizar", { method: "POST" }));
+    expect(await titulosDeHoje(m.p)).not.toContain("CANARIO Visita nova");
+    const c = await proporOk(m.p, compromissoDeHoje(m.p), { tool: "criar_compromisso" });
+    const antes = m.crm.registro().chamadasDeFerramenta.length;
+    const eventos = await m.p.eventosDoPainel();
+    await eventos.ateTexto("event: estado", "o retrato inicial");
+    const agenda = segurarAAgenda(m.crm);
+
+    expect(await aprovar(m.p, c)).toMatchObject({ ok: true, dados: { estado: "gravado" } });
+    await agenda.chegou;
+    expect(m.crm.registro().chamadasDeFerramenta.slice(antes).map((chamada) => chamada.nome)).toEqual(["criar_compromisso", "minha_agenda"]);
+    expect(await titulosDeHoje(m.p)).not.toContain("CANARIO Visita nova");
+    agenda.soltar();
+    await eventos.ateTexto("event: tarefas", "os dois avisos do aprovar e o da agenda relida", 3);
+    expect(await titulosDeHoje(m.p)).toContain("CANARIO Visita nova");
+    expect(eventos.textos.join("")).not.toContain("event: sincronizacao");
+    eventos.fechar();
+  });
+
+  test("registrar_atendimento e criar_contato gravados não releem a agenda", async () => {
+    const m = await subirConectado();
+    const atendimento = await proporOk(m.p);
+    const contato = await proporOk(m.p, { cliente_id: 9202, nome: "CANARIO", telefone: "11900000001" }, { tool: "criar_contato" });
+    for (const cartao of [atendimento, contato]) expect(await aprovar(m.p, cartao)).toMatchObject({ ok: true, dados: { estado: "gravado" } });
+    await Bun.sleep(300);
+    expect(chamadasDoCrm(m.crm, "minha_agenda")).toBe(0);
+  });
+
+  test("a releitura que falha guarda a agenda anterior e não avisa nada ao vendedor", async () => {
+    const m = await subirConectado();
+    await dados(m.p.agente("/api/sincronizar", { method: "POST" }));
+    const antes = (await dados<MeuDia>(m.p.painel("/api/meu-dia"))).compromissos_de_hoje;
+    const c = await proporOk(m.p, compromissoDeHoje(m.p), { tool: "criar_compromisso" });
+    m.crm.botoes.ferramentasForaDoAr.add("minha_agenda");
+    const eventos = await m.p.eventosDoPainel();
+    await eventos.ateTexto("event: estado", "o retrato inicial");
+    const agenda = segurarAAgenda(m.crm, false);
+
+    expect(await aprovar(m.p, c)).toMatchObject({ ok: true, dados: { estado: "gravado", erro: null } });
+    await agenda.chegou;
+    agenda.soltar();
+    await Bun.sleep(300);
+    expect((await dados<MeuDia>(m.p.painel("/api/meu-dia"))).compromissos_de_hoje).toEqual(antes);
+    expect(eventos.textos.join("").split("event: tarefas").length - 1).toBe(2);
+    eventos.fechar();
+  });
+});
+
 describe("uma gravação no CRM por vez, no servidor inteiro", () => {
   const COMPROMISSO_SEM_CLIENTE = (titulo: string): Escrita => ({ tool: "criar_compromisso", dados: { titulo, inicio: "2026-11-16 09:00" } });
   let bancada: Bancada | null = null;
@@ -1059,6 +1133,7 @@ describe("uma gravação no CRM por vez, no servidor inteiro", () => {
       conectores: {
         estado: () => ({ crm: conectado }) as unknown as RetratoDosConectores,
         conferirCliente: async () => ({ tipo: "nao_conferido", motivo: "crm_desconectado" }),
+        relerAgenda: async () => ({ fonte: "agenda", situacao: "pulada", motivo: "crm_desconectado" }),
         gravarNoCrm(escrita) {
           return new Promise<DesfechoDaGravacao>((resolver) => {
             chamadas.push({ escrita, resolver });
