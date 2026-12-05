@@ -61,13 +61,13 @@ Os dados (banco, conexões, senhas) ficam na pasta de dados do sistema, fora des
 |---|---|
 | WhatsApp | lê o QR com o celular do trabalho e confirma que o número é o dele |
 | CRM | entra com o login do CRM na aba que abre |
-| E-mail, opcional | adiciona até 5 contas, cada uma com um rótulo (como "Profills" ou "Pessoal"), o provedor, o endereço, a senha e quantos dias ler (30, 60 ou 90), ou pula por enquanto |
+| E-mail, opcional | adiciona até 5 contas, cada uma com um nome curto (o campo "Como chamar esta conta", como "Profills" ou "Pessoal"), o provedor, o endereço, a senha e quantos dias ler (30, 60 ou 90), ou pula por enquanto |
 
 A Secretária fica pronta para o dia com o WhatsApp e o CRM. O e-mail é opcional: o agente oferece uma vez, e o vendedor adiciona, conecta, desconecta e remove cada conta no cartão E-mail, em Conexões. Quem não quer e-mail por enquanto escolhe "Pular por enquanto" e conecta depois.
 
 | Provedor | Servidor que o painel preenche | Senha |
 |---|---|---|
-| Profills | `mail.kinghost.net`, porta 993, TLS, conferido com conta real. Se ele não responde, a Secretária passa sozinha para `imap.kinghost.net` e grava a troca. O campo fica editável | a do e-mail |
+| Profills | `mail.kinghost.net`, porta 993, TLS, conferido com conta real. Se ele não responde, a Secretária passa sozinha para `imap.kinghost.net` e grava a troca. O vendedor pode trocá-lo em Opções avançadas, no campo Servidor de entrada | a do e-mail |
 | Gmail | `imap.gmail.com`, porta 993, TLS | uma senha de app, criada em https://myaccount.google.com/apppasswords com a verificação em duas etapas ligada. A senha da conta Google não funciona |
 | Outro | o vendedor digita servidor, porta e segurança | a do e-mail |
 
@@ -77,9 +77,11 @@ Os vendedores do escritório saem para a internet pelo mesmo endereço, e o prov
 
 ## O dia do vendedor
 
-Diga "bom dia" ao agente (no Claude Code, `/bom-dia`; no Codex, `$bom-dia`). Ele abre a Secretária, avisa se algum conector precisa de atenção, lê o CRM e conta as tarefas atrasadas, as de hoje e as sem data, os cartões que esperam o OK dele para ir ao CRM, os compromissos de hoje, as propostas enviadas sem retorno e os clientes sem atendimento há 30 dias ou mais. Tarefa sem data fica sem data. Ao concluir, o vendedor pode escrever o próximo passo e a data, e a tarefa seguinte nasce junto. Tarefa concluída só ele reabre, no painel. Concluir a tarefa criada de uma conversa de Responder ou de Esperando cliente tira essa conversa do Meu dia até chegar mensagem nova; reabrir a tarefa a traz de volta.
+Diga "bom dia" ao agente (no Claude Code, `/bom-dia`; no Codex, `$bom-dia`). Ele abre a Secretária, avisa se algum conector precisa de atenção, lê o CRM e conta as tarefas atrasadas, as de hoje e as sem data, os cartões que esperam o OK dele para ir ao CRM, os compromissos de hoje, as propostas enviadas sem retorno, os clientes sem atendimento há 30 dias ou mais e as conversas do WhatsApp e os e-mails de cliente que esperam resposta. Quando há conversa do WhatsApp para responder, ele oferece revisar as conversas (veja abaixo). Tarefa sem data fica sem data. Ao concluir, o vendedor pode escrever o próximo passo e a data, e a tarefa seguinte nasce junto. Tarefa concluída só ele reabre, no painel. Concluir a tarefa criada de uma conversa de Responder ou de Esperando cliente tira essa conversa do Meu dia até chegar mensagem nova; reabrir a tarefa a traz de volta.
 
 A Secretária lê o CRM numa sincronização. Ela sincroniza sozinha em dois momentos: logo depois que o vendedor conecta o WhatsApp, o CRM ou uma conta de e-mail, e quando ele está com o painel na frente e a leitura mais velha passa de 30 minutos (o painel confere ao abrir, ao voltar para a aba e a cada minuto). Fora disso, sincroniza quando alguém pede: o Sincronizar no alto do Meu dia, ou o agente com `bun secretaria sincronizar`, que também está no `/bom-dia`. Nada lê o CRM com o painel fechado ou em outra aba. O selo no alto do Meu dia mostra há quanto tempo o CRM foi lido e, aberto, a idade de cada fonte. Os compromissos de hoje ficam no bloco Agenda de hoje. A proposta enviada aparece com os dias desde o envio, nas marcas de 7, 14 e 28 dias, porque o CRM bloqueia proposta nova para o cliente quando passam 30 dias do envio sem o retorno registrado na tela dele. O retorno se registra no CRM, pelo link da proposta. Enquanto o CRM não aceitar o aplicativo da Secretária, o login do CRM é recusado, o cartão diz que o CRM ainda não liberou a Secretária, e esses blocos ficam vazios e dizem por quê. Quando liberarem, o vendedor clica em Conectar de novo.
+
+No painel, o Meu dia mostra um bloco por vez, escolhido na lateral: Fazer hoje, Agenda de hoje, Sem data, Fila de aprovação, Responder, Propostas abertas, Esperando cliente e Sem atendimento. Cada lista fica em colunas, e cada linha tem um botão escrito, como Ver tarefa, Ver conversa ou Ver e-mail, que abre os detalhes numa gaveta à direita. A gaveta tem as ações embaixo e, quando a lista tem mais de um item, Anterior e Próximo no alto para passar por eles. Em Responder e em Esperando cliente, Ver conversa mostra as últimas mensagens do WhatsApp. Criar tarefa cria uma tarefa para hoje a partir do item. Ignorar por 7 dias tira o item da lista por uma semana; embaixo da lista, Ver os itens ignorados mostra o que está fora, com Trazer de volta em cada um.
 
 Para registrar um atendimento, marcar um compromisso ou cadastrar um contato no CRM, o vendedor pede ao agente. O agente redige, e o cartão aparece na Fila de aprovação, no painel. O vendedor lê o texto inteiro, edita se quiser e aprova. Só então a Secretária grava no CRM, e grava exatamente o que ele aprovou. Se o CRM não confirmar a gravação, o cartão pede para o vendedor conferir no CRM antes de decidir. Enquanto o CRM não liberar o aplicativo da Secretária, nada é gravado: a Secretária recusa o OK e o cartão fica como estava.
 
@@ -99,7 +101,7 @@ Fora do repo, na pasta de dados do sistema:
 | macOS | `~/Library/Application Support/SecretariaProfills` |
 | Windows | `%LOCALAPPDATA%\SecretariaProfills` |
 
-Lá ficam o banco, os backups, os registros e o programa do WhatsApp. Nada disso vai para o Git. O que a Secretária lê do CRM fica numa cópia descartável no banco: apagar a cópia não perde nada do vendedor, e a próxima leitura busca tudo de novo. A Secretária copia o banco uma vez por dia para `backups/` e guarda as 7 cópias mais novas.
+Lá ficam o banco, os backups, os registros e o programa do WhatsApp. Nada disso vai para o Git. O que a Secretária lê do CRM fica numa cópia descartável no banco: apagar a cópia não perde nada do vendedor, e a próxima leitura busca tudo de novo. A Secretária copia o banco uma vez por dia para `backups/` e guarda as 7 cópias mais novas. Antes de mudar a estrutura do banco, numa versão nova, ela também guarda ali uma cópia, que não é apagada sozinha.
 
 Uma segunda Secretária, instalada em outra pasta da mesma máquina, usa a mesma pasta de dados: o mesmo banco e as mesmas conexões. Para separar, defina `SECRETARIA_DADOS` com outra pasta, fora da pasta da Secretária, em todo terminal que roda a segunda. A porta não precisa mudar: com a porta ocupada, a Secretária pega a seguinte livre.
 

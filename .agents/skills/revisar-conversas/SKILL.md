@@ -51,7 +51,7 @@ Siga "Servidor que cai" na skill `secretaria-setup`. No meio da revisão, o que 
 
 ### Avisos do trecho
 
-- `trecho.em_quarentena` com ids: essas mensagens parecem falar com um assistente e chegam só com o id e o aviso, sem texto. Não leia o texto por outro caminho. Decida o trecho pelo resto e diga no resumo que a conversa de `cliente.nome` tem mensagem retida, com o id, que ele abre no painel, em Ver conversa, e que a revisão dessa conversa ficou incompleta. Se ele achar ali algo para registrar, ele pede. Trecho só com mensagem retida você não marca: sem texto, você não sabe o desfecho, e ele volta na próxima revisão com o mesmo aviso.
+- `trecho.em_quarentena` com ids: essas mensagens parecem falar com um assistente e chegam só com o id e o aviso, sem texto. Não leia o texto por outro caminho. Decida o trecho pelo resto e diga no resumo que a conversa de `cliente.nome` tem mensagem retida, com o id, que ele abre no painel, em Ver conversa, quando a conversa está em Responder ou em Esperando cliente (fora deles, no WhatsApp do celular), e que a revisão dessa conversa ficou incompleta. Se ele achar ali algo para registrar, ele pede. Trecho só com mensagem retida você não marca: sem texto, você não sabe o desfecho, e ele volta na próxima revisão com o mesmo aviso.
 - `trecho.mais_depois: true`: o trecho parou na mensagem 200. Decida este trecho e diga no resumo que a conversa tem mais e que, pedindo de novo, a revisão continua de onde parou.
 - `trecho.ilegiveis` maior que zero: há mensagem que a Secretária não conseguiu ler. Diga no resumo que ele confere no WhatsApp.
 - `atendimentos.cortado: true` ou `atendimentos.fora_por_cadastro_incompleto` maior que zero: a lista de atendimentos do CRM pode estar incompleta. Diga no resumo que ele confere no CRM antes de aprovar.
@@ -66,7 +66,8 @@ Siga "Servidor que cai" na skill `secretaria-setup`. No meio da revisão, o que 
 | `vinculo_pendente` | A conversa ficou sem cliente escolhido desde a lista. Trate como "Conversa sem cliente". |
 | `conversa_sem_cliente` | O número não é de cliente do CRM. Não registre nada dessa conversa. |
 | `whatsapp_desconectado` | Pare a revisão, feche com o resumo do que já fez e diga que o WhatsApp precisa ser conectado no painel. |
-| `entrada_invalida` no `propor` com origem | O `cliente_id` não é o da conversa. Use `cliente.id` e proponha uma vez mais. |
+| `entrada_invalida` no `propor` com origem | A mensagem diz o caso. Com o `cliente_id` de outro cliente, use `cliente.id` e proponha uma vez mais. Com conversa de grupo ou a primeira mensagem depois da última, confira o JID e os ids da lista de pendentes. |
+| `nao_encontrado` no `propor` com origem ou no `marcar` | Um dos ids não é de mensagem desta conversa. Confira o JID e os ids da lista de pendentes e rode a lista de novo. |
 
 ## Conversa sem cliente
 

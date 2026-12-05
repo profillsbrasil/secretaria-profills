@@ -10,7 +10,7 @@ description: Tira uma proposta aberta, um cliente sem atendimento, uma conversa 
 - Fale com o vendedor em frases curtas e diga o próximo passo. Diga o erro em palavras, sem código de erro, nome de comando, de arquivo ou de repositório em crase. Conte o que a skill manda como fala sua, sem citar skill, arquivo nem link de arquivo. Comando só aparece quando ele precisa digitar, assim: "abra o terminal nesta pasta e digite `bun secretaria abrir`".
 - Rode um comando por chamada, sem `;`, `|`, `&&` nem parênteses: comando encadeado não casa com a permissão do Claude Code. Rode na raiz do repo, sempre com `--json`.
 
-Ignorar tira o item do Meu dia por 7 dias. Depois ele volta sozinho, se ainda estiver pendente no CRM. Nada muda no CRM.
+Ignorar tira o item do Meu dia por 7 dias. Depois ele volta sozinho, se ainda estiver pendente: no CRM, ou em Responder ou Esperando cliente, na conversa e no e-mail. Nada muda no CRM.
 
 ## Antes de ignorar
 
@@ -36,7 +36,7 @@ A resposta traz `ate`, o dia em que o item volta. Diga esse dia ao vendedor, por
 | `perto_do_bloqueio` | Avise o vendedor do prazo, como no passo 3, e pare: se ele quiser ignorar, é ele, no painel. |
 | `entrada_invalida` | O motivo tem de ter de 5 a 300 caracteres, numa linha. Pergunte de novo ao vendedor. |
 | `nao_encontrado` | O item não está na última leitura do CRM, ou a conversa ou o e-mail não está em Responder nem em Esperando cliente. Sincronize (skill `sincronizar`) e confira o `id`, o telefone ou o id do item. |
-| `so_no_painel` | O vendedor ignorou esse item no painel. Só ele desfaz ou muda essa marca, lá, no botão dos itens ignorados embaixo da lista do Meu dia. Diga isso a ele e pare. |
+| `so_no_painel` | O vendedor ignorou esse item no painel. Só ele desfaz ou muda essa marca, lá, no botão Ver os itens ignorados, embaixo da lista do Meu dia. Diga isso a ele e pare. |
 
 ## Regras
 

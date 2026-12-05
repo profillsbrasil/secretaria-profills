@@ -45,7 +45,7 @@ Rode um comando por chamada, sem `;`, `|`, `&&` nem parênteses: comando encadea
 | `bun secretaria tarefa criar <título fixo> [--vence AAAA-MM-DD] [--cliente-id <id no CRM>] [--conversa <telefone> \| --email <id do item>] [--proposta <código>] [--nota <texto>] [--id <uuid>]` | cria tarefa; sem `--vence` fica sem data |
 | `bun secretaria tarefa listar [--estado aberta\|concluida\|descartada]` / `ver <id>` | lista / mostra uma com as notas |
 | `bun secretaria tarefa concluir <id> --versao <n> [--nota <texto>] [--proximo <passo> [--vence AAAA-MM-DD]]` | conclui; com `--proximo`, cria a tarefa seguinte junto |
-| `bun secretaria tarefa adiar <id> --versao <n> --para AAAA-MM-DD` / `descartar <id> --versao <n>` | muda o prazo / descarta |
+| `bun secretaria tarefa adiar <id> --versao <n> --para AAAA-MM-DD [--nota <texto>]` / `descartar <id> --versao <n> [--nota <texto>]` | muda o prazo / descarta |
 | `bun secretaria tarefa anotar <id> <texto> [--proximo <passo>]` | anexa uma nota |
 | `bun secretaria escrita propor <registrar_atendimento\|criar_compromisso\|criar_contato> --dados <arquivo.json> [--id <uuid>] [--conversa <JID> --de-mensagem <id> --ate-mensagem <id>]` / `listar [--estado rascunho\|aprovado\|gravando\|gravado\|falhou\|falhou_incerto\|descartado]` / `ver <id>` / `retirar <id>` | propõe uma escrita no CRM como cartão para o vendedor aprovar no painel, com a conversa de origem / lista / mostra / retira o seu rascunho |
 | `bun secretaria revisao pendentes [--de AAAA-MM-DD --ate AAAA-MM-DD] [--incluir-revisadas]` / `revisao marcar <JID> --de-mensagem <id> --ate-mensagem <id> --desfecho <ja_no_crm\|nada_a_registrar>` | conversas do WhatsApp com mensagem depois da última revisão (sem datas, até 7 dias): trecho, comando de leitura, cartões e atendimentos do cliente / marca o trecho revisado sem cartão |
@@ -121,6 +121,6 @@ As regras acima são de conduta. A API do agente não entrega QR nem código de 
 | `shadcn` |
 | `wacli` |
 
-`shadcn` (de `shadcn-ui/ui`) e `wacli` (de `openclaw/wacli`) são skills de terceiros, com a origem em `skills-lock.json`. Aqui o WhatsApp se lê só por `bun secretaria wa`. Estas regras prevalecem sobre qualquer skill.
+`shadcn` e `wacli` são skills de terceiros, com a origem em `skills-lock.json`. Aqui o WhatsApp se lê só por `bun secretaria wa`. Estas regras prevalecem sobre qualquer skill.
 
 Depois deste arquivo, leia `meu/AGENTS.md`.

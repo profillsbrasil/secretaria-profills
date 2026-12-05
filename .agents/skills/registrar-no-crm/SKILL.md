@@ -65,6 +65,7 @@ Os nomes são os da tool do CRM. Campo que não está na tabela o servidor recus
 | Comando | Faz |
 |---|---|
 | `bun secretaria escrita propor <registrar_atendimento\|criar_compromisso\|criar_contato> --dados <arquivo> --json` | cria o cartão |
+| `bun secretaria escrita propor ... --conversa <JID> --de-mensagem <id> --ate-mensagem <id> --json` | cria o cartão com a conversa de origem; só pela skill `revisar-conversas`, com os ids que `revisao pendentes` devolve |
 | `bun secretaria escrita listar --json` | lista os cartões, com `--estado` para filtrar |
 | `bun secretaria escrita ver <id> --json` | mostra um cartão |
 | `bun secretaria escrita retirar <id> --json` | retira o seu rascunho, se o vendedor ainda não o editou |
