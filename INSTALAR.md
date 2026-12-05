@@ -39,7 +39,7 @@ Este arquivo cobre só o começo, fora da pasta da Secretária. O endereço ofic
 |---|---|---|
 | Bun | roda a Secretária | não confira: o script do passo 3 instala o Bun sozinho, sem senha |
 | Git | traz a ligação do agente com o CRM | `git --version` |
-| `curl` e `unzip`, só no Linux e só quando falta o Bun | o instalador do Bun usa os dois | `bun --version`, e sem Bun `curl --version` e `unzip -v` |
+| `curl`, `bash` e `unzip`, só no Linux e só quando falta o Bun | o instalador do Bun usa os três | `bun --version`, e sem Bun `curl --version`, `bash --version` e `unzip -v` |
 
 Nada mais é preciso. Não instale Node, Python nem outro programa.
 
@@ -61,4 +61,4 @@ Quando você não consegue (o `winget` não existe, o comando falha, o seu ambie
 
 Espere ele dizer que terminou. Programa recém-instalado só aparece numa conversa nova: se `git --version` ainda falhar nesta conversa, não instale de novo. A conversa nova do passo 7 confere.
 
-O Git que não instalou não segura a Secretária. Siga o passo 3 e diga ao vendedor que a ligação do agente com o CRM fica para depois, com o passo a passo acima. No Linux sem Bun, o `curl` e o `unzip` seguram: espere ele instalar antes do passo 3.
+O Git que não instalou não segura a Secretária. Siga o passo 3 e diga ao vendedor que a ligação do agente com o CRM fica para depois, com o passo a passo acima. No Linux sem Bun, o `curl`, o `bash` e o `unzip` seguram: espere ele instalar antes do passo 3.
