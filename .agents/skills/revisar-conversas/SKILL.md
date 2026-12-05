@@ -73,7 +73,7 @@ Siga "Servidor que cai" na skill `secretaria-setup`. No meio da revisão, o que 
 
 As conversas de `escolher_cliente` não recebem marca nem cartão: não marque nem proponha nada delas.
 
-- `motivo` `ambiguo`: diga o `telefone` e que ele escolhe o cliente no painel. Depois disso, a conversa entra na próxima revisão.
+- `motivo` `ambiguo`: diga o `telefone` e que ele escolhe o cliente no Meu dia do painel, no bloco Qual cliente? Depois disso, a conversa entra na próxima revisão.
 - `motivo` `sem_consulta`: a Secretária ainda não procurou esse número no CRM. Diga o `telefone` e que a conversa entra numa próxima revisão, depois de uma sincronização.
 - `motivo` `sem_telefone`: a Secretária não sabe o número dessa conversa. Diga que há uma conversa sem número conhecido e que ele confere no WhatsApp.
 

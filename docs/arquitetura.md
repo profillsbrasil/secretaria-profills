@@ -323,7 +323,7 @@ A tarefa criada de uma conversa de Responder ou de Esperando cliente guarda `con
 
 ### Lateral do painel
 
-A lateral (`nucleo/painel/Navegacao.tsx`) não lê nada por conta própria. O `App` faz uma leitura de `/api/meu-dia` para o painel inteiro (`useDia`) e passa a mesma `Carga` à tela Meu dia; a lateral conta os blocos e as tarefas dessa leitura em toda tela. O cartão do pé junta o snapshot do SSE (fase de cada conector e de cada conta de e-mail) com a idade da leitura de cada fonte (`fontesDaLateral`). `modeloDoMenu` (`nucleo/painel/lateral.ts`) é a função pura que decide o item atual, as contagens, o ponto quente e o destino de cada link. A linha Meu dia volta ao último bloco que a rota mostrou (`listaLembrada`), guardado só na memória da aba. Recolhida e cartão aberto ficam no `localStorage`. No celular, o mesmo menu abre numa gaveta pela esquerda, pelo botão Menu. O logo da lateral e o ícone da aba são o mesmo arquivo, `nucleo/painel/icone.svg`.
+A lateral (`nucleo/painel/Navegacao.tsx`) não lê nada por conta própria. O `App` faz uma leitura de `/api/meu-dia` para o painel inteiro (`useDia`) e passa a mesma `Carga` à tela Meu dia; a lateral conta os blocos e as tarefas dessa leitura em toda tela. O cartão do pé junta o snapshot do SSE (fase de cada conector e de cada conta de e-mail) com a idade da leitura de cada fonte (`fontesDaLateral`). `modeloDoMenu` (`nucleo/painel/lateral.ts`) é a função pura que decide o item atual, as contagens, o ponto quente e o destino de cada link. O bloco com `destaque` na definição (Qual cliente?) mostra a contagem acima de zero num selo na cor de destaque: ali há o que só o vendedor decide. Com zero, o número sai apagado, como nos outros. A linha Meu dia volta ao último bloco que a rota mostrou (`listaLembrada`), guardado só na memória da aba. Recolhida e cartão aberto ficam no `localStorage`. No celular, o mesmo menu abre numa gaveta pela esquerda, pelo botão Menu. O logo da lateral e o ícone da aba são o mesmo arquivo, `nucleo/painel/icone.svg`.
 
 ### Quem usa
 
@@ -638,7 +638,7 @@ Ao agente, `nome_no_whatsapp` sai citado com `detalheComoDado`. O CLI `meu-dia` 
 
 | Vínculo | O que acontece | `desfeito` |
 |---|---|---|
-| `nao_cliente` | volta a `ambiguo` com os candidatos e o motivo que guardou, sem consultar o CRM (funciona com o CRM fora do ar), valendo 30 dias a partir de agora. A conversa volta a Responder na hora, com "Qual cliente?" | `true` |
+| `nao_cliente` | volta a `ambiguo` com os candidatos e o motivo que guardou, sem consultar o CRM (funciona com o CRM fora do ar), valendo 30 dias a partir de agora. O número volta a Qual cliente? na hora e, se a conversa está em Responder, a Responder, com "Qual cliente?" | `true` |
 | `confirmado` | volta a `ambiguo` com o cliente confirmado como único candidato e o motivo `desfeito_pelo_vendedor`, sem consultar o CRM, e já vencido. A conversa fica no bloco em que estava, com "Qual cliente?" na hora, e a próxima sincronização consulta o CRM de novo | `true` |
 | `ambiguo` | fica como está: repetir o desfazer devolve o mesmo resultado e não muda o que o primeiro devolveu | `true` |
 | `auto`, `sem_cliente`, sem vínculo | não são decisão do vendedor: ficam como estão | `false` |
@@ -652,6 +652,34 @@ No painel, a conversa com vínculo `confirmado` tem o botão "Trocar cliente" na
 `GET /api/meu-dia` leva `nao_clientes: [{ canal: "whatsapp", telefone, nome_no_whatsapp, decidido_em } | { canal: "email", endereco, decidido_em }]`, os dois canais juntos, do mais novo para o mais antigo, montado só do banco e da leitura guardada: não chama o wacli nem o CRM, e não depende do estado deles. O `nome_no_whatsapp` vem da leitura guardada da conversa e é `null` sem leitura dela, ou quando o nome tem sinal de injeção. Ao agente, o nome sai citado com `detalheComoDado`. O CLI `meu-dia` lista os telefones e os endereços numa linha só, e o agente os conta ao vendedor quando ele pergunta. O agente não marca nem desfaz (`so_no_painel`).
 
 No painel, o clique em "Não é cliente" abre um aviso no topo, "Marcado como não cliente.", com o Desfazer, por 10 segundos. Cada número fica numa linha discreta embaixo da lista do bloco, "(41) 99999-0002 · Nome no WhatsApp: você disse que não é cliente.", com o Desfazer, até ele desfazer. Com mais de 5, as 5 mais novas e "e mais N". O aviso depois de Confirmar um cliente continua com o Desfazer, que faz o mesmo que Trocar cliente.
+
+### Qual cliente?
+
+`GET /api/meu-dia` leva `qual_cliente`, todo número e endereço com vínculo `ambiguo`, esteja a conversa em Responder, em Esperando cliente, fora deles ou não guardada. `listarDuvidas` (`nucleo/dominio/conversas-meu-dia.ts`) a monta como `nao_clientes`: só do banco e da leitura guardada, sem chamar o wacli, o IMAP nem o CRM, e sem depender do estado deles. Número que o CRM ainda não consultou e `@lid` sem par não têm vínculo e ficam fora.
+
+```json
+{ "canal": "whatsapp", "telefone": "+5541999990101", "conversa": "5541999990101@s.whatsapp.net",
+  "nome_no_whatsapp": "Contato Canário Um", "vinculo": "ambiguo", "cliente": null,
+  "candidatos": [{ "id": 9301, "nome": "CANARIO Cliente 9301", "cidade": "Curitiba", "uf": "PR" }],
+  "motivo_da_duvida": "varios_clientes", "onde": { "tipo": "nada" }, "ultima_em": "2026-12-02T13:00:00.000Z" }
+```
+
+O item de e-mail troca `telefone`, `conversa` e `nome_no_whatsapp` por `endereco`, `nome_do_remetente`, `id`, `conta`, `ultimo_email` e `em_quarentena`, da conversa que a linha mostra (seção "E-mail no Meu dia").
+
+| `onde.tipo` | Quando |
+|---|---|
+| `responder`, `esperando_cliente` | a conversa está no bloco: a escolha vale lá também |
+| `ignorada` | a marca de ignorado vale, com `ate`; vence a tarefa concluída e a situação |
+| `tratada` | uma tarefa concluída cobre a última mensagem (seção "Tarefa de uma conversa") |
+| `nada` | lida, sem nada para responder nem esperar |
+| `antiga` | sem conversa guardada: no WhatsApp, sem mensagem nos últimos 30 dias (a fonte `conversas` só guarda essas); no e-mail, antes do tempo que as contas leem |
+| `nao_lida` | sem conversa guardada porque o canal não foi lido: sem leitura do WhatsApp, ou nenhuma conta de e-mail conectada e lida |
+
+`contato_vinculo` nunca apaga linha. O `ambiguo` cuja conversa passou de 30 dias continua lá, vencido: a sincronização só consulta o CRM pelos números da lista dos 30 dias, então ele fica `ambiguo` até o vendedor decidir, e por isso Qual cliente? o mostra com `antiga`. O mesmo vale para o endereço cujos cabeçalhos saíram da janela da conta. `conferidoEm` não é a última mensagem: sem conversa guardada, `ultima_em` é `null`.
+
+A ordem é da conversa mais recente para a mais antiga, por `ultima_em`; as sem conversa guardada ficam no fim. Empate: o WhatsApp antes, depois o telefone ou o endereço.
+
+Os dois recebem a lista. O agente diz ao vendedor onde escolher, e só ele sabe quantos esperam: sem a lista, contaria só os de Responder e de Esperando cliente. Ele recebe os mesmos campos de vínculo que já recebe para a conversa `ambiguo` de Responder, mais `onde` e `ultima_em`, nenhum texto de mensagem: `nome_no_whatsapp` e `nome_do_remetente` saem citados com `detalheComoDado`, e o endereço com sinal de injeção sai `null` (`enderecoParaOAgente`). O CLI `meu-dia` imprime uma linha só, "Números e endereços sem cliente escolhido (N): ...", com os telefones e os endereços e o lugar do painel; os candidatos e `onde` ficam no `--json`. A mensagem de `vinculo_pendente` e o `so_no_painel` da escolha dizem o lugar: no painel, no Meu dia, em Qual cliente?. Escolher e marcar "não é cliente" seguem só do painel, pelas rotas de sempre: `POST /api/vinculos/escolher` não pede a conversa, só o canal, a chave e um candidato gravado. Ignorar por 7 dias continua só para conversa dos blocos: a de fora recebe `nao_encontrado`.
 
 ### Não verificado
 
@@ -732,6 +760,8 @@ Todo item de `responder` e `esperando_cliente` tem `canal`. O item do WhatsApp m
 ```
 
 Com `vinculo: "ambiguo"`, `cliente` é `null` e o item traz `candidatos` e `motivo_da_duvida`. `assunto` e `nome_do_remetente` são `null` quando vazios ou com sinal de injeção. Com sinal, `em_quarentena` é `true` e `mensagens_em_quarentena` traz os ids dos e-mails: o painel abre cada um por `GET /api/email/corpo?conta=<conta.id>&id=<id>`. `ultimo_email` é o que "Ver e-mail" abre. O item de Esperando cliente é `{ canal, id, conta, endereco, nome_do_remetente, assunto, ultimo_email, em_quarentena, desde, dias_uteis }` com os mesmos campos de vínculo de Responder (`vinculo`, `cliente` e, em `ambiguo`, `candidatos` e `motivo_da_duvida`).
+
+Em Qual cliente? (seção "Conversas do WhatsApp no Meu dia"), o endereço `ambiguo` sai uma vez, mesmo com várias conversas, pela conversa de conta `conectado` mais à vista: a de Responder, depois a de Esperando cliente e, sem nenhuma das duas, a da mensagem mais recente. `id`, `conta`, `ultimo_email` e `em_quarentena` são dela, e `null` (com `em_quarentena` `false`) quando nenhuma conta conectada guarda conversa desse remetente: a conversa saiu da janela da conta (`antiga`) ou nenhuma conta conectada foi lida (`nao_lida`). A conversa de conta fora de `conectado` não conta, porque Ver e-mail não a abre.
 
 Entram conversas de conta `conectado` com vínculo `auto`, `confirmado` ou `ambiguo`, nos dois blocos; `nao_cliente`, `sem_cliente` e remetente sem vínculo ficam fora. A lista é uma só: da mais antiga para a mais nova pelo `desde`, e no empate o WhatsApp antes, depois a chave.
 
@@ -1065,7 +1095,7 @@ Dois trechos da mesma conversa se sobrepõem quando dividem algum instante, os e
 | `trecho_ja_revisado` | `revisao marcar` com a última mensagem na marca ou antes dela | a marca, como `RevisaoDaConversa` |
 | `conversa_sem_cliente` | marcar ou propor com origem numa conversa `sem_cliente` ou `nao_cliente` | |
 | `whatsapp_desconectado` | os pendentes, marcar ou propor com origem sem o WhatsApp em `conectado` ou `atencao` | |
-| `vinculo_pendente` | marcar ou propor com origem numa conversa `ambiguo`, num número que o CRM ainda não consultou ou num `@lid` sem par; a mensagem traz o passo do caso (o vendedor escolhe no painel, sincronizar, ou o vendedor confere no WhatsApp), e a ação do agente manda segui-la | |
+| `vinculo_pendente` | marcar ou propor com origem numa conversa `ambiguo`, num número que o CRM ainda não consultou ou num `@lid` sem par; a mensagem traz o passo do caso (o vendedor escolhe no painel, no Meu dia, em Qual cliente?; sincronizar; ou o vendedor confere no WhatsApp), e a ação do agente manda segui-la | |
 
 Os seis são HTTP 409, saída 1, com o texto do vendedor e o do agente em `ERROS`. O cartão vivo vence o descartado: é o que o agente precisa ver. Trecho revisado sem cartão não barra cartão novo.
 
@@ -1146,7 +1176,7 @@ O painel desenha a revisão com o que já vem nas respostas que ele lê, sem rot
 
 ## O painel do Meu dia
 
-A tela Meu dia (`nucleo/painel/telas/MeuDia.tsx`) mostra um bloco por vez. A lateral lista os blocos com a contagem de cada um (seção "Lateral do painel"), e o hash guarda o escolhido (`#/meu-dia/<bloco>`); a tela não tem fileira de contadores. A ordem é a de `BLOCOS` (`nucleo/painel/meu-dia.ts`): Fazer hoje, Agenda de hoje, Sem data, Fila de aprovação, Responder, Propostas abertas, Esperando cliente e Sem atendimento. Fazer hoje tem só tarefas; os compromissos de `compromissos_de_hoje` ficam no bloco Agenda de hoje, cada um com Ver compromisso. A Agenda de hoje tem as colunas Hora, Compromisso, Cliente e Tipo. A gaveta do compromisso (`telas/GavetaDoCompromisso.tsx`) lê da leitura do Meu dia, sem chamar o CRM: a ficha tem Quando ("Hoje, 9h até 10h"), Cliente e Tipo, e a frase "A agenda é a do CRM. Para marcar ou mudar um compromisso, peça ao seu agente.". Ela fecha sozinha quando uma sincronização tira o compromisso da agenda.
+A tela Meu dia (`nucleo/painel/telas/MeuDia.tsx`) mostra um bloco por vez. A lateral lista os blocos com a contagem de cada um (seção "Lateral do painel"), e o hash guarda o escolhido (`#/meu-dia/<bloco>`); a tela não tem fileira de contadores. A ordem é a de `BLOCOS` (`nucleo/painel/meu-dia.ts`): Fazer hoje, Agenda de hoje, Sem data, Fila de aprovação, Responder, Propostas abertas, Esperando cliente, Qual cliente? e Sem atendimento. Fazer hoje tem só tarefas; os compromissos de `compromissos_de_hoje` ficam no bloco Agenda de hoje, cada um com Ver compromisso. A Agenda de hoje tem as colunas Hora, Compromisso, Cliente e Tipo. A gaveta do compromisso (`telas/GavetaDoCompromisso.tsx`) lê da leitura do Meu dia, sem chamar o CRM: a ficha tem Quando ("Hoje, 9h até 10h"), Cliente e Tipo, e a frase "A agenda é a do CRM. Para marcar ou mudar um compromisso, peça ao seu agente.". Ela fecha sozinha quando uma sincronização tira o compromisso da agenda.
 
 ### O selo da leitura
 
@@ -1165,10 +1195,23 @@ A linha que abre uma gaveta tem o botão escrito: Ver tarefa, Ver compromisso, V
 | Cartão da fila | Descartar, Ver o texto, Aprovar; em `falhou_incerto`, só Ver o texto |
 | Conversa do WhatsApp | Ver conversa, Trocar cliente (só `confirmado`), Ignorar por 7 dias, Criar tarefa ou, sem cliente, Escolher cliente |
 | Conversa de e-mail | Ver e-mail, e o resto como na do WhatsApp |
+| Contato de Qual cliente? | Ver conversa ou Ver e-mail (só com a conversa guardada), Não é cliente, Escolher cliente |
 | Proposta | Abrir no CRM (só com link), Ignorar por 7 dias, Criar tarefa |
 | Cliente sem atendimento | Ignorar por 7 dias, Criar tarefa |
 
 Embaixo da lista ficam, nesta ordem, a linha discreta de cada fonte sem leitura (com Abrir Conexões quando o conector não está conectado), os números e endereços marcados como não cliente e o botão dos itens ignorados (seção "Ignorar por 7 dias").
+
+### Qual cliente?
+
+O bloco lista `qual_cliente` (seção "Conversas do WhatsApp no Meu dia") na ordem do servidor e aparece sempre, também com zero, com "Nenhuma conversa sem cliente. Quando o CRM tiver mais de um cliente para um número, ou nenhum com certeza, a conversa aparece aqui.". Não depende de leitura: é sempre `lido`. As colunas são Contato (o telefone ou o endereço com o nome no WhatsApp ou o do remetente, e o selo do canal, "WhatsApp" ou "E-mail · <rótulo>"), Pode ser ("CANARIO Cliente 9304?" com um candidato, "A, B ou C" com mais) e Última mensagem. Na última, a conversa de Responder e a de Esperando cliente repetem o apoio da linha do bloco; a de fora diz "Última mensagem de 3 dias atrás" (no e-mail, "Último e-mail"). Embaixo, apagado, onde a conversa está (`lugarDaDuvida`, `nucleo/painel/conversas.ts`): "Em Responder", "Em Esperando cliente", "Fora do Meu dia: nada para responder", "Fora do Meu dia: tarefa concluída", "Ignorada, volta em 12 de dezembro", "Mais de 30 dias. A Secretária não guardou a conversa" (no e-mail, "Antes do tempo que a Secretária olha no e-mail. Ela não guardou a conversa") ou o canal ainda não lido.
+
+Escolher cliente abre a gaveta de sempre, a de Ver conversa ou Ver e-mail, com a seção "Qual cliente é este?" e Confirmar cliente: não há gaveta própria. A gaveta acha o item pelo canal e pela chave (`gavetaDaDuvida`, `nucleo/painel/gaveta.ts`), nas linhas de Responder e de Esperando cliente antes das de Qual cliente?. Por isso a conversa que está num bloco abre a gaveta do bloco, com Ignorar por 7 dias e a faixa da revisão, e a de fora abre a da própria linha, só com Não é cliente à esquerda e Confirmar cliente à direita. Sem conversa guardada, o corpo diz por quê e manda ao WhatsApp do celular ou ao programa de e-mail (`textoSemConversaGuardada`), com a mesma escolha embaixo; a chave do e-mail sem conversa é o endereço. Anterior e Próximo andam pelas linhas do bloco, também as sem conversa guardada.
+
+O aviso depois de Confirmar diz para onde a conversa vai, pelo `onde` que ela tinha (`textoDaEscolha`): "A conversa segue em Responder, com o nome do cliente.", "A conversa segue em Esperando cliente, com o nome do cliente.", e, para a de fora, "A conversa sai desta lista e entra na próxima revisão do agente." no WhatsApp ou "A conversa sai desta lista." no e-mail, que a revisão não lê. O Desfazer de "Marcado como não cliente." diz "voltou para Responder" só para a conversa que estava lá; a outra volta a perguntar "Qual cliente?". Na lateral, a contagem acima de zero sai em destaque.
+
+Não há nota de conversa sem número conhecido: o `@lid` sem par não tem vínculo nem linha guardada, e só a lista ao vivo da revisão o conta. Contar no Meu dia pediria chamar o wacli.
+
+O servidor de cenas mostra Qual cliente? com `?cena=tudo-conectado&crm=cheio&conversas=cheio&email=cheio#/meu-dia/qual-cliente` (as de Responder e as de fora: nada, tarefa concluída, ignorada, mais de 30 dias, e um e-mail), `&conversas=um-sem-cliente` (uma só) e `&conversas=vazio` (zero).
 
 ### A gaveta
 
