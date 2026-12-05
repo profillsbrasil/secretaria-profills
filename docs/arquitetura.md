@@ -991,7 +991,7 @@ Enquanto um `aprovar` ou `tentar_de_novo` está em curso, o botão clicado mostr
 
 ## Revisão de conversas
 
-O vendedor pede ao agente para revisar as conversas do WhatsApp de um período e sugerir os atendimentos que faltam no CRM. O servidor guarda o que já foi revisado, em trechos: a segunda revisão não relê nem repropõe nada. Esta seção cobre o servidor e o CLI. A skill do agente e a faixa do painel vêm depois. Só WhatsApp nesta versão: a tabela tem a coluna `canal` para o e-mail usar depois, e as rotas recusam outro canal.
+O vendedor pede ao agente para revisar as conversas do WhatsApp de um período e sugerir os atendimentos que faltam no CRM. O servidor guarda o que já foi revisado, em trechos: a segunda revisão não relê nem repropõe nada. Esta seção cobre o servidor e o CLI. O agente revisa pela skill `revisar-conversas`; a faixa do painel vem depois. Só WhatsApp nesta versão: a tabela tem a coluna `canal` para o e-mail usar depois, e as rotas recusam outro canal.
 
 ### As peças
 
