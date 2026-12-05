@@ -28,10 +28,12 @@ import {
   type VistaDoBotao,
 } from "../aprovar";
 import { NOMES_DOS_SINAIS } from "../conversas";
+import { fraseDaOrigem } from "../revisao";
 import { momento } from "../tempo";
 import type { Aviso } from "../tarefas";
 import { BotaoDoMotivo, CLASSE_DO_CAMPO_DE_TEXTO, api, useCarga } from "./comum";
 import { BotaoFechar, CabecalhoDaGaveta, CampoDaFicha, CorpoDaGaveta, Ficha, Gaveta, GavetaCarregando, RodapeDaGaveta, passoParado, type PassoDaLista } from "./Gaveta";
+import { TrechoDoCartao } from "./GavetasDasConversas";
 import { TextoMarcado } from "./TextoMarcado";
 import type { FilaDeAprovacao } from "./useFila";
 
@@ -58,6 +60,8 @@ export interface PropsDoMiolo {
   aoSalvar(): void;
   aoMudarCampo(campo: string, texto: string): void;
   aoDecidir(acao: AcaoDeDecisao): void;
+  /** Mostra, no lugar do cartão, as mensagens de onde ele saiu. */
+  aoVerConversa(): void;
 }
 
 const ATENCAO = "rounded-lg bg-destaque/10 px-3 py-2.5 text-sm leading-snug text-foreground";
@@ -113,12 +117,30 @@ function AlertaDoPedido({ aviso }: { aviso: Aviso }) {
   );
 }
 
+/** De onde saiu o texto, só para ler, também na edição. Ver conversa existe só para o WhatsApp, o único que o painel lê. */
+function LinhaDaOrigem({ cartao, aoVerConversa }: { cartao: CartaoVisto; aoVerConversa: () => void }) {
+  const { origem } = cartao;
+  if (origem === null) return null;
+  return (
+    <CampoDaFicha rotulo="Origem">
+      <span className="flex flex-col items-start gap-2">
+        <span>{fraseDaOrigem(origem)}</span>
+        {origem.canal === "whatsapp" && (
+          <Button variant="outline" onClick={aoVerConversa}>
+            Ver conversa
+          </Button>
+        )}
+      </span>
+    </CampoDaFicha>
+  );
+}
+
 /**
  * A leitura: cada campo numa ficha, os de texto inteiros, com cada caractere invisível marcado, e quando o
  * agente redigiu. Tudo é texto puro, nunca HTML nem link. Na edição, os campos de texto viram campo e os
  * outros seguem para ler. O cliente fica no cabeçalho.
  */
-function Campos({ cartao, agora, edicao, aoMudarCampo, desabilitado }: { cartao: CartaoVisto; agora: Date; edicao: EdicaoDaGaveta | null; aoMudarCampo: PropsDoMiolo["aoMudarCampo"]; desabilitado: boolean }) {
+function Campos({ cartao, agora, edicao, aoMudarCampo, aoVerConversa, desabilitado }: { cartao: CartaoVisto; agora: Date; edicao: EdicaoDaGaveta | null; aoMudarCampo: PropsDoMiolo["aoMudarCampo"]; aoVerConversa: () => void; desabilitado: boolean }) {
   const base = useId();
   const campos = camposDoCartao(cartao);
   const editando = edicao !== null;
@@ -134,6 +156,7 @@ function Campos({ cartao, agora, edicao, aoMudarCampo, desabilitado }: { cartao:
             </CampoDaFicha>
           ))}
           <CampoDaFicha rotulo="Redigido">Pelo agente, {momento(cartao.criadaEm, agora)}</CampoDaFicha>
+          <LinhaDaOrigem cartao={cartao} aoVerConversa={aoVerConversa} />
         </Ficha>
         {aviso !== null && <p className="text-sm leading-snug text-muted-foreground">{aviso}</p>}
       </>
@@ -162,6 +185,11 @@ function Campos({ cartao, agora, edicao, aoMudarCampo, desabilitado }: { cartao:
           </Ficha>
         );
       })}
+      {cartao.origem !== null && (
+        <Ficha>
+          <LinhaDaOrigem cartao={cartao} aoVerConversa={aoVerConversa} />
+        </Ficha>
+      )}
     </>
   );
 }
@@ -211,7 +239,7 @@ export function MioloDoCartao(props: PropsDoMiolo) {
         {props.erroDeCarga && <AlertaDeErro erro={props.erroDeCarga} />}
         {final !== null && <p className="text-sm leading-snug text-muted-foreground">{FRASES_DO_ESTADO_FINAL[final]}</p>}
         <Atencoes cartao={cartao} portao={portao} />
-        <Campos cartao={cartao} agora={agora} edicao={edicao} aoMudarCampo={props.aoMudarCampo} desabilitado={pedido !== null} />
+        <Campos cartao={cartao} agora={agora} edicao={edicao} aoMudarCampo={props.aoMudarCampo} aoVerConversa={props.aoVerConversa} desabilitado={pedido !== null} />
         {edicao?.erro && <AlertaDeErro erro={edicao.erro} />}
       </CorpoDaGaveta>
       <RodapeDaGaveta
@@ -232,6 +260,8 @@ export function MioloDoCartao(props: PropsDoMiolo) {
 function CartaoNaGaveta({ id, mudancas, fila, segurar, passo }: { id: string; mudancas: number; fila: FilaDeAprovacao; segurar: MutableRefObject<boolean>; passo: PassoDaLista | null }) {
   const [edicao, setEdicao] = useState<EdicaoDaGaveta | null>(null);
   const [alerta, setAlerta] = useState<Aviso | null>(null);
+  // A conversa de onde o cartão saiu abre no lugar dele, na mesma gaveta: a edição e o lugar na fila ficam.
+  const [lendoAConversa, setLendoAConversa] = useState(false);
   // O cartão que uma resposta trouxe (o salvo, ou `erro.atual` de um conflito) vale até chegar um mais novo.
   const [recebido, setRecebido] = useState<CartaoVisto | null>(null);
   // Com a edição aberta ou um pedido dela em curso, o `event: tarefas` não recarrega: o texto do vendedor não some.
@@ -254,6 +284,9 @@ function CartaoNaGaveta({ id, mudancas, fila, segurar, passo }: { id: string; mu
   }, [comMudanca]);
 
   if (cartao === null) return <GavetaCarregando titulo="Cartão do agente" andamento="Abrindo o cartão." erro={carga.erro} passo={passo} />;
+  if (lendoAConversa && cartao.origem !== null) {
+    return <TrechoDoCartao origem={cartao.origem} quem={textoDoCliente(cartao.cliente).nome} passo={passoParado(passo)} voltar={() => setLendoAConversa(false)} />;
+  }
 
   const salvar = async () => {
     if (edicao === null) return;
@@ -289,6 +322,7 @@ function CartaoNaGaveta({ id, mudancas, fila, segurar, passo }: { id: string; mu
       aoSalvar={() => void salvar()}
       aoMudarCampo={(campo, texto) => setEdicao((atual) => (atual === null ? atual : { valores: { ...atual.valores, [campo]: texto }, erro: atual.erro }))}
       aoDecidir={(acao) => void decidir(acao)}
+      aoVerConversa={() => setLendoAConversa(true)}
     />
   );
 }

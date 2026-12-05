@@ -248,6 +248,8 @@ export const MEU_DIA_DE_EXEMPLO = {
   emailEmResponder: "/?cena=tudo-conectado&crm=cheio&conversas=cheio&email=cheio#/meu-dia/responder",
   crmQueFalha: "/?cena=tudo-conectado&crm=cheio&sinc=parcial#/meu-dia/propostas",
   conversas: "/?cena=tudo-conectado&crm=cheio&conversas=cheio#/meu-dia/responder",
+  /** A faixa da revisão nas conversas (cartão na fila, já decidido, já no CRM) e o cartão com origem. */
+  revisaoDeConversas: "/?cena=tudo-conectado&crm=cheio&conversas=cheio&fila=cheio#/meu-dia/responder",
   conversaQueFalha: "/?cena=tudo-conectado&crm=cheio&conversas=cheio&falha=1#/meu-dia/responder",
   conversaSemWhatsapp: "/?cena=meu-dia-whatsapp-desconectado&conversas=cheio#/meu-dia/responder",
   esperandoCliente: "/?cena=tudo-conectado&crm=cheio&conversas=cheio#/meu-dia/esperando-cliente",

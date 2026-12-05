@@ -1,6 +1,6 @@
 import { LoaderCircle } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import type { ErroOperacao, ItemDeEsperando, ItemDeResponder, MensagemParaLer } from "../../dominio";
+import type { ErroOperacao, ItemDeEsperando, ItemDeResponder, MensagemParaLer, Trecho } from "../../dominio";
 import { chaveDoItem } from "../../dominio";
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
@@ -27,9 +27,10 @@ import {
 } from "../conversas";
 import type { GavetaDaConversa } from "../gaveta";
 import { MOTIVOS_DO_WHATSAPP } from "../meu-dia";
+import { FRASES_DO_TRECHO, faixaDaRevisao, fraseDaOrigem, trechoNaLeitura } from "../revisao";
 import { momento } from "../tempo";
 import { BotaoDoMotivo, SelosDaConversa, api } from "./comum";
-import { CabecalhoDaGaveta, CorpoDaGaveta, Gaveta, ROTULO_DE_SECAO, RodapeDaGaveta, type PassoDaLista } from "./Gaveta";
+import { BotaoFechar, CabecalhoDaGaveta, CorpoDaGaveta, Gaveta, ROTULO_DE_SECAO, RodapeDaGaveta, type PassoDaLista } from "./Gaveta";
 import { LerEmail } from "./LerEmail";
 import { TextoDaMensagem } from "./TextoMarcado";
 
@@ -195,6 +196,54 @@ export function MensagemDaConversa({ mensagem, quem, agora }: { mensagem: Mensag
   );
 }
 
+function AbrindoAConversa() {
+  return (
+    <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+      <LoaderCircle aria-hidden className="size-4 animate-spin" />
+      Abrindo a conversa.
+    </p>
+  );
+}
+
+function ListaDeMensagens({ rotulo, mensagens, quem, agora }: { rotulo: string; mensagens: readonly MensagemParaLer[]; quem: string; agora: Date }) {
+  return (
+    <ol aria-label={rotulo} className="flex flex-col gap-4">
+      {mensagens.map((mensagem) => (
+        <MensagemDaConversa key={mensagem.id} mensagem={mensagem} quem={quem} agora={agora} />
+      ))}
+    </ol>
+  );
+}
+
+/** O que a faixa da revisão precisa do Meu dia: os cartões que esperam na fila e como abrir um deles. */
+export interface FilaNaConversa {
+  readonly naFila: ReadonlySet<string>;
+  verCartao(id: string): void;
+}
+
+/**
+ * No alto da conversa, até onde o agente revisou e o que saiu disso; com o cartão na fila, Ver o texto o abre.
+ * A gaveta abre rolada até a mensagem mais nova: a faixa fica presa no alto do corpo, e as mensagens passam embaixo dela.
+ * O `-top-5` desconta o respiro de cima do corpo, que o `sticky` respeita: sem ele, a mensagem aparece acima da faixa.
+ */
+function FaixaDaRevisao({ item, fila, agora }: { item: ItemDaGavetaDoWhatsapp; fila: FilaNaConversa; agora: Date }) {
+  const faixa = faixaDaRevisao(item.revisao, fila.naFila, agora);
+  if (faixa === null) return null;
+  const { cartao } = faixa;
+  return (
+    <div className="sticky -top-5 z-10 -mx-5 -mt-5 bg-card px-5 pt-5 pb-1 sm:-mx-6 sm:px-6">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-muted px-3 py-2.5">
+        <p className="min-w-0 flex-[1_1_14rem] text-sm leading-snug">{faixa.texto}</p>
+        {cartao !== null && (
+          <Button variant="outline" onClick={() => fila.verCartao(cartao)}>
+            Ver o texto
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /** O WhatsApp fora de `conectado`: a conversa que não abre diz isso e manda a Conexões, no lugar do erro da leitura. */
 export type WhatsappForaDoAr = "whatsapp_desconectado" | "whatsapp_em_atencao" | null;
 
@@ -211,6 +260,7 @@ export function ConteudoDaConversa({
   tentarDeNovo,
   passo = null,
   acoes,
+  fila,
   escolha = null,
 }: {
   item: ItemDaGavetaDoWhatsapp;
@@ -219,6 +269,7 @@ export function ConteudoDaConversa({
   tentarDeNovo: () => void;
   passo?: PassoDaLista | null;
   acoes: AcoesDaGavetaDaConversa;
+  fila: FilaNaConversa;
   /** A escolha do cliente, na conversa sem cliente: a seção vai embaixo das mensagens, e Confirmar toma o lugar da principal. */
   escolha?: EscolhaNaGaveta | null;
 }) {
@@ -242,12 +293,8 @@ export function ConteudoDaConversa({
         {(ambiguo || emQuarentena) && <SelosDaConversa ambiguo={ambiguo} emQuarentena={emQuarentena} />}
       </CabecalhoDaGaveta>
       <CorpoDaGaveta>
-        {leitura.tipo === "lendo" && (
-          <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-            <LoaderCircle aria-hidden className="size-4 animate-spin" />
-            Abrindo a conversa.
-          </p>
-        )}
+        <FaixaDaRevisao item={item} fila={fila} agora={agora} />
+        {leitura.tipo === "lendo" && <AbrindoAConversa />}
         {leitura.tipo === "erro" && (
           <div className="flex flex-col items-start gap-3">
             <AlertaDeErro erro={motivo === null ? leitura.erro : { ...leitura.erro, mensagem: motivo.texto, acao: motivo.acao }} />
@@ -260,13 +307,9 @@ export function ConteudoDaConversa({
               <AlertaDeErro key={indice} erro={erro} />
             ))}
             {leitura.mensagens.length === 0 ? (
-              <p className="text-sm text-muted-foreground">O WhatsApp não tem mensagens desta conversa nesta máquina.</p>
+              <p className="text-sm text-muted-foreground">{FRASES_DO_TRECHO.vazia}</p>
             ) : (
-              <ol aria-label="Últimas mensagens" className="flex flex-col gap-4">
-                {leitura.mensagens.map((mensagem) => (
-                  <MensagemDaConversa key={mensagem.id} mensagem={mensagem} quem={quem} agora={agora} />
-                ))}
-              </ol>
+              <ListaDeMensagens rotulo="Últimas mensagens" mensagens={leitura.mensagens} quem={quem} agora={agora} />
             )}
             {leitura.ilegiveis > 0 && <p className="text-sm leading-snug text-muted-foreground">{avisoDosIlegiveis(leitura.ilegiveis)}</p>}
           </>
@@ -289,11 +332,55 @@ export function ConteudoDaConversa({
 }
 
 /** A gaveta "Ver conversa": as últimas mensagens, lidas na hora. O vendedor lê, e nada libera o texto ao agente. */
-function LerConversa({ item, foraDoAr, passo, acoes, escolheu, fechar }: { item: ItemDaGavetaDoWhatsapp; foraDoAr: WhatsappForaDoAr; passo: PassoDaLista | null; acoes: AcoesDaGavetaDaConversa } & Escolheu) {
+function LerConversa({ item, foraDoAr, passo, acoes, fila, escolheu, fechar }: { item: ItemDaGavetaDoWhatsapp; foraDoAr: WhatsappForaDoAr; passo: PassoDaLista | null; acoes: AcoesDaGavetaDaConversa; fila: FilaNaConversa } & Escolheu) {
   const [tentativa, setTentativa] = useState(0);
   const leitura = useConversa(item.conversa, "mensagens_em_quarentena" in item ? item.mensagens_em_quarentena : [], tentativa);
   const escolha = useEscolhaDoCliente(item, escolheu, fechar);
-  return <ConteudoDaConversa item={item} leitura={leitura} foraDoAr={foraDoAr} tentarDeNovo={() => setTentativa((n) => n + 1)} passo={passo} acoes={acoes} escolha={escolha} />;
+  return <ConteudoDaConversa item={item} leitura={leitura} foraDoAr={foraDoAr} tentarDeNovo={() => setTentativa((n) => n + 1)} passo={passo} acoes={acoes} fila={fila} escolha={escolha} />;
+}
+
+/**
+ * O trecho de onde saiu o texto de um cartão, lido na hora pelo JID: só as mensagens dele, das últimas que a
+ * Secretária lê. Abre dentro da gaveta do cartão, no lugar dele; Voltar ao cartão volta ao mesmo cartão.
+ */
+export function ConteudoDoTrecho({ origem, quem, leitura, tentarDeNovo, passo, voltar }: { origem: Trecho; quem: string; leitura: LeituraDaConversa; tentarDeNovo: () => void; passo: PassoDaLista | null; voltar: () => void }) {
+  const agora = new Date();
+  const trecho = leitura.tipo === "lida" ? trechoNaLeitura(leitura.mensagens, origem) : null;
+  const frase = trecho === null ? null : FRASES_DO_TRECHO[trecho.tipo];
+  const mensagens = trecho !== null && "mensagens" in trecho ? trecho.mensagens : null;
+  return (
+    <>
+      <CabecalhoDaGaveta titulo={quem} apoio={fraseDaOrigem(origem)} passo={passo} />
+      <CorpoDaGaveta>
+        {leitura.tipo === "lendo" && <AbrindoAConversa />}
+        {leitura.tipo === "erro" && <AlertaDeErro erro={leitura.erro} />}
+        {mensagens !== null && <p className="text-sm leading-snug text-muted-foreground">As mensagens que o agente leu para redigir o cartão.</p>}
+        {frase !== null && <p className="text-sm leading-snug text-muted-foreground">{frase}</p>}
+        {mensagens !== null && <ListaDeMensagens rotulo="Mensagens do trecho" mensagens={mensagens} quem={quem} agora={agora} />}
+      </CorpoDaGaveta>
+      <RodapeDaGaveta
+        esquerda={
+          <Button variant="outline" onClick={voltar}>
+            Voltar ao cartão
+          </Button>
+        }
+      >
+        {leitura.tipo === "erro" && (
+          <Button variant="outline" onClick={tentarDeNovo}>
+            Tentar de novo
+          </Button>
+        )}
+        <BotaoFechar />
+      </RodapeDaGaveta>
+    </>
+  );
+}
+
+/** A leitura do trecho de um cartão. O texto fica só neste estado, como na gaveta Ver conversa. */
+export function TrechoDoCartao(props: { origem: Trecho; quem: string; passo: PassoDaLista | null; voltar: () => void }) {
+  const [tentativa, setTentativa] = useState(0);
+  const leitura = useConversa(props.origem.conversa, [], tentativa);
+  return <ConteudoDoTrecho {...props} leitura={leitura} tentarDeNovo={() => setTentativa((n) => n + 1)} />;
 }
 
 /** Quem a gaveta avisa depois de o vendedor escolher o cliente, e como ela fecha. */
@@ -333,6 +420,7 @@ export function GavetasDasConversas(props: {
   passo: PassoDaLista | null;
   acoes: (item: ItemDaGaveta) => AcoesDaGavetaDaConversa;
   foraDoAr: WhatsappForaDoAr;
+  fila: FilaNaConversa;
 }) {
   const { gaveta, fechar, passo } = props;
   const item = gaveta === null ? undefined : props.conversas.find((conversa) => conversa.canal === gaveta.canal && chaveDoItem(conversa) === gaveta.chave);
@@ -352,7 +440,7 @@ export function GavetasDasConversas(props: {
   return (
     <Gaveta aberta={pedida} fechar={fechar} fechou={() => (mostrada.current = null)}>
       {atual?.tipo === "conversa" && (
-        <LerConversa key={atual.item.telefone} item={atual.item} foraDoAr={props.foraDoAr} passo={passoDaVez} acoes={props.acoes(atual.item)} escolheu={props.escolheu} fechar={fechar} />
+        <LerConversa key={atual.item.telefone} item={atual.item} foraDoAr={props.foraDoAr} passo={passoDaVez} acoes={props.acoes(atual.item)} fila={props.fila} escolheu={props.escolheu} fechar={fechar} />
       )}
       {atual?.tipo === "email" && <LerEmail key={atual.item.id} item={atual.item} passo={passoDaVez} acoes={props.acoes(atual.item)} escolheu={props.escolheu} fechar={fechar} />}
     </Gaveta>

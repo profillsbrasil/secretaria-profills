@@ -14,7 +14,7 @@ Leia só as seções da área que você muda.
 | CRM e Meu dia | "Leitura do CRM", "Relatório de atividade" |
 | WhatsApp | "Leitura do WhatsApp e quarentena", "Conversas do WhatsApp no Meu dia" |
 | Fila de aprovação | "Fila de aprovação" |
-| Revisão de conversas (pendentes, trecho revisado, origem do cartão) | "Revisão de conversas", "Fila de aprovação" |
+| Revisão de conversas (pendentes, trecho revisado, origem do cartão) | "Revisão de conversas", "Fila de aprovação", "A revisão no painel" |
 | Telas do painel (blocos, listas, botões da linha, gaveta, selo da leitura) | "O painel do Meu dia", "Lateral do painel" |
 | Servidor e backup | "Um escritor", "Vida do servidor", "Backup diário", "Núcleo e `meu/`" |
 | Versão e atualização | "Versão e novidades", "Pacote da versão e assinatura", "Descoberta de versão nova", "Aplicar a versão nova", "A tela da atualização", "O atualizador" |
@@ -991,7 +991,7 @@ Enquanto um `aprovar` ou `tentar_de_novo` está em curso, o botão clicado mostr
 
 ## Revisão de conversas
 
-O vendedor pede ao agente para revisar as conversas do WhatsApp de um período e sugerir os atendimentos que faltam no CRM. O servidor guarda o que já foi revisado, em trechos: a segunda revisão não relê nem repropõe nada. Esta seção cobre o servidor e o CLI. O agente revisa pela skill `revisar-conversas`; a faixa do painel vem depois. Só WhatsApp nesta versão: a tabela tem a coluna `canal` para o e-mail usar depois, e as rotas recusam outro canal.
+O vendedor pede ao agente para revisar as conversas do WhatsApp de um período e sugerir os atendimentos que faltam no CRM. O servidor guarda o que já foi revisado, em trechos: a segunda revisão não relê nem repropõe nada. Esta seção cobre o servidor e o CLI; o que o painel mostra está em "A revisão no painel". O agente revisa pela skill `revisar-conversas`. Só WhatsApp nesta versão: a tabela tem a coluna `canal` para o e-mail usar depois, e as rotas recusam outro canal.
 
 ### As peças
 
@@ -1114,7 +1114,7 @@ Cada item de `conversas` é `ConversaPendente`:
 
 ### O que o painel recebe
 
-O painel ainda não desenha a revisão, mas os dados já vêm nas respostas que ele lê:
+O painel desenha a revisão com o que já vem nas respostas que ele lê, sem rota própria (seção "A revisão no painel"):
 
 - `CartaoVisto` (`GET /api/escritas/:id` e `erro.atual`) leva `origem`, para os dois leitores.
 - O item do WhatsApp em Responder e em Esperando cliente leva `revisao: RevisaoDaConversa | null`, a marca da conversa pelo JID: `{ revisada_em, desfecho, escrita_id, de, ate }`. Ela não tira a conversa do bloco. O item de e-mail não tem o campo.
@@ -1169,6 +1169,37 @@ Toda gaveta do painel é a mesma `Gaveta` (`telas/Gaveta.tsx`): flutua à direit
 - **Rodapé** (`RodapeDaGaveta`), colado na borda de baixo: as ações do item, todas da mesma altura (44 px no celular, 36 px no computador). A principal vai por último, à direita; o que tira o item ou desiste (Descartar, Remover, Não é cliente, Ignorar por 7 dias, Cancelar, Voltar) fica no canto esquerdo. Gaveta sem ação própria (compromisso, itens ignorados, cartão que já saiu da aprovação, conta nova antes de escolher o provedor) tem só Fechar, em contorno, à direita (`BotaoFechar`).
 
 A gaveta que carrega ou não abre (`GavetaCarregando`) mostra o título, "Abrindo ..." ou o erro no corpo e Fechar no rodapé. A da tarefa usa o mesmo arranjo da linha: Descartar à esquerda, Adiar 1 dia com a seta (3 dias, 7 dias, Escolher outra data) e Concluir à direita; com Concluir ou outra data aberto, os campos vão para o fim do corpo e o rodapé mostra só os botões do passo (Cancelar à esquerda; Concluir sem próximo passo e Concluir e criar o próximo, ou Adiar). A da conta de e-mail tem Remover à esquerda e Desconectar e Testar à direita, e os dias que a coleta lê se salvam com Salvar, como o nome. Esc e clique no véu fecham, menos com uma edição por salvar. Abre uma gaveta por vez, e abrir uma fecha o aviso que estava na tela. A gaveta larga, de até 1200 px, é a da lista dos itens ignorados.
+
+### A revisão no painel
+
+O painel mostra de onde saiu o texto de um cartão e até onde o agente revisou uma conversa. As frases e os casos são funções puras em `nucleo/painel/revisao.ts`, e as datas saem no fuso de Brasília (`periodo` e `momento`, em `nucleo/painel/tempo.ts`).
+
+**A origem do cartão.** O cartão com `origem` ganha, na ficha da gaveta, a linha Origem depois de Redigido: "Conversa do WhatsApp, de 3 a 4 de dezembro" (num dia só, "de 4 de dezembro"; em dois meses, "de 30 de novembro a 2 de dezembro"), com o botão Ver conversa embaixo da frase. Cartão sem origem não tem a linha. Na edição, a linha fica só para ler, embaixo dos campos, e Ver conversa segue valendo.
+
+Ver conversa troca o conteúdo da própria gaveta do cartão pela conversa: título com o cliente, apoio com a frase da origem, a faixa de Anterior e Próximo parada (como na edição), e no rodapé Voltar ao cartão no canto esquerdo e Fechar à direita. Não abre segunda gaveta: o painel tem uma gaveta por vez, e a troca dentro dela guarda a edição aberta e o lugar do cartão na fila ("2 de 4"), porque o cartão continua sendo o item aberto no Meu dia. Fechar a gaveta e abri-la de novo volta ao cartão.
+
+A conversa se lê pela mesma rota da gaveta Ver conversa (`GET /api/whatsapp/conversa`, as 20 últimas), pelo JID da origem: ela não precisa estar em Responder. A gaveta mostra só as mensagens do trecho, do instante da primeira ao da última, os extremos inclusive (`trechoNaLeitura`), com "As mensagens que o agente leu para redigir o cartão." no alto. Quando o trecho não cabe nas 20 últimas, ela diz isso numa frase e não mostra mensagem de fora dele:
+
+| Caso | A gaveta |
+|---|---|
+| O trecho inteiro nas 20 últimas | as mensagens do trecho |
+| Só o fim do trecho nas 20 últimas | as que vieram, e "As primeiras mensagens deste trecho são mais antigas que as 20 últimas da conversa e não aparecem aqui." |
+| O trecho todo antes das 20 últimas | "As mensagens deste trecho são mais antigas que as 20 últimas da conversa, e a Secretária mostra só as 20 últimas." |
+| As 20 últimas cobrem o trecho, e nenhuma cai nele | "O WhatsApp desta máquina não tem mais as mensagens deste trecho." |
+| Conversa vazia, erro da leitura | a frase da conversa vazia; o erro, com Tentar de novo no rodapé |
+
+**A faixa da revisão.** Na gaveta Ver conversa do WhatsApp, em Responder e em Esperando cliente, o item com `revisao` de desfecho `cartao` ou `ja_no_crm` ganha uma faixa no alto do corpo, acima das mensagens. A gaveta abre rolada até a mensagem mais nova, então a faixa fica presa no alto do corpo e as mensagens passam embaixo dela. Ela diz até a última mensagem revisada (`revisao.ate.em`), não quando o agente revisou:
+
+| Revisão | A faixa |
+|---|---|
+| `cartao`, com o cartão na Fila de aprovação | "O agente revisou até 4 de dezembro às 8h40. Ele redigiu um cartão, que espera você na Fila de aprovação." e Ver o texto, que abre a gaveta do cartão no lugar da conversa |
+| `cartao`, com o cartão fora da fila | "O agente revisou até 4 de dezembro às 8h40. Você já aprovou ou descartou o cartão que ele redigiu." Sem botão |
+| `ja_no_crm` | "O agente revisou até 4 de dezembro às 8h40. O atendimento já estava no CRM." |
+| `nada_a_registrar`, ou sem revisão | sem faixa |
+
+O painel sabe do cartão só pela fila do Meu dia (`aprovar`, os cartões em `rascunho`, `falhou` e `falhou_incerto`). Fora dela, o cartão foi aprovado (gravado ou gravando) ou descartado, e a faixa não diz qual dos dois: para dizer, a tela teria de buscar o cartão em `GET /api/escritas/:id` a cada conversa aberta. O cartão que o agente retirou não aparece aqui, porque ele não conta na marca da conversa.
+
+As listas não ganham coluna nem selo da revisão. O servidor de cenas mostra os estados com `?cena=tudo-conectado&crm=cheio&conversas=cheio&fila=cheio` (`MEU_DIA_DE_EXEMPLO.revisaoDeConversas`): em Responder, a conversa do cliente 9201 com o cartão na fila, a do 9206 já no CRM, a do 9211 com o cartão decidido e a do 9209 sem faixa; na fila, o cartão do 9201 com o trecho nas 20 últimas e o do 9212 com o trecho antes delas.
 
 ## Backup diário
 

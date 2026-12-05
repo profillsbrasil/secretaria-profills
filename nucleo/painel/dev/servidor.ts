@@ -19,8 +19,10 @@
  * a leitura sem nenhuma. Escolher o cliente, ignorar, criar tarefa, abrir a conversa e a mensagem em quarentena
  * respondem às rotas de verdade, sobre as conversas de mentira de `conversas.ts`. A conversa responde erro com
  * `&falha=1`, como o wacli que falha, e com o WhatsApp fora de `conectado`.
- * `&fila=cheio` põe três cartões na fila de aprovação, e `&email=cheio`, uma conversa de e-mail em Responder,
+ * `&fila=cheio` põe quatro cartões na fila de aprovação, e `&email=cheio`, uma conversa de e-mail em Responder,
  * para ver as gavetas deles (`extras.ts`). Decidir um cartão responde erro: as rotas de escrita não existem aqui.
+ * Com `&conversas=cheio`, cinco conversas têm revisão do agente (`REVISOES` em `conversas.ts`); junto de
+ * `&fila=cheio`, dois cartões da fila saíram dessas revisões e mostram a origem.
  */
 import {
   TIPOS_DE_IGNORADO,

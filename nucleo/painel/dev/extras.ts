@@ -2,11 +2,13 @@ import { instante, textoExterno, type EmailParaOPainel, type IdContaEmail, type 
 import type { CartaoVisto, ResumoDaEscrita } from "../../escritas";
 import type { MeuDia } from "../../tarefas";
 import { cartao, compromisso, resumo } from "../fixtures-da-fila";
+import { origemDeMentira } from "./conversas";
 
 /**
  * O que o servidor de desenvolvimento não tem de verdade: cartões na fila de aprovação (`&fila=cheio`)
- * e uma conversa de e-mail em Responder (`&email=cheio`). Só para ver as gavetas; decidir um cartão
- * responde erro, porque as rotas de escrita não existem aqui.
+ * e uma conversa de e-mail em Responder (`&email=cheio`). O primeiro e o quarto cartão saíram da revisão
+ * de uma conversa de mentira (`origemDeMentira`), e o quarto, de mensagens mais antigas que as 20 últimas.
+ * Só para ver as gavetas; decidir um cartão responde erro, porque as rotas de escrita não existem aqui.
  */
 
 const CONTA = { id: "11111111-1111-4111-8111-111111111111" as IdContaEmail, rotulo: "Profills" };
@@ -15,8 +17,9 @@ const ID_DO_EMAIL = "entrada-1";
 function cartoesDaFila(agora: Instante): CartaoVisto[] {
   const criadaEm = instante(new Date(Date.parse(agora) - 12 * 60_000));
   const base = { criadaEm, atualizadaEm: criadaEm };
+  const revisado = (id: string) => ({ ...base, id, origem: origemDeMentira(id, agora) });
   return [
-    cartao({ ...base, id: "0b0e6f0e-1c1c-4c1c-9c1c-000000000001" }),
+    cartao(revisado("0b0e6f0e-1c1c-4c1c-9c1c-000000000001")),
     cartao({
       ...base,
       id: "0b0e6f0e-1c1c-4c1c-9c1c-000000000002",
@@ -26,6 +29,11 @@ function cartoesDaFila(agora: Instante): CartaoVisto[] {
       cliente: { id: 9202, conferido: true, nome: textoExterno("Construtora Canário"), cidade: textoExterno("Curitiba") },
     }),
     compromisso({ cliente_id: 9203, titulo: "Visita ao galpão novo", inicio: "2026-12-07 10:00", fim: "2026-12-07 11:00" }, { ...base, id: "0b0e6f0e-1c1c-4c1c-9c1c-000000000003", cliente: { id: 9203, conferido: true, nome: textoExterno("Metalúrgica Sabiá"), cidade: null } }),
+    cartao({
+      ...revisado("0b0e6f0e-1c1c-4c1c-9c1c-000000000004"),
+      dados: { cliente_id: 9212, assunto: "Orçamento de telha sanduíche", status: "Concluído", descricao: "Cliente pediu 400 m² de telha de 30 mm. Orçamento prometido para o dia seguinte." },
+      cliente: { id: 9212, conferido: true, nome: textoExterno("CANARIO Cliente 9212"), cidade: textoExterno("Curitiba") },
+    }),
   ];
 }
 

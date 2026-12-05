@@ -11,12 +11,12 @@ import { LinhaDaTarefa } from "./AcoesDaTarefa";
 import { FiltroPorCanal, LinhaDoItem, NaoClientes, acoesDaConversaNaGaveta } from "./MeuDia";
 import { LinhaDoIgnorado } from "./GavetaDosIgnorados";
 import { MioloDoCartao, type PropsDoMiolo } from "./GavetaDoCartao";
-import { ConteudoDaConversa, MensagemDaConversa, useEscolhaDoCliente, type LeituraDaConversa } from "./GavetasDasConversas";
+import { ConteudoDaConversa, ConteudoDoTrecho, MensagemDaConversa, useEscolhaDoCliente, type FilaNaConversa, type LeituraDaConversa } from "./GavetasDasConversas";
 import type { FilaDeAprovacao } from "./useFila";
 import { ConteudoDoLerEmail, LerEmail, UmEmail } from "./LerEmail";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
-import type { EmailParaOPainel, IdContaEmail, ItemDeEsperandoDeEmail, ItemDeResponderDeEmail, ItemDeResponderDoWhatsapp as ItemDeResponder, MensagemParaLer } from "../../dominio";
+import type { EmailParaOPainel, IdContaEmail, ItemDeEsperandoDeEmail, ItemDeResponderDeEmail, ItemDeResponderDoWhatsapp as ItemDeResponder, MensagemParaLer, RevisaoDaConversa, Trecho } from "../../dominio";
 import { propostaAberta, textoExterno, type Instante as InstanteDoCrm } from "../../dominio";
 import type { ItemDoDia } from "../meu-dia";
 import { apoioDoCartao, portaoDoCrm, tituloDoCartao, type PortaoDoCrm } from "../aprovar";
@@ -47,6 +47,8 @@ const nota: Nota = { id: 1, tarefaId: "t1", texto: `${ATAQUE}\nsegunda linha`, a
 
 const fila: FilaDeAprovacao = { pedido: null, portao: null, abertos: new Map(), ver: () => {}, marcarAberto: () => {}, decidir: async () => null, editar: async () => null };
 const acoes = { fila, ocupado: false, verTarefa: () => {}, verCompromisso: () => {}, criarTarefa: () => {}, ignorar: () => {}, desfazer: () => {}, escolherCliente: () => {}, desfazerNaoCliente: () => {}, trocarCliente: () => {}, verConversa: () => {}, naoCliente: () => {}, verEmail: () => {} };
+/** Nenhum cartão na fila: a conversa sem revisão não tem faixa. */
+const SEM_FILA: FilaNaConversa = { naFila: new Set(), verCartao: () => {} };
 const executor = { ocupado: false, aviso: null, executar: async () => true, avisar: () => {}, fecharAviso: () => {} };
 
 /** Só os links que o próprio painel monta, para a tela da tarefa, podem existir no HTML. */
@@ -60,7 +62,7 @@ function ConversaComEscolha({ item }: { item: ItemDeResponder }) {
   const leitura: LeituraDaConversa = { tipo: "lida", mensagens: [], ilegiveis: 0, retidasComErro: [] };
   return (
     <Sheet open>
-      <ConteudoDaConversa item={item} leitura={leitura} foraDoAr={null} tentarDeNovo={() => {}} acoes={acoesDaConversaNaGaveta(item, acoes)} escolha={escolha} />
+      <ConteudoDaConversa item={item} leitura={leitura} foraDoAr={null} tentarDeNovo={() => {}} acoes={acoesDaConversaNaGaveta(item, acoes)} fila={SEM_FILA} escolha={escolha} />
     </Sheet>
   );
 }
@@ -201,7 +203,7 @@ describe("texto de tarefa e nota sai como texto", () => {
   });
 
   describe("conversas do WhatsApp", () => {
-    const conversa = { canal: "whatsapp" as const, conversa: "5541999990001@s.whatsapp.net", telefone: "+5541999990001", desde: ISO as InstanteDoCrm, novas: 1, em_quarentena: false, mensagens_em_quarentena: [] as string[] };
+    const conversa = { canal: "whatsapp" as const, conversa: "5541999990001@s.whatsapp.net", telefone: "+5541999990001", desde: ISO as InstanteDoCrm, novas: 1, em_quarentena: false, mensagens_em_quarentena: [] as string[], revisao: null };
     const doCliente = (extra: Partial<ItemDeResponder> = {}): ItemDoDia => ({
       tipo: "responder",
       chave: "conversa:+5541999990001",
@@ -363,10 +365,10 @@ describe("texto de tarefa e nota sai como texto", () => {
     describe("a gaveta Ver conversa", () => {
       const item = (doCliente() as Extract<ItemDoDia, { tipo: "responder" }>).conversa as ItemDeResponder;
       const mensagem = (id: string, extra: Partial<MensagemParaLer>): MensagemParaLer => ({ id, em: ISO as InstanteDoCrm, daConta: false, especie: "texto", midia: null, texto: "Tem telha de 30 mm?", semTexto: null, sinais: [], ...extra });
-      const desenharGaveta = (leitura: LeituraDaConversa, foraDoAr: "whatsapp_desconectado" | null = null, conversa: ItemDeResponder = item) =>
+      const desenharGaveta = (leitura: LeituraDaConversa, foraDoAr: "whatsapp_desconectado" | null = null, conversa: ItemDeResponder = item, fila: FilaNaConversa = SEM_FILA) =>
         renderToStaticMarkup(
           <Sheet open>
-            <ConteudoDaConversa item={conversa} leitura={leitura} foraDoAr={foraDoAr} tentarDeNovo={() => {}} acoes={ACOES_DA_CONVERSA} />
+            <ConteudoDaConversa item={conversa} leitura={leitura} foraDoAr={foraDoAr} tentarDeNovo={() => {}} acoes={ACOES_DA_CONVERSA} fila={fila} />
           </Sheet>,
         );
 
@@ -415,6 +417,48 @@ describe("texto de tarefa e nota sai como texto", () => {
         expect(doRodape(item)).toEqual(["Ignorar por 7 dias (outline)", "Criar tarefa (default)"]);
         const semCliente = (ambigua() as Extract<ItemDoDia, { tipo: "responder" }>).conversa as ItemDeResponder;
         expect(doRodape(semCliente)).toEqual(["Ignorar por 7 dias (outline)", "Não é cliente (outline)"]);
+      });
+
+      describe("a faixa da revisão", () => {
+        const revisao = (extra: Partial<RevisaoDaConversa>): RevisaoDaConversa => ({
+          revisada_em: "2026-11-11T12:30:00.000Z" as InstanteDoCrm,
+          desfecho: "cartao",
+          escrita_id: "cartao-1",
+          de: { id: "a", em: "2026-11-10T10:00:00.000Z" as InstanteDoCrm },
+          ate: { id: "b", em: "2026-11-10T11:40:00.000Z" as InstanteDoCrm },
+          ...extra,
+        });
+        const lida: LeituraDaConversa = { tipo: "lida", mensagens: [mensagem("a", {})], ilegiveis: 0, retidasComErro: [] };
+        const comRevisao = (extra: Partial<RevisaoDaConversa> | null, naFila: readonly string[] = []) =>
+          desenharGaveta(lida, null, { ...item, revisao: extra === null ? null : revisao(extra) }, { naFila: new Set(naFila), verCartao: () => {} });
+        const botoes = (html: string) => acoesDe(html.slice(html.indexOf("<header"), html.indexOf("<footer")));
+
+        test("cartão na fila: até onde o agente revisou, o que saiu, e Ver o texto, acima das mensagens", () => {
+          const html = comRevisao({}, ["cartao-1"]);
+          const frase = "O agente revisou até 10 de novembro às 8h40. Ele redigiu um cartão, que espera você na Fila de aprovação.";
+          expect(html).toContain(frase);
+          expect(html.indexOf(frase)).toBeLessThan(html.indexOf("Últimas mensagens"));
+          expect(botoes(html)).toEqual(["Ver o texto (outline)"]);
+        });
+
+        test("cartão que já saiu da fila: diz que foi decidido, sem botão", () => {
+          const html = comRevisao({}, ["outro"]);
+          expect(html).toContain("O agente revisou até 10 de novembro às 8h40. Você já aprovou ou descartou o cartão que ele redigiu.");
+          expect(botoes(html)).toEqual([]);
+        });
+
+        test("já estava no CRM: a frase, sem botão", () => {
+          const html = comRevisao({ desfecho: "ja_no_crm", escrita_id: null });
+          expect(html).toContain("O agente revisou até 10 de novembro às 8h40. O atendimento já estava no CRM.");
+          expect(botoes(html)).toEqual([]);
+        });
+
+        test("nada a registrar e conversa sem revisão: nenhuma faixa", () => {
+          for (const html of [comRevisao({ desfecho: "nada_a_registrar", escrita_id: null }, ["cartao-1"]), comRevisao(null, ["cartao-1"])]) {
+            expect(html).not.toContain("O agente revisou");
+            expect(botoes(html)).toEqual([]);
+          }
+        });
       });
 
       test("o número sem cliente aparece pelo telefone, e o título é o da linha", () => {
@@ -899,6 +943,7 @@ describe("a fila de aprovação na tela", () => {
       aoSalvar: () => {},
       aoMudarCampo: () => {},
       aoDecidir: () => {},
+      aoVerConversa: () => {},
       ...extra,
     });
     const gaveta = (extra: Partial<PropsDoMiolo> = {}) =>
@@ -1067,6 +1112,79 @@ describe("a fila de aprovação na tela", () => {
       const html = gaveta({ edicao: { valores: { assunto: `<b>x</b> "a"`, descricao: "linha 1\nlinha 2" }, erro: null } });
       expect(html).toContain("&lt;b&gt;x&lt;/b&gt; &quot;a&quot;");
       expect(html).not.toContain("<b>");
+    });
+
+    describe("a origem do cartão", () => {
+      const ORIGEM: Trecho = {
+        canal: "whatsapp",
+        conversa: "5541999990001@s.whatsapp.net",
+        primeira: { id: "3EB0A", em: "2026-11-12T13:00:00.000Z" as Instante },
+        ultima: { id: "3EB0B", em: "2026-11-13T11:40:00.000Z" as Instante },
+      };
+      const rotulosDe = (html: string) => [...html.matchAll(/<dt[^>]*>([^<]+)<\/dt>/g)].map((m) => m[1]);
+      const editando = { valores: { assunto: "CANARIO assunto do atendimento", descricao: "CANARIO primeira linha\nCANARIO segunda linha" }, erro: null };
+
+      test("com origem: a linha Origem depois de Redigido, por extenso, e Ver conversa", () => {
+        const html = gaveta({ cartao: cartao({ origem: ORIGEM }) });
+        expect(rotulosDe(html).slice(-2)).toEqual(["Redigido", "Origem"]);
+        expect(html).toContain("Conversa do WhatsApp, de 12 a 13 de novembro");
+        expect(ordem(html)).toEqual(["Ver conversa (outline)", "Descartar (outline)", "Editar (outline)", "Aprovar (default)"]);
+      });
+
+      test("sem origem: nem a linha nem o botão", () => {
+        const html = gaveta();
+        expect(rotulosDe(html)).not.toContain("Origem");
+        expect(html).not.toContain("Ver conversa");
+      });
+
+      test("na edição, a origem fica só para ler: os mesmos campos de antes, e a linha como texto", () => {
+        const sem = gaveta({ edicao: editando });
+        const com = gaveta({ cartao: cartao({ origem: ORIGEM }), edicao: editando });
+        const campos = (html: string) => html.match(/<(input|textarea) /g)?.length ?? 0;
+        expect(campos(com)).toBe(campos(sem));
+        expect(rotulosDe(com)).toContain("Origem");
+        expect(com).toContain("Conversa do WhatsApp, de 12 a 13 de novembro");
+      });
+
+      describe("a conversa aberta do cartão", () => {
+        const mensagem = (id: string, em: string, extra: Partial<MensagemParaLer> = {}): MensagemParaLer => ({ id, em: em as InstanteDoCrm, daConta: false, especie: "texto", midia: null, texto: `CANARIO texto ${id}`, semTexto: null, sinais: [], ...extra });
+        const trecho = (leitura: LeituraDaConversa) =>
+          renderToStaticMarkup(
+            <Sheet open>
+              <ConteudoDoTrecho origem={ORIGEM} quem="CANARIO Cliente 9201" leitura={leitura} tentarDeNovo={() => {}} passo={null} voltar={() => {}} />
+            </Sheet>,
+          );
+
+        test("só as mensagens do trecho, com o cliente no título e a origem no apoio; Voltar ao cartão à esquerda e Fechar", () => {
+          const html = trecho({
+            tipo: "lida",
+            ilegiveis: 0,
+            retidasComErro: [],
+            mensagens: [mensagem("antes", "2026-11-12T10:00:00.000Z"), mensagem("3EB0A", "2026-11-12T13:00:00.000Z"), mensagem("3EB0B", "2026-11-13T11:40:00.000Z", { daConta: true }), mensagem("depois", "2026-11-14T10:00:00.000Z")],
+          });
+          expect(html).toContain(">CANARIO Cliente 9201</h2>");
+          expect(html).toContain("Conversa do WhatsApp, de 12 a 13 de novembro");
+          expect(html).toContain("As mensagens que o agente leu para redigir o cartão.");
+          expect(html).toContain("CANARIO texto 3EB0A");
+          expect(html).toContain("CANARIO texto 3EB0B");
+          expect(html).not.toContain("CANARIO texto antes");
+          expect(html).not.toContain("CANARIO texto depois");
+          expect(ordem(html)).toEqual(["Voltar ao cartão (outline)", "Fechar (outline)"]);
+        });
+
+        test("trecho mais antigo que as 20 últimas: a frase, e nenhuma mensagem de fora dele", () => {
+          const html = trecho({ tipo: "lida", ilegiveis: 0, retidasComErro: [], mensagens: [mensagem("nova", "2026-11-14T10:00:00.000Z")] });
+          expect(html).toContain("As mensagens deste trecho são mais antigas que as 20 últimas da conversa, e a Secretária mostra só as 20 últimas. Confira no WhatsApp.");
+          expect(html).not.toContain("CANARIO texto nova");
+          expect(html).not.toContain("<ol");
+        });
+
+        test("com erro: o erro e Tentar de novo, sem perder Voltar ao cartão", () => {
+          const html = trecho({ tipo: "erro", erro: { codigo: "whatsapp_resposta_inesperada", mensagem: "O WhatsApp respondeu num formato que a Secretária não conhece.", acao: "Tente de novo." } });
+          expect(html).toContain("O WhatsApp respondeu num formato que a Secretária não conhece.");
+          expect(ordem(html)).toEqual(["Voltar ao cartão (outline)", "Tentar de novo (outline)", "Fechar (outline)"]);
+        });
+      });
     });
 
     test("campos do contato, com a ordem do CRM", () => {

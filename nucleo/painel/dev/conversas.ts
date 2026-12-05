@@ -14,6 +14,8 @@ import {
   type CandidatoDeVinculo,
   type ConversaLida,
   type ConversaParaLer,
+  type RevisaoDaConversa,
+  type Trecho,
   type DadosDasConversas,
   type EscolhaDeVinculo,
   type Instante,
@@ -39,6 +41,9 @@ export type FixtureDeConversas = (typeof FIXTURES_DE_CONVERSAS)[number];
 
 const MINUTO_MS = 60_000;
 const DIA_MS = 86_400_000;
+
+/** O relógio das conversas anda de minuto em minuto: o cartão com origem e a conversa, pedidos segundos depois, veem os mesmos instantes. */
+const noMinuto = (agora: Instante) => Math.floor(Date.parse(agora) / MINUTO_MS) * MINUTO_MS;
 
 const cliente = (id: number, cidade: string | null = "Curitiba") => ({ id, nome: textoExterno(`CANARIO Cliente ${id}`), cidade: cidade === null ? null : textoExterno(cidade) });
 const candidato = (id: number): CandidatoDeVinculo => ({ ...cliente(id), uf: textoExterno("PR") });
@@ -136,9 +141,50 @@ function mensagemDeMentira(id: string, em: Instante, daConta: boolean, texto: st
 
 const NOVAS = ["Oi, conseguiu ver o orçamento?", "Preciso fechar ainda esta semana.", "Se der, me liga depois das 14h."];
 
+/**
+ * As revisões de mentira, pelo telefone. Com `&fila=cheio`, o cartão da 01 e o da 11 esperam na fila; o da 11
+ * saiu de mensagens mais antigas que as 20 últimas. O da 10 já saiu da fila. A 09 não tem faixa.
+ */
+const REVISOES: readonly { readonly telefone: string; readonly desfecho: RevisaoDaConversa["desfecho"]; readonly escrita: string | null }[] = [
+  { telefone: "+5541999990001", desfecho: "cartao", escrita: "0b0e6f0e-1c1c-4c1c-9c1c-000000000001" },
+  { telefone: "+5541999990011", desfecho: "cartao", escrita: "0b0e6f0e-1c1c-4c1c-9c1c-000000000004" },
+  { telefone: "+5541999990010", desfecho: "cartao", escrita: "0b0e6f0e-1c1c-4c1c-9c1c-000000000009" },
+  { telefone: "+5541999990006", desfecho: "ja_no_crm", escrita: null },
+  { telefone: "+5541999990009", desfecho: "nada_a_registrar", escrita: null },
+];
+
+/** O trecho revisado: do começo da conversa até o vendedor dizer que manda o orçamento. */
+function trechoDaSemente(semente: Semente, agora: Instante): Trecho {
+  const mensagens = conversaDaSemente(semente, agora, Number.POSITIVE_INFINITY).mensagens;
+  const achar = (id: string) => {
+    const mensagem = mensagens.find((lida) => lida.id === id)!;
+    return { id, em: mensagem.em };
+  };
+  return { canal: "whatsapp", conversa: semente.lida.conversa, primeira: achar("3EB0DEV0000001"), ultima: achar("3EB0DEV0000005") };
+}
+
+function revisoesDeMentira(agora: Instante): Map<string, RevisaoDaConversa> {
+  const porTelefone = new Map(sementes(agora).map((semente) => [semente.lida.telefone, semente] as const));
+  return new Map(
+    REVISOES.map(({ telefone, desfecho, escrita }) => {
+      const semente = porTelefone.get(telefone)!;
+      const trecho = trechoDaSemente(semente, agora);
+      const revisao: RevisaoDaConversa = { revisada_em: instante(new Date(Date.parse(trecho.ultima.em) + 30 * MINUTO_MS)), desfecho, escrita_id: escrita, de: trecho.primeira, ate: trecho.ultima };
+      return [semente.lida.conversa, revisao] as const;
+    }),
+  );
+}
+
+/** A origem do cartão de mentira que saiu de uma revisão, ou `null`. */
+export function origemDeMentira(escritaId: string, agora: Instante): Trecho | null {
+  const revisada = REVISOES.find(({ escrita }) => escrita === escritaId);
+  const semente = revisada === undefined ? undefined : sementes(agora).find(({ lida }) => lida.telefone === revisada.telefone);
+  return semente === undefined ? null : trechoDaSemente(semente, agora);
+}
+
 /** As últimas mensagens da semente, como a rota de verdade as devolve: no máximo 20, da mais antiga para a mais nova. */
-function conversaDaSemente(semente: Semente, agora: Instante): ConversaParaLer {
-  const agoraMs = Date.parse(agora);
+function conversaDaSemente(semente: Semente, agora: Instante, limite = 20): ConversaParaLer {
+  const agoraMs = noMinuto(agora);
   const situacao = semente.situacao(agoraMs);
   if (situacao.tipo !== "responder" && situacao.tipo !== "esperando") return { conversa: semente.lida.conversa, mensagens: [], ilegiveis: 0 };
   const desde = Date.parse(situacao.desde);
@@ -152,7 +198,7 @@ function conversaDaSemente(semente: Semente, agora: Instante): ConversaParaLer {
   const comuns = Array.from({ length: Math.max(0, situacao.novas - retidas.length) }, (_, indice) =>
     mensagemDeMentira(`3EB0DEV01${String(indice).padStart(5, "0")}`, instante(new Date(desde + indice * MINUTO_MS)), false, NOVAS[indice] ?? `Mensagem ${indice + 1} do cliente.`),
   );
-  const mensagens = [...comecoDaConversa(desde), ...retidas, ...comuns].sort((a, b) => a.em.localeCompare(b.em)).slice(-20);
+  const mensagens = [...comecoDaConversa(desde), ...retidas, ...comuns].sort((a, b) => a.em.localeCompare(b.em)).slice(-limite);
   return { conversa: semente.lida.conversa, mensagens, ilegiveis: situacao.tem_ilegiveis ? 1 : 0 };
 }
 
@@ -186,7 +232,7 @@ export function criarConversasDeMentira(fixture: FixtureDeConversas | null): Con
       : sementes(agora).flatMap(({ lida, situacao, contaFalou }): ConversaLida[] => {
           const telefone = lerTelefone(lida.telefone);
           if (telefone === null) return [];
-          const agoraMs = Date.parse(agora);
+          const agoraMs = noMinuto(agora);
           const atual = situacao(agoraMs);
           return [{ ...lida, telefone, situacao: atual, ultimaMensagemEm: atual.tipo === "nada" ? agora : atual.desde, contaFalouEm: contaFalou?.(agoraMs) ?? null }];
         });
@@ -196,7 +242,7 @@ export function criarConversasDeMentira(fixture: FixtureDeConversas | null): Con
     const base = new Map(fixture === "vazio" ? [] : sementes(agora).map(({ vinculo }) => [vinculo.chave, vinculo] as const));
     for (const [chave, vinculo] of vinculos) base.set(chave, vinculo);
     for (const [chave, marca] of marcas) if (marca.ate <= diaEm(agora)) marcas.delete(chave);
-    return { leitura: { lidoEm: lidaPelaPrimeiraVez.em, itens: itens(agora), cortado: false }, vinculos: base, ignoradas: [...marcas.values()] };
+    return { leitura: { lidoEm: lidaPelaPrimeiraVez.em, itens: itens(agora), cortado: false }, vinculos: base, ignoradas: [...marcas.values()], revisoes: fixture === "vazio" ? new Map() : revisoesDeMentira(agora) };
   };
 
   const vinculoAtual = (telefone: string, agora: Instante) => dados(agora)?.vinculos.get(telefone) ?? null;
@@ -246,7 +292,7 @@ export function criarConversasDeMentira(fixture: FixtureDeConversas | null): Con
     mensagem(conversa, id, agora) {
       const achada = MENSAGENS[id];
       if (achada === undefined) return falha("nao_encontrado", "Esta mensagem não está no espelho.");
-      return ok({ id, conversa, daConta: false, em: instante(new Date(Date.parse(agora) - achada.minutosAtras * MINUTO_MS)), sinais: achada.sinais, texto: achada.texto });
+      return ok({ id, conversa, daConta: false, em: instante(new Date(noMinuto(agora) - achada.minutosAtras * MINUTO_MS)), sinais: achada.sinais, texto: achada.texto });
     },
     conversa(conversa, agora) {
       const semente = fixture === "vazio" ? undefined : sementes(agora).find(({ lida }) => lida.conversa === conversa);
