@@ -19,7 +19,7 @@ import { Sheet } from "@/components/ui/sheet";
 import type { EmailParaOPainel, IdContaEmail, ItemDeEsperandoDeEmail, ItemDeResponderDeEmail, ItemDeResponderDoWhatsapp as ItemDeResponder, MensagemParaLer, RevisaoDaConversa, Trecho } from "../../dominio";
 import { propostaAberta, textoExterno, type Instante as InstanteDoCrm } from "../../dominio";
 import type { ItemDoDia } from "../meu-dia";
-import { apoioDoCartao, portaoDoCrm, tituloDoCartao, type PortaoDoCrm } from "../aprovar";
+import { apoioDoCartao, portaoDoCrm, type PortaoDoCrm } from "../aprovar";
 import { AGORA, CLIENTE_CONFERIDO, HASH, cartao, compromisso, resumo } from "../fixtures-da-fila";
 import type { ResumoDaEscrita } from "../../escritas";
 
@@ -832,7 +832,7 @@ describe("a fila de aprovação na tela", () => {
   const ordem = (html: string) => botoesDe(html).map((botao) => `${botao.texto} (${botao.variante})`);
   /** O motivo escrito ao lado de Aprovar, ou `null`. */
   const motivoDe = (html: string) => /<span id="motivo-[^"]*"[^>]*>([^<]*)<\/span>/.exec(html)?.[1] ?? null;
-  const itemDe = (r: ResumoDaEscrita): ItemDoDia => ({ tipo: "aprovar", chave: `escrita:${r.id}`, escrita: r, titulo: tituloDoCartao(r), apoio: apoioDoCartao(r, AGORA) });
+  const itemDe = (r: ResumoDaEscrita): ItemDoDia => ({ tipo: "aprovar", chave: `escrita:${r.id}`, escrita: r, apoio: apoioDoCartao(r, AGORA) });
   const naLinha = (r: ResumoDaEscrita, fila: Partial<FilaDeAprovacao> = {}) =>
     renderToStaticMarkup(<LinhaDoItem item={itemDe(r)} hoje={HOJE} executor={executor} acoes={{ ...acoes, fila: { ...acoes.fila, ...fila } }} />);
   const DESCONECTADO = portaoDoCrm({ fase: "desconectado" }) as PortaoDoCrm;

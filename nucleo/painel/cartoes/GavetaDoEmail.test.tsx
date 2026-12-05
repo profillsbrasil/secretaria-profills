@@ -27,7 +27,7 @@ describe("gaveta da conta com o servidor em espera", () => {
   test("mostra a hora da próxima tentativa e segura Conectar até lá", () => {
     const html = detalhe("email-servidor-em-espera", AGORA);
     expect(html).toContain("Próxima tentativa às 9h14.");
-    expect(html).toContain("Só o servidor deste e-mail não respondeu.");
+    expect(html).toContain("A Secretária não conseguiu falar com o servidor deste e-mail.");
     expect(rodape(html)).toEqual(["Remover", "Conectar (segurado)"]);
   });
 

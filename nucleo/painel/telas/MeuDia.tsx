@@ -25,6 +25,7 @@ import {
   resumoDaSincronizacao,
   rotuloDaSincronizacao,
   textoDaFaixa,
+  textoDaVolta,
   textoDoCompromisso,
   textoDoEnvio,
   textoDosIgnorados,
@@ -43,7 +44,7 @@ import {
 import { gavetasDaLista, mesmaGaveta, passoNaLista, type GavetaDoDia } from "../gaveta";
 import { seloDaLeitura } from "../leitura";
 import { hashDaRota } from "../rota";
-import { diaPorExtenso, formatarDia } from "../tarefas";
+import { diaPorExtenso } from "../tarefas";
 import {
   AVISO_DE_DESFEITO,
   AVISO_DE_NAO_CLIENTE_DESFEITO,
@@ -700,8 +701,8 @@ function useAcoesDoDia(hoje: Dia | null, recarregar: () => void, executor: Execu
         }
         executor.avisar({
           tom: "feito",
-          texto: `${nome} fora da lista até ${formatarDia(resposta.dados.ate, hoje ?? resposta.dados.ate)}.`,
-          detalhe: "Volta sozinho depois disso, se ainda estiver pendente.",
+          texto: `${nome} saiu da lista e ${textoDaVolta(resposta.dados.ate, hoje ?? resposta.dados.ate)}.`,
+          detalhe: "Só volta se ainda estiver pendente.",
           desfazer: () => desfazer(alvo, null),
         });
       }),

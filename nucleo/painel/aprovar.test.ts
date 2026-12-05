@@ -30,25 +30,13 @@ import {
   portaoDoCrm,
   selosDoCartao,
   sinaisDoCartao,
-  tituloDoCartao,
   valoresDaEdicao,
   vistaDoBotao,
 } from "./aprovar";
 import { AGORA, CLIENTE_CONFERIDO, HASH, cartao, compromisso, resumo } from "./fixtures-da-fila";
 import type { CartaoVisto, EstadoDaEscrita, ResumoDaEscrita } from "../escritas";
 
-describe("título e apoio da linha", () => {
-  test("as três ações, com o nome do cliente", () => {
-    expect(tituloDoCartao(resumo())).toBe("Registrar atendimento · CANARIO Cliente 9201");
-    expect(tituloDoCartao(resumo({ tool: "criar_compromisso" }))).toBe("Criar compromisso · CANARIO Cliente 9201");
-    expect(tituloDoCartao(resumo({ tool: "criar_contato" }))).toBe("Criar contato · CANARIO Cliente 9201");
-  });
-
-  test("sem cliente, só a ação; por conferir, o número do cliente", () => {
-    expect(tituloDoCartao(resumo({ tool: "criar_compromisso", cliente: null }))).toBe("Criar compromisso");
-    expect(tituloDoCartao(resumo({ tool: "criar_contato", cliente: { id: 9202, conferido: false } }))).toBe("Criar contato · cliente nº 9202");
-  });
-
+describe("apoio da linha", () => {
   test("o apoio diz quando o agente redigiu, com o momento de Brasília", () => {
     expect(apoioDoCartao(resumo(), AGORA)).toBe("Redigido pelo agente hoje às 9h12");
     expect(apoioDoCartao(resumo(), new Date("2026-11-16T15:00:00.000Z"))).toBe("Redigido pelo agente 14 de novembro às 9h12");

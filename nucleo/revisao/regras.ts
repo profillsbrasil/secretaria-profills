@@ -3,6 +3,7 @@ import {
   diaEm,
   diasEntre,
   ehConteudo,
+  ESCOLHER_O_CLIENTE_NO_PAINEL,
   falha,
   inicioDoDia,
   lerDia,
@@ -243,18 +244,18 @@ export function classificarConversa(telefone: Telefone | null, vinculo: VinculoD
   }
 }
 
+/** O que falta para a conversa ter cliente, com o passo do agente em cada caso. */
+const PASSO_SEM_CLIENTE = {
+  ambiguo: ESCOLHER_O_CLIENTE_NO_PAINEL,
+  sem_consulta: "A Secretária ainda não consultou este número no CRM. Rode `bun secretaria sincronizar` e tente de novo.",
+  sem_telefone: "A Secretária não sabe o número desta conversa e, sem ele, não acha o cliente. Avise o vendedor para conferir a conversa no WhatsApp.",
+} as const;
+
 /** Marcar e propor com origem pedem uma conversa com cliente: a mesma regra da lista, sem a marca de ignorada. */
 export function clienteParaRevisar(telefone: Telefone | null, vinculo: VinculoDeContato | undefined): Resultado<ClienteDoVinculo> {
   const classe = classificarConversa(telefone, vinculo, false);
   if (classe.tipo === "revisar") return ok(classe.cliente);
-  if (classe.tipo === "escolher") {
-    return falha(
-      "vinculo_pendente",
-      classe.motivo === "sem_consulta"
-        ? "A Secretária ainda não consultou este número no CRM. Rode `bun secretaria sincronizar` e tente de novo."
-        : "Esta conversa ainda não tem cliente escolhido. O vendedor escolhe no painel.",
-    );
-  }
+  if (classe.tipo === "escolher") return falha("vinculo_pendente", PASSO_SEM_CLIENTE[classe.motivo]);
   return falha("conversa_sem_cliente");
 }
 

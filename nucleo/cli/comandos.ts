@@ -798,16 +798,16 @@ function descreverMeuDia(dia: MeuDia): string {
     `Hoje é ${dia.hoje}.`,
     ...bloco("Fazer hoje", dia.fazer_hoje),
     ...bloco("Sem data", dia.sem_data),
-    `Aprovar (${dia.aprovar.length}):`,
+    `Fila de aprovação (${dia.aprovar.length}):`,
     ...dia.aprovar.map((c) => `- ${linhaDoCartao(c)}`),
-    cabecalhoDoCrm("Compromissos de hoje", compromissos),
+    cabecalhoDoCrm("Agenda de hoje", compromissos),
     ...compromissos.itens.map((c) => `- ${c.inicio} ${c.titulo}${c.cliente === null ? "" : ` (${c.cliente.nome})`}`),
-    cabecalhoDoCrm("Propostas enviadas sem retorno", propostas),
+    cabecalhoDoCrm("Propostas abertas", propostas),
     ...propostas.itens.map(
       (p) => `- ${p.codigo} ${p.cliente.nome}: ${p.dias_desde_envio} dias${p.prazo_vencido ? ", prazo de retorno vencido" : `, prazo em ${p.prazo_retorno ?? "?"}`}${p.link === null ? "" : ` ${p.link}`}`,
     ),
     ...(propostas.itens.some((p) => p.prazo_vencido) ? [propostas.aviso] : []),
-    cabecalhoDoCrm(`Clientes sem atendimento há ${clientes.sem_atendimento_ha_dias} dias ou mais`, clientes),
+    cabecalhoDoCrm(`Sem atendimento há ${clientes.sem_atendimento_ha_dias} dias ou mais`, clientes),
     ...clientes.itens.map((c) => `- ${c.nome}${c.cidade === null ? "" : ` (${c.cidade})`}: ${c.dias_sem_atendimento === null ? "nunca atendido" : `${c.dias_sem_atendimento} dias${c.ultimo_atendimento_aproximado ? " ou mais" : ""}`}`),
     ...linhasDasConversas(dia),
     ...(dia.nao_clientes.length === 0
@@ -817,7 +817,7 @@ function descreverMeuDia(dia: MeuDia): string {
       ? []
       : [
           `Ignorados por você a pedido do vendedor (${dia.ignorados_pelo_agente.length}):`,
-          ...dia.ignorados_pelo_agente.map((i) => `- ${i.tipo === "conversa" && i.canal === "email" ? "conversa de e-mail" : i.tipo} ${i.id} ${i.codigo === null ? "" : `${i.codigo} `}${i.nome}, até ${i.ate}. Motivo: ${i.motivo}`),
+          ...dia.ignorados_pelo_agente.map((i) => `- ${i.tipo === "conversa" && i.canal === "email" ? "conversa de e-mail" : i.tipo} ${i.id} ${i.codigo === null ? "" : `${i.codigo} `}${i.nome}, volta em ${i.ate}. Motivo: ${i.motivo}`),
         ]),
     `Fontes: ${dia.fontes.map(idadeDaFonte).join("; ")}.`,
   ].join("\n");
@@ -1055,7 +1055,7 @@ const NOMES_DO_ALVO = { proposta: "Proposta", cliente: "Cliente", conversa: "Con
 function descreverIgnorar(dados: RespostaDeIgnorar): string {
   const item = `${dados.tipo === "conversa" && dados.canal === "email" ? "Conversa de e-mail" : NOMES_DO_ALVO[dados.tipo]} ${dados.id}`;
   if ("desfeito" in dados) return dados.desfeito ? `${item} de volta ao Meu dia.` : `${item} não estava ignorado.`;
-  return `${item} fora do Meu dia até ${dados.ate}. Motivo: ${dados.motivo ?? "nenhum"}`;
+  return `${item} saiu do Meu dia e volta em ${dados.ate}. Motivo: ${dados.motivo ?? "nenhum"}`;
 }
 
 interface PassoDaInstalacao {

@@ -187,7 +187,7 @@ describe("revisão de conversas: pendentes e marcar", () => {
     const lista = await pendentes(p);
     const ambigua = lista.escolher_cliente.find((c) => c.telefone === `+${TEL.doisClientes}`);
     if (ambigua === undefined) throw new Error("sem a conversa ambígua");
-    expect(await marcar(p, ambigua)).toMatchObject({ status: 409, erro: { codigo: "vinculo_pendente" } });
+    expect(await marcar(p, ambigua)).toMatchObject({ status: 409, erro: { codigo: "vinculo_pendente", mensagem: expect.stringContaining("escolher o cliente no painel") } });
     expect(await propor(p, origemDe(ambigua as unknown as Conversa))).toMatchObject({ status: 409, erro: { codigo: "vinculo_pendente" } });
     const semCliente = await envelope(p.agente("/api/revisao/marcar", comCorpo({ canal: "whatsapp", conversa: jid(TEL.semCliente), primeira: "3EB0CANARIO9999", ultima: "3EB0CANARIO9999", desfecho: "nada_a_registrar" })));
     expect(semCliente).toMatchObject({ status: 409, erro: { codigo: "conversa_sem_cliente" } });

@@ -1003,13 +1003,13 @@ describe("e-mail na linha discreta, no rodapé e no resumo", () => {
 describe("bloco Aprovar", () => {
   const blocoAprovar = (d: MeuDia) => montarBlocos(d).find((b) => b.definicao.id === "aprovar");
 
-  test("o item leva a chave, o resumo, o título e o apoio prontos", () => {
+  test("o item leva a chave, o resumo e o apoio pronto", () => {
     const r = resumo({ confiraOCliente: true, criadaEm: "2026-11-13T12:12:00.000Z" as Instante });
     const bloco = blocoAprovar(dia({ aprovar: [r] }));
     if (bloco?.conteudo.leitura !== "lido") throw new Error("era para estar lido");
     expect(bloco.conteudo.notas).toEqual([]);
     expect(bloco.conteudo.itens).toEqual([
-      { tipo: "aprovar", chave: `escrita:${r.id}`, escrita: r, titulo: "Registrar atendimento · CANARIO Cliente 9201", apoio: "Curitiba · Redigido pelo agente hoje às 9h12" },
+      { tipo: "aprovar", chave: `escrita:${r.id}`, escrita: r, apoio: "Curitiba · Redigido pelo agente hoje às 9h12" },
     ]);
     expect(contador(bloco.conteudo)).toEqual({ texto: "1", apagado: false, falado: "1 item" });
   });

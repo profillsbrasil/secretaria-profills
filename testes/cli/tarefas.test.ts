@@ -74,8 +74,8 @@ describe("tarefas pelo CLI com o servidor no ar", () => {
     const dia = await json<MeuDia>(["meu-dia"]);
     expect(dia.dados.propostas_abertas).toMatchObject({ itens: [], lido_em: null, motivo: "crm_desconectado", prazo_dias: 30 });
     const emTexto = await rodar(dir(), ["meu-dia"]);
-    expect(emTexto.stdout).toContain("Compromissos de hoje: vazio (crm_desconectado).");
-    expect(emTexto.stdout).toContain("Clientes sem atendimento há 30 dias ou mais: vazio (crm_desconectado).");
+    expect(emTexto.stdout).toContain("Agenda de hoje: vazio (crm_desconectado).");
+    expect(emTexto.stdout).toContain("Sem atendimento há 30 dias ou mais: vazio (crm_desconectado).");
   });
 
   test("tarefa criar com --cliente-id e sem CRM: só o título fixo, com o id guardado e a tarefa não conferida", async () => {

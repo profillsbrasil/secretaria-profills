@@ -19,7 +19,7 @@ import type {
 import type { ResumoDaEscrita } from "../escritas";
 import type { AndamentoDaSincronizacao, MotivoDoPulo, ResultadoDaFonte, Sincronizacao } from "../conectores";
 import type { IgnoradoNoMeuDia, MeuDia, Tarefa } from "../tarefas";
-import { apoioDoCartao, tituloDoCartao } from "./aprovar";
+import { apoioDoCartao } from "./aprovar";
 import { apoioDeEsperando, apoioDeResponder, apoioDoEmailEmEsperando, apoioDoEmailEmResponder, nomeDoIgnoradoDeConversa, tituloDaConversa, tituloDoEmail } from "./conversas";
 import { formatarDia, idadeEmTexto, rodapeDasFontes, somarDias } from "./tarefas";
 
@@ -33,8 +33,8 @@ export type ItemDoDia =
   | { readonly tipo: "compromisso"; readonly chave: string; readonly compromisso: Compromisso }
   | { readonly tipo: "proposta"; readonly chave: string; readonly proposta: PropostaAberta }
   | { readonly tipo: "cliente"; readonly chave: string; readonly cliente: ClienteSemAtendimento }
-  /** O cartão da fila de aprovação. A chave é `escrita:<id>`; título e apoio saem prontos e nunca levam texto do payload. */
-  | { readonly tipo: "aprovar"; readonly chave: string; readonly escrita: ResumoDaEscrita; readonly titulo: string; readonly apoio: string }
+  /** O cartão da fila de aprovação. A chave é `escrita:<id>`; o apoio sai pronto e nunca leva texto do payload. */
+  | { readonly tipo: "aprovar"; readonly chave: string; readonly escrita: ResumoDaEscrita; readonly apoio: string }
   /** `titulo` e `apoio` já saem prontos: a linha nunca vê texto de mensagem nem corpo de e-mail. */
   | { readonly tipo: "responder"; readonly chave: string; readonly conversa: ItemDeResponder; readonly titulo: string; readonly apoio: string }
   | { readonly tipo: "esperando"; readonly chave: string; readonly conversa: ItemDeEsperando; readonly titulo: string; readonly apoio: string };
@@ -250,7 +250,7 @@ export const BLOCOS: readonly DefinicaoDoBloco[] = [
     montar(dia) {
       const agora = new Date(agoraDoDia(dia));
       const itens = dia.aprovar.map(
-        (escrita): ItemDoDia => ({ tipo: "aprovar", chave: `escrita:${escrita.id}`, escrita, titulo: tituloDoCartao(escrita), apoio: apoioDoCartao(escrita, agora) }),
+        (escrita): ItemDoDia => ({ tipo: "aprovar", chave: `escrita:${escrita.id}`, escrita, apoio: apoioDoCartao(escrita, agora) }),
       );
       return { leitura: "lido", itens, notas: [] };
     },
