@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Dia, EstadoPainel, Instante, RetratoDosConectores } from "../dominio";
-import { montarMeuDia, type MeuDia, type Tarefa } from "../tarefas";
+import { montarMeuDia, type MeuDiaDoPainel, type Tarefa } from "../tarefas";
 import { montarCena } from "./dev/cenas";
 import { conexoesDaLateral, listaLembrada, modeloDoMenu, rotulosDeQuemUsa } from "./lateral";
 import { IDS_DOS_BLOCOS } from "./meu-dia";
@@ -28,10 +28,15 @@ function tarefa(id: string, venceEm: Dia | null): Tarefa {
   return { id, titulo: "Ligar", clienteId: null, clienteNome: null, clienteConferido: false, propostaCodigo: null, venceEm, estado: "aberta", origem: "vendedor", criadaEm: AGORA, atualizadaEm: AGORA, versao: 1 } as Tarefa;
 }
 
-/** O dia de uma cena, com as conversas do WhatsApp lidas há 5 min e os e-mails há 12 min. */
-function diaDe(estado: EstadoPainel, tarefas: readonly Tarefa[] = []): MeuDia {
+/** O dia de uma cena, com as conversas do WhatsApp lidas há 5 min e cada conta de e-mail há 12 min. */
+function diaDe(estado: EstadoPainel, tarefas: readonly Tarefa[] = []): MeuDiaDoPainel {
   const dia = montarMeuDia(tarefas, retrato(estado), AGORA, HOJE);
-  return { ...dia, responder: { ...dia.responder, lido_em: minutosAntes(5), email: { ...dia.responder.email, lido_em: minutosAntes(12) } } };
+  return {
+    ...dia,
+    responder: { ...dia.responder, lido_em: minutosAntes(5), email: { ...dia.responder.email, lido_em: minutosAntes(12) } },
+    todos_os_ignorados: [],
+    email_lido_em_por_conta: Object.fromEntries(estado.email.contas.map((conta) => [conta.id, minutosAntes(12)])),
+  };
 }
 
 describe("cartão das conexões", () => {

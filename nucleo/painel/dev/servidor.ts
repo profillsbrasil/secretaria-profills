@@ -21,6 +21,8 @@
  * `&falha=1`, como o wacli que falha, e com o WhatsApp fora de `conectado`.
  * `&fila=cheio` põe quatro cartões na fila de aprovação, e `&email=cheio`, uma conversa de e-mail em Responder,
  * para ver as gavetas deles (`extras.ts`). Decidir um cartão responde erro: as rotas de escrita não existem aqui.
+ * Com `&email=cheio`, cada conta conectada foi lida no `verificadoEm` dela; com `&email=uma-lida`, só a primeira,
+ * para o selo da leitura mostrar a conta conectada ainda não lida.
  * Com `&conversas=cheio`, cinco conversas têm revisão do agente (`REVISOES` em `conversas.ts`); junto de
  * `&fila=cheio`, dois cartões da fila saíram dessas revisões e mostram a origem.
  */
@@ -53,7 +55,7 @@ import { todosOsIgnorados, type MeuDiaDoPainel } from "../../tarefas";
 import painel from "../index.html";
 import { CENA_PADRAO, GAVETAS_DE_EXEMPLO, MEU_DIA_DE_EXEMPLO, NOMES_DAS_CENAS, montarCena, qrDaRodada } from "./cenas";
 import * as emailDev from "./email";
-import { cartaoDeMentira, comExtras, emailDeMentira } from "./extras";
+import { cartaoDeMentira, comExtras, emailDeMentira, emailLidoEmPorConta } from "./extras";
 import { FIXTURES_DE_CONVERSAS, criarConversasDeMentira, type ConversasDeMentira } from "./conversas";
 import { FIXTURES_DO_CRM, criarCrmDeMentira, type CrmDeMentira } from "./crm";
 import { FIXTURES_DE_TAREFAS, criarLoja, type FixtureDeTarefas, type Loja } from "./tarefas";
@@ -215,7 +217,12 @@ const servidor = Bun.serve({
       const ignorados = palco.crm.ignorados(diaEm(agora));
       const conversas = palco.conversas.dados(agora) ?? SEM_CONVERSAS;
       const dia = lojaDoPedido(req).meuDia(palco.retrato, palco.crm.leituras(agora), ignorados, conversas);
-      const doPainel: MeuDiaDoPainel = { ...comExtras(dia, parametrosDaPagina(req), agora), todos_os_ignorados: todosOsIgnorados(ignorados, conversas) };
+      const parametros = parametrosDaPagina(req);
+      const doPainel: MeuDiaDoPainel = {
+        ...comExtras(dia, parametros, agora),
+        todos_os_ignorados: todosOsIgnorados(ignorados, conversas),
+        email_lido_em_por_conta: emailLidoEmPorConta(palco.retrato.email.contas, parametros),
+      };
       return responder(ok(doPainel));
     },
     "/api/escritas/:id": (req) => {
@@ -301,11 +308,13 @@ const servidor = Bun.serve({
       return responder(palcoDoPedido(req).conversas.mensagem(conversa, id, instante(new Date())));
     },
     "/api/whatsapp/conversa": (req) => {
-      const conversa = new URL(req.url).searchParams.get("conversa");
-      if (conversa === null) return responder(falha("entrada_invalida", "Mande ?conversa=<jid da conversa>."));
+      const consulta = new URL(req.url).searchParams;
+      const [conversa, de, ate] = [consulta.get("conversa"), consulta.get("de"), consulta.get("ate")];
+      if (conversa === null || (de === null) !== (ate === null)) return responder(falha("entrada_invalida", "Mande ?conversa=<jid da conversa>, e, para um trecho, &de=<instante>&ate=<instante>."));
       const palco = palcoDoPedido(req);
       if (parametrosDaPagina(req).get("falha") === "1" || palco.retrato.whatsapp.fase !== "conectado") return responder(falha("whatsapp_resposta_inesperada"));
-      return responder(ok(palco.conversas.conversa(conversa, instante(new Date()))));
+      const trecho = de === null || ate === null ? undefined : { de: instante(new Date(de)), ate: instante(new Date(ate)) };
+      return responder(ok(palco.conversas.conversa(conversa, instante(new Date()), trecho)));
     },
     "/api/tarefas": {
       GET: (req) => {

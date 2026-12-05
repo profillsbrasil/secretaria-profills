@@ -9,7 +9,7 @@
  * | POST   | /api/email/contas           | `CorpoDeAdicionarEmail`             | `Saida<VisaoDaContaEmail>`                 |
  * | POST   | /api/email/contas/:id/:acao | `CorpoDaAcaoDoEmail[acao]` ou nenhum | `Saida<VisaoDaContaEmail>`; `remover` dá `Saida<{ removida }>` |
  * | POST   | /api/email/pular            | `{ pulado: boolean }`               | `Saida<VisaoDoEmail>`                      |
- * | GET    | /api/meu-dia                |                                     | `Saida<MeuDiaDoPainel>`, com `todos_os_ignorados` |
+ * | GET    | /api/meu-dia                |                                     | `Saida<MeuDiaDoPainel>`, com `todos_os_ignorados` e `email_lido_em_por_conta` |
  * | GET    | /api/tarefas?estado=        |                                     | `Saida<{ tarefas: Tarefa[] }>`             |
  * | POST   | /api/tarefas                | `CorpoDeCriar`                      | `Saida<RespostaDaTarefa>`                  |
  * | GET    | /api/tarefas/:id            |                                     | `Saida<RespostaDaTarefa>`                  |
@@ -24,7 +24,7 @@
  * | POST   | /api/vinculos/escolher      | `{ canal, chave, clienteId \| naoCliente }` | `Saida<RespostaDaEscolha>`           |
  * | POST   | /api/vinculos/desfazer      | `{ canal, chave }`                  | `Saida<{ canal, chave, desfeito }>`        |
  * | GET    | /api/whatsapp/quarentena    | `?conversa=<jid>&id=<id>`           | `Saida<MensagemParaOPainel>`               |
- * | GET    | /api/whatsapp/conversa      | `?conversa=<jid>`                   | `Saida<ConversaParaLer>`                   |
+ * | GET    | /api/whatsapp/conversa      | `?conversa=<jid>`, e `&de=&ate=` no trecho de um cartão | `Saida<ConversaParaLer>` |
  * | GET    | /api/email/corpo            | `?conta=<id da conta>&id=<id do e-mail>` | `Saida<EmailParaOPainel>`             |
  * | GET    | /api/escritas/:id           |                                     | `Saida<CartaoVisto>`                       |
  * | POST   | /api/escritas/:id/editar    | `{ hash, versao, campos }`          | `Saida<CartaoVisto>`, em `rascunho`        |
@@ -64,7 +64,7 @@ import {
 } from "../dominio";
 import type { Sincronizacao } from "../conectores";
 import type { CartaoVisto } from "../escritas";
-import type { ConversaParaLer, EmailParaOPainel, MensagemParaOPainel } from "../dominio";
+import type { ConversaParaLer, EmailParaOPainel, MensagemParaOPainel, Trecho } from "../dominio";
 import type { EstadoDaAtualizacao } from "../atualizacao";
 import type { Info, ItemIgnorado, RespostaDaTarefa } from "../servidor";
 import type { AlvoDeVinculo, Escolha, RespostaDaEscolha } from "./conversas";
@@ -243,6 +243,8 @@ export interface ApiDeTarefas {
   mensagemEmQuarentena(conversa: string, id: string): Promise<Resposta<MensagemParaOPainel>>;
   /** As últimas 20 mensagens de uma conversa do WhatsApp pelo JID, da mais antiga para a mais nova, as em quarentena junto. */
   verConversa(conversa: string): Promise<Resposta<ConversaParaLer>>;
+  /** As mensagens do trecho de onde saiu um cartão, da primeira à última, até 200, as em quarentena junto. */
+  verTrecho(trecho: Trecho): Promise<Resposta<ConversaParaLer>>;
   /** Lê um e-mail agora, sem guardar: abre uma conexão IMAP por chamada. `conta` é o id da conta, `id` o do e-mail. */
   corpoDoEmail(conta: string, id: string): Promise<Resposta<EmailParaOPainel>>;
   /** O cartão da fila de aprovação, com o texto como está guardado. */
@@ -301,6 +303,8 @@ export function criarApiDeTarefas(buscar: Buscar = (url, init) => fetch(url, ini
     desfazerEscolha: ({ canal, chave }) => pedir(buscar, "/api/vinculos/desfazer", { canal, chave }),
     mensagemEmQuarentena: (conversa, id) => pedir(buscar, `/api/whatsapp/quarentena?conversa=${encodeURIComponent(conversa)}&id=${encodeURIComponent(id)}`),
     verConversa: (conversa) => pedir(buscar, `/api/whatsapp/conversa?conversa=${encodeURIComponent(conversa)}`),
+    verTrecho: ({ conversa, primeira, ultima }) =>
+      pedir(buscar, `/api/whatsapp/conversa?conversa=${encodeURIComponent(conversa)}&de=${encodeURIComponent(primeira.em)}&ate=${encodeURIComponent(ultima.em)}`),
     corpoDoEmail: (conta, id) => pedir(buscar, `/api/email/corpo?conta=${encodeURIComponent(conta)}&id=${encodeURIComponent(id)}`),
     verEscrita: (id) => pedir(buscar, rotaDaEscrita(id)),
     editarEscrita: (id, corpo) => pedir(buscar, `${rotaDaEscrita(id)}/editar`, corpo),

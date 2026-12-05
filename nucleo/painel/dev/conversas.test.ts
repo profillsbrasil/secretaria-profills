@@ -101,15 +101,21 @@ describe("conversas de mentira do dev server", () => {
     expect(conversas.mensagem("x@s.whatsapp.net", "nao-existe", agora)).toMatchObject({ ok: false });
   });
 
-  test("as revisões: cartão, já no CRM e nada a registrar; a origem do cartão 4 fica antes das 20 últimas, a do 1 dentro delas", () => {
+  test("as revisões: cartão, já no CRM e nada a registrar; a origem do cartão 4 fica antes das 20 últimas, com uma retida, e a do 1 dentro delas", () => {
     const conversas = criarConversasDeMentira("cheio");
     const blocos = montarBlocosDeConversas(conversas.dados(agora)!, conectado);
     const revisoes = Object.fromEntries(blocos.responder.itens.filter(ehDoWhatsapp).map((i) => [i.telefone.slice(-2), i.revisao === null ? null : [i.revisao.desfecho, i.revisao.escrita_id?.slice(-2) ?? null]]));
     expect(revisoes).toEqual({ "01": ["cartao", "01"], "02": null, "03": null, "04": null, "06": ["ja_no_crm", null], "09": ["nada_a_registrar", null], "10": ["cartao", "09"], "11": ["cartao", "04"] });
     const doUm = origemDeMentira("0b0e6f0e-1c1c-4c1c-9c1c-000000000001", agora)!;
     const doQuatro = origemDeMentira("0b0e6f0e-1c1c-4c1c-9c1c-000000000004", agora)!;
-    expect(trechoNaLeitura(conversas.conversa(doUm.conversa, agora).mensagens, doUm).tipo).toBe("inteiro");
-    expect(trechoNaLeitura(conversas.conversa(doQuatro.conversa, agora).mensagens, doQuatro).tipo).toBe("antigo");
+    const ids = (lida: { readonly mensagens: readonly { readonly id: string }[] }) => lida.mensagens.map(({ id }) => id);
+    const trechoDoQuatro = conversas.conversa(doQuatro.conversa, agora, { de: doQuatro.primeira.em, ate: doQuatro.ultima.em });
+    expect(trechoNaLeitura(trechoDoQuatro)).toBe("inteiro");
+    expect(ids(trechoDoQuatro)).toEqual(["3EB0DEV0000001", "3EB0DEV0000002", "3EB0DEV0000003", "3EB0DEV0000004", "3EB0CANARIO0004", "3EB0DEV0000005"]);
+    expect(trechoDoQuatro.mensagens.find(({ id }) => id === "3EB0CANARIO0004")?.sinais).toEqual(["fala_com_o_agente"]);
+    // As 20 últimas não chegam ao trecho do 4, nem à retida dele: a gaveta da origem lê o trecho, não as últimas.
+    expect(ids(conversas.conversa(doQuatro.conversa, agora))).not.toContain("3EB0CANARIO0004");
+    expect(ids(conversas.conversa(doUm.conversa, agora, { de: doUm.primeira.em, ate: doUm.ultima.em }))).toEqual(["3EB0DEV0000001", "3EB0DEV0000002", "3EB0DEV0000003", "3EB0DEV0000004", "3EB0DEV0000005"]);
     expect(origemDeMentira("sem-revisao", agora)).toBeNull();
   });
 });

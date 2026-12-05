@@ -19,6 +19,9 @@ export interface Trecho {
   readonly ultima: MensagemDoTrecho;
 }
 
+/** Quantas mensagens o servidor lê de uma conversa por pedido: o trecho pendente tem no máximo isto, e a gaveta do trecho de um cartão mostra no máximo isto. */
+export const MENSAGENS_DO_TRECHO_NO_MAXIMO = 200;
+
 /**
  * Dois trechos da mesma conversa que dividem algum instante, os extremos inclusive. O instante do WhatsApp é
  * em segundos: duas mensagens no mesmo segundo caem no mesmo ponto, e a que vem depois da última de um trecho,

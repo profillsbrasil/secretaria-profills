@@ -305,8 +305,8 @@ describe("o painel lista tudo o que saiu do Meu dia", () => {
     const doAgente = await (await p.agente("/api/meu-dia")).json() as Envelope<MeuDia>;
     if (!doAgente.ok) throw new Error("o agente não leu o Meu dia");
     expect(doAgente.dados).not.toHaveProperty("todos_os_ignorados");
-    const { todos_os_ignorados: _todos, ...semALista } = doPainel;
-    expect(Object.keys(doAgente.dados).sort()).toEqual(Object.keys(semALista).sort());
+    const { todos_os_ignorados: _todos, email_lido_em_por_conta: _porConta, ...soDoMeuDia } = doPainel;
+    expect(Object.keys(doAgente.dados).sort()).toEqual(Object.keys(soDoMeuDia).sort());
     expect(JSON.stringify(doAgente.dados)).not.toContain("7004/26");
 
     expect(await recusa(p.agente("/api/ignorados/desfazer", comCorpo({ tipo: "proposta", id: 7004 })))).toMatchObject({ status: 403, erro: { codigo: "so_no_painel" } });

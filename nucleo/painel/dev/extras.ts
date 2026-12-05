@@ -1,4 +1,4 @@
-import { instante, textoExterno, type EmailParaOPainel, type IdContaEmail, type Instante, type ItemDeResponderDeEmail } from "../../dominio";
+import { instante, textoExterno, type ContaEmailComEstado, type EmailParaOPainel, type IdContaEmail, type Instante, type ItemDeResponderDeEmail } from "../../dominio";
 import type { CartaoVisto, ResumoDaEscrita } from "../../escritas";
 import type { MeuDia } from "../../tarefas";
 import { cartao, compromisso, resumo } from "../fixtures-da-fila";
@@ -7,7 +7,7 @@ import { origemDeMentira } from "./conversas";
 /**
  * O que o servidor de desenvolvimento não tem de verdade: cartões na fila de aprovação (`&fila=cheio`)
  * e uma conversa de e-mail em Responder (`&email=cheio`). O primeiro e o quarto cartão saíram da revisão
- * de uma conversa de mentira (`origemDeMentira`), e o quarto, de mensagens mais antigas que as 20 últimas.
+ * de uma conversa de mentira (`origemDeMentira`), e o quarto, de mensagens mais antigas que as 20 últimas, uma em quarentena.
  * Só para ver as gavetas; decidir um cartão responde erro, porque as rotas de escrita não existem aqui.
  */
 
@@ -65,6 +65,17 @@ export function comExtras(dia: MeuDia, parametros: URLSearchParams, agora: Insta
   if (parametros.get("email") !== "cheio") return { ...dia, aprovar: fila };
   const responder = { ...dia.responder, itens: [...dia.responder.itens, emailEmResponder(agora)], email: { ...dia.responder.email, motivo: null, lido_em: agora, contas_lidas: 1, contas: 1 } };
   return { ...dia, aprovar: fila, responder };
+}
+
+/**
+ * A leitura de cada conta de e-mail conectada da cena, para o selo da leitura e a lateral. Com `&email=cheio`, cada uma
+ * foi lida no `verificadoEm` dela, e as cenas de duas contas mostram idades diferentes; com `&email=uma-lida`, só a
+ * primeira foi lida, e as outras dizem "não sincronizado". Sem o parâmetro, nenhuma foi lida.
+ */
+export function emailLidoEmPorConta(contas: readonly ContaEmailComEstado[], parametros: URLSearchParams): Partial<Record<IdContaEmail, Instante>> {
+  const lidas = contas.flatMap((conta) => (conta.estado.fase === "conectado" ? [[conta.id, conta.estado.verificadoEm] as const] : []));
+  const modo = parametros.get("email");
+  return Object.fromEntries(modo === "cheio" ? lidas : modo === "uma-lida" ? lidas.slice(0, 1) : []);
 }
 
 export function cartaoDeMentira(id: string, agora: Instante): CartaoVisto | null {
