@@ -18,7 +18,8 @@ description: Conta ao vendedor o dia dele pela Secretária (tarefas, compromisso
 4. `bun secretaria meu-dia --json`. Os tipos estão em `nucleo/tarefas/regras.ts` (`MeuDia`), `nucleo/dominio/crm-leitura.ts` (`BlocosDoCrm`) e `nucleo/dominio/conversas-meu-dia.ts` (`BlocosDeConversas`).
 5. `bun secretaria atualizacao --json`. Ele lê a última conferência, sem buscar: o painel que o `abrir` abriu já confere quando passou das 6 horas. Conte como diz "Versão nova".
 6. Conte o dia em até 10 linhas, bloco por bloco, como diz "Como contar cada bloco". Todo número que você disser está no JSON.
-7. Pergunte por onde ele quer começar.
+7. Com algum item de `canal` `whatsapp` em `responder.itens`, feche o dia com uma frase que oferece revisar as conversas para achar atendimento que falta no CRM. A revisão roda só se ele pedir: skill `revisar-conversas`.
+8. Pergunte por onde ele quer começar.
 
 ### Servidor que cai
 
