@@ -5,7 +5,9 @@ import {
   ehConteudo,
   falha,
   inicioDoDia,
+  instante,
   lerDia,
+  MENSAGENS_DO_TRECHO_NO_MAXIMO,
   ok,
   paraOLeitor,
   somarAoDia,
@@ -173,9 +175,6 @@ export function lerDesde(periodo: PeriodoDaRevisao, marca: RevisaoDaConversa | n
   return Date.parse(marca.ate.em) > Date.parse(periodo.inicio) ? marca.ate.em : periodo.inicio;
 }
 
-/** Quantas mensagens o servidor lê de uma conversa por pedido: o trecho pendente tem no máximo isto. */
-export const MENSAGENS_DO_TRECHO_NO_MAXIMO = 200;
-
 /** As mensagens de uma conversa depois da marca, sem texto: o trecho que o agente revisa agora. */
 export interface TrechoPendente {
   readonly primeira: MensagemDoTrecho;
@@ -340,6 +339,15 @@ export function comoLer(conversa: string, depois: Instante, trecho: TrechoPenden
 /** RFC 3339 sem fração: o formato que o wacli lê em `--after` e `--before`. */
 export function emSegundos(instante: Instante): string {
   return new Date(Math.floor(Date.parse(instante) / 1000) * 1000).toISOString().replace(".000Z", "Z");
+}
+
+/**
+ * O que o wacli lê para trazer as mensagens de `de` a `ate`, os dois inclusive, como a gaveta do trecho de um
+ * cartão as mostra: ele compara em segundos e deixa os dois extremos de fora.
+ */
+export function janelaDoTrecho(de: Instante, ate: Instante): { readonly depois: string; readonly antes: string; readonly limite: number } {
+  const somar = (em: Instante, ms: number) => emSegundos(instante(new Date(Date.parse(em) + ms)));
+  return { depois: somar(de, -1000), antes: somar(ate, 1000), limite: MENSAGENS_DO_TRECHO_NO_MAXIMO };
 }
 
 /** Os atendimentos de um cliente no período, do dia mais antigo para o mais novo. */

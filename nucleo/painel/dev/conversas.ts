@@ -6,6 +6,7 @@ import {
   falha,
   instante,
   lerTelefone,
+  MENSAGENS_DO_TRECHO_NO_MAXIMO,
   ok,
   textoExterno,
   vinculoConsultado,
@@ -152,7 +153,7 @@ const NOVAS = ["Oi, conseguiu ver o orçamento?", "Preciso fechar ainda esta sem
 
 /**
  * As revisões de mentira, pelo telefone. Com `&fila=cheio`, o cartão da 01 e o da 11 esperam na fila; o da 11
- * saiu de mensagens mais antigas que as 20 últimas. O da 10 já saiu da fila. A 09 não tem faixa.
+ * saiu de mensagens mais antigas que as 20 últimas, uma delas em quarentena. O da 10 já saiu da fila. A 09 não tem faixa.
  */
 const REVISOES: readonly { readonly telefone: string; readonly desfecho: RevisaoDaConversa["desfecho"]; readonly escrita: string | null }[] = [
   { telefone: "+5541999990001", desfecho: "cartao", escrita: "0b0e6f0e-1c1c-4c1c-9c1c-000000000001" },
@@ -225,8 +226,11 @@ export interface ConversasDeMentira {
   /** A conversa em Responder ou Esperando cliente, como o botão Criar tarefa a confere. */
   item(telefone: string, agora: Instante): ReturnType<typeof conversaNoMeuDia>;
   mensagem(conversa: string, id: string, agora: Instante): Resultado<MensagemParaOPainel>;
-  /** As últimas mensagens de uma conversa pelo JID. JID sem semente devolve a conversa vazia, como o wacli. */
-  conversa(conversa: string, agora: Instante): ConversaParaLer;
+  /**
+   * As últimas mensagens de uma conversa pelo JID; com `trecho`, as de `de` a `ate`, os dois inclusive, até 200.
+   * JID sem semente devolve a conversa vazia, como o wacli.
+   */
+  conversa(conversa: string, agora: Instante, trecho?: { readonly de: Instante; readonly ate: Instante }): ConversaParaLer;
 }
 
 export function criarConversasDeMentira(fixture: FixtureDeConversas | null): ConversasDeMentira {
@@ -304,9 +308,13 @@ export function criarConversasDeMentira(fixture: FixtureDeConversas | null): Con
       if (achada === undefined) return falha("nao_encontrado", "Esta mensagem não está no espelho.");
       return ok({ id, conversa, daConta: false, em: instante(new Date(noMinuto(agora) - achada.minutosAtras * MINUTO_MS)), sinais: achada.sinais, texto: achada.texto });
     },
-    conversa(conversa, agora) {
+    conversa(conversa, agora, trecho) {
       const semente = fixture === "vazio" ? undefined : sementes(agora).find(({ lida }) => lida.conversa === conversa);
-      return semente === undefined ? { conversa, mensagens: [], ilegiveis: 0 } : conversaDaSemente(semente, agora);
+      if (semente === undefined) return { conversa, mensagens: [], ilegiveis: 0 };
+      if (trecho === undefined) return conversaDaSemente(semente, agora);
+      const toda = conversaDaSemente(semente, agora, Number.POSITIVE_INFINITY);
+      const dentro = (mensagem: MensagemParaLer) => mensagem.em >= trecho.de && mensagem.em <= trecho.ate;
+      return { ...toda, mensagens: toda.mensagens.filter(dentro).slice(0, MENSAGENS_DO_TRECHO_NO_MAXIMO) };
     },
   };
 }

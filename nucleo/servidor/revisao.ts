@@ -15,10 +15,10 @@ import {
   type Resultado,
   type Telefone,
   type Trecho,
+  MENSAGENS_DO_TRECHO_NO_MAXIMO,
 } from "../dominio";
 import {
   AVISO_DA_REVISAO,
-  MENSAGENS_DO_TRECHO_NO_MAXIMO,
   atendimentosDoCliente,
   cartoesDaConversa,
   classificarConversa,

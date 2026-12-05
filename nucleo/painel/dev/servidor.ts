@@ -301,11 +301,13 @@ const servidor = Bun.serve({
       return responder(palcoDoPedido(req).conversas.mensagem(conversa, id, instante(new Date())));
     },
     "/api/whatsapp/conversa": (req) => {
-      const conversa = new URL(req.url).searchParams.get("conversa");
-      if (conversa === null) return responder(falha("entrada_invalida", "Mande ?conversa=<jid da conversa>."));
+      const consulta = new URL(req.url).searchParams;
+      const [conversa, de, ate] = [consulta.get("conversa"), consulta.get("de"), consulta.get("ate")];
+      if (conversa === null || (de === null) !== (ate === null)) return responder(falha("entrada_invalida", "Mande ?conversa=<jid da conversa>, e, para um trecho, &de=<instante>&ate=<instante>."));
       const palco = palcoDoPedido(req);
       if (parametrosDaPagina(req).get("falha") === "1" || palco.retrato.whatsapp.fase !== "conectado") return responder(falha("whatsapp_resposta_inesperada"));
-      return responder(ok(palco.conversas.conversa(conversa, instante(new Date()))));
+      const trecho = de === null || ate === null ? undefined : { de: instante(new Date(de)), ate: instante(new Date(ate)) };
+      return responder(ok(palco.conversas.conversa(conversa, instante(new Date()), trecho)));
     },
     "/api/tarefas": {
       GET: (req) => {
