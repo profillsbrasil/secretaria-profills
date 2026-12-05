@@ -153,15 +153,15 @@ describe("escrita pelo CLI com o servidor no ar", () => {
     expect(lido.erro?.mensagem).toContain("status");
   });
 
-  test("meu-dia mostra o bloco Aprovar, sem o texto do payload", async () => {
+  test("meu-dia mostra a Fila de aprovação, sem o texto do payload", async () => {
     const proposto = await json<Cartao>(["escrita", "propor", "registrar_atendimento", "--dados", arquivo("m.json", { ...ATENDIMENTO, assunto: "CANARIO-DO-MEU-DIA" })]);
     const dia = await json<MeuDia>(["meu-dia"]);
     expect(dia.dados.aprovar.map((c) => c.id)).toContain(proposto.dados.id);
     const texto = await rodar(dir(), ["meu-dia"]);
     const linhas = texto.stdout.split("\n");
-    const inicio = linhas.findIndex((linha) => /^Aprovar \(\d+\):$/.test(linha));
+    const inicio = linhas.findIndex((linha) => /^Fila de aprovação \(\d+\):$/.test(linha));
     expect(inicio).toBeGreaterThan(-1);
-    expect(linhas[inicio]).toBe(`Aprovar (${dia.dados.aprovar.length}):`);
+    expect(linhas[inicio]).toBe(`Fila de aprovação (${dia.dados.aprovar.length}):`);
     expect(linhas[inicio + 1]).toMatch(/^- (Registrar atendimento|Criar compromisso|Criar contato), /);
     expect(texto.stdout).toContain(`id ${proposto.dados.id}`);
     expect(texto.stdout).not.toContain("CANARIO-DO-MEU-DIA");

@@ -769,7 +769,7 @@ describe("o CLI e as conversas", () => {
 
     const ignorada = await rodar(p.bancada.dirDados, ["ignorar", "conversa", T(TEL.unico), "--motivo", "Cliente pediu para falar na segunda"]);
     expect(ignorada.codigo).toBe(0);
-    expect(ignorada.stdout).toContain(`Conversa ${T(TEL.unico)} fora do Meu dia até 2026-11-20.`);
+    expect(ignorada.stdout).toContain(`Conversa ${T(TEL.unico)} saiu do Meu dia e volta em 2026-11-20.`);
     expect((await rodar(p.bancada.dirDados, ["meu-dia"])).stdout).toContain(`Conversa ${T(TEL.unico)}`.replace("Conversa", "conversa"));
     // Sem o `+`, o telefone também vale; desfazer traz de volta.
     const desfeita = await rodar(p.bancada.dirDados, ["ignorar", "desfazer", "conversa", TEL.unico]);

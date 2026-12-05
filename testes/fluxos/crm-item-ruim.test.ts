@@ -201,7 +201,7 @@ describe("sincronização e Meu dia: a contagem chega a quem mostra", () => {
 
     const texto = (nome: string, dados: unknown) => (COMANDOS.find((comando) => comando.nome === nome)?.descrever as (dados: unknown) => string)(dados);
     expect(texto("sincronizar", rodada)).toContain("agenda: leu 2. 1 item do CRM ficou de fora por cadastro incompleto. Corrija o cadastro no CRM.");
-    expect(texto("meu-dia", dia)).toContain("Propostas enviadas sem retorno (5, lido em");
+    expect(texto("meu-dia", dia)).toContain("Propostas abertas (5, lido em");
     expect(texto("meu-dia", dia)).toContain(", 1 fora por cadastro incompleto no CRM):");
     expect(dia.compromissos_de_hoje.itens.map((c) => c.id)).not.toContain(590);
   });

@@ -754,10 +754,10 @@ describe("CLI com itens de e-mail", () => {
 
     const ignorar = await rodar(c.p.bancada.dirDados, ["ignorar", "email", compras.id, "--motivo", "O vendedor vai ligar amanhã"]);
     expect(ignorar.codigo).toBe(0);
-    expect(ignorar.stdout).toContain(`Conversa de e-mail ${compras.id} fora do Meu dia até`);
+    expect(ignorar.stdout).toContain(`Conversa de e-mail ${compras.id} saiu do Meu dia e volta em`);
     expect(enderecos((await meuDia(c.p)).responder)).not.toContain(REMETENTE.compras);
     const lista = await rodar(c.p.bancada.dirDados, ["meu-dia"]);
-    expect(lista.stdout).toContain(`- conversa de e-mail ${compras.id} CANARIO Cliente 9301, até`);
+    expect(lista.stdout).toContain(`- conversa de e-mail ${compras.id} CANARIO Cliente 9301, volta em`);
     const volta = await rodar(c.p.bancada.dirDados, ["ignorar", "desfazer", "email", compras.id]);
     expect(volta.codigo).toBe(0);
     expect(volta.stdout).toContain(`Conversa de e-mail ${compras.id} de volta ao Meu dia.`);

@@ -31,6 +31,7 @@ import { sincronizacaoParaOLeitor, type Conectores } from "../conectores";
 import {
   ACOES,
   CONECTORES_UNICOS,
+  ESCOLHER_O_CLIENTE_NO_PAINEL,
   INTERVALO_DO_TESTE_DO_AGENTE_MS,
   MARCA_DO_VENDEDOR,
   TIPOS_DE_IGNORADO,
@@ -597,7 +598,7 @@ export function montarRotas(deps: DependenciasDasRotas): readonly Rota[] {
     const achada = conversaDoMeuDia(pedido.canal, pedido.id);
     if (achada === null) return falha("nao_encontrado", "Esta conversa não está em Responder nem em Esperando cliente.");
     const { cliente } = achada.item;
-    if (cliente === null) return falha("vinculo_pendente");
+    if (cliente === null) return falha("vinculo_pendente", ESCOLHER_O_CLIENTE_NO_PAINEL);
     if (nova.clienteId !== undefined && nova.clienteId !== String(cliente.id)) {
       return falha("entrada_invalida", `Esta conversa é do cliente ${cliente.id} no CRM, não do \`clienteId\` ${nova.clienteId}. Mande só a conversa: o cliente vem dela.`);
     }

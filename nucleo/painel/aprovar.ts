@@ -24,14 +24,6 @@ export function nomeDoCliente(cliente: ClienteDoCartao): string | null {
   return cliente.conferido ? cliente.nome : `cliente nº ${cliente.id}`;
 }
 
-type ParaALinha = Pick<ResumoDaEscrita, "tool" | "cliente">;
-
-export function tituloDoCartao(resumo: ParaALinha): string {
-  const acao = NOMES_DAS_ACOES_DE_ESCRITA[resumo.tool];
-  const nome = nomeDoCliente(resumo.cliente);
-  return nome === null ? acao : `${acao} · ${nome}`;
-}
-
 /**
  * "Redigido pelo agente hoje às 9h12". Com a marca "confira o cliente", a cidade vem antes: é como a
  * primeira escrita de um cliente vinculado só pelo número mostra nome e cidade. Cliente por conferir diz isso.

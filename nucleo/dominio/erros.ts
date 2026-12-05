@@ -52,7 +52,7 @@ export const ERROS = {
     http: 403,
     saida: 1,
     mensagem: "Esta proposta está a 7 dias ou menos do bloqueio de 30 dias do CRM, ou já venceu. Só você a tira do Meu dia.",
-    acao: "Registre o retorno do cliente no CRM ou, se quiser mesmo, use Ignorar no painel.",
+    acao: "Registre o retorno do cliente no CRM ou, se quiser mesmo, use Ignorar por 7 dias no painel.",
     acaoDoAgente:
       "Não ignore. Avise o vendedor do prazo de retorno desta proposta e de que o CRM bloqueia proposta nova para o cliente. Ignorar, só ele, no painel.",
   },
@@ -61,7 +61,8 @@ export const ERROS = {
     saida: 1,
     mensagem: "Esta conversa ainda não tem cliente escolhido.",
     acao: "Escolha o cliente da conversa antes de criar a tarefa.",
-    acaoDoAgente: "Esta conversa pode ser de mais de um cliente. Avise o vendedor para escolher o cliente no painel. Você não escolhe.",
+    /** Quem cria o erro para o agente põe na mensagem o passo do caso: escolher no painel, sincronizar ou conferir no WhatsApp. */
+    acaoDoAgente: "Faça o passo da mensagem. Você não escolhe o cliente da conversa.",
   },
   vinculo_decidido: {
     http: 409,
@@ -212,8 +213,8 @@ export const ERROS = {
   email_rotulo_repetido: {
     http: 409,
     saida: 1,
-    mensagem: "Já existe uma conta de e-mail com este rótulo.",
-    acao: "Escolha outro rótulo para esta conta, como Profills ou Pessoal.",
+    mensagem: "Já existe uma conta de e-mail com este nome.",
+    acao: "Escolha outro nome para esta conta, como Profills ou Pessoal.",
   },
   email_endereco_repetido: {
     http: 409,
@@ -439,6 +440,9 @@ export const ERROS = {
 } as const satisfies Record<string, DefinicaoDeErro>;
 
 export type CodigoErro = keyof typeof ERROS;
+
+/** A mensagem de `vinculo_pendente` para o agente quando o vendedor pode escolher o cliente: a conversa tem candidatos. */
+export const ESCOLHER_O_CLIENTE_NO_PAINEL = "Esta conversa ainda não tem cliente escolhido. Avise o vendedor para escolher o cliente no painel.";
 
 export interface ErroOperacao {
   readonly codigo: CodigoErro | CodigoProblema;

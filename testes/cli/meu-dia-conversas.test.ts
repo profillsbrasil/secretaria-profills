@@ -127,6 +127,6 @@ describe("meu-dia em texto: e-mail", () => {
 
   test("conversa de e-mail que o agente ignorou aparece com o canal", () => {
     const saida = texto([], [], { ignorados_pelo_agente: [{ tipo: "conversa", canal: "email", id: "e-0123456789abcdef", nome: "CANARIO Cliente 9301", codigo: null, motivo: "Pediu para esperar.", ate: "2026-11-20" }] });
-    expect(saida).toContain("- conversa de e-mail e-0123456789abcdef CANARIO Cliente 9301, até 2026-11-20. Motivo: Pediu para esperar.");
+    expect(saida).toContain("- conversa de e-mail e-0123456789abcdef CANARIO Cliente 9301, volta em 2026-11-20. Motivo: Pediu para esperar.");
   });
 });

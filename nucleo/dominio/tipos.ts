@@ -164,8 +164,8 @@ export const PROBLEMAS = {
   email_servidor_inacessivel: {
     conector: "email",
     saida: ["conectar"],
-    mensagem: "Só o servidor deste e-mail não respondeu.",
-    acao: "Não repita: tentativas seguidas podem fazer o provedor bloquear o endereço de internet do escritório. Conectar volta na hora da próxima tentativa.",
+    mensagem: "A Secretária não conseguiu falar com o servidor deste e-mail.",
+    acao: "Confira a internet desta máquina. Não clique em Conectar várias vezes seguidas: o provedor pode bloquear o endereço de internet do escritório. Quando a conta mostra a hora da próxima tentativa, Conectar volta nessa hora.",
   },
   email_certificado_invalido: {
     conector: "email",
