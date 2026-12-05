@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { AndamentoDaSincronizacao } from "../conectores";
 import type { Dia, EstadoPainel, Instante, RetratoDosConectores } from "../dominio";
-import { montarMeuDia, type MeuDia } from "../tarefas";
+import { montarMeuDia, type MeuDiaDoPainel } from "../tarefas";
 import { montarCena } from "./dev/cenas";
 import { fontesDaLeitura, seloDaLeitura } from "./leitura";
 import { SINCRONIZACAO_PARADA, reduzirSincronizacao } from "./meu-dia";
@@ -18,11 +18,19 @@ function cena(nome: string): EstadoPainel {
   return montarCena(nome, agora)!;
 }
 
-/** O dia de uma cena; com `crmHa`, os três blocos do CRM lidos há tantos minutos, a agenda um pouco depois. */
-function diaDe(estado: EstadoPainel, crmHa: number | null = null): MeuDia {
+/**
+ * O dia de uma cena, com as conversas do WhatsApp lidas há 5 min e cada conta de e-mail há 12 min; com `crmHa`, os três
+ * blocos do CRM lidos há tantos minutos, a agenda um pouco depois.
+ */
+function diaDe(estado: EstadoPainel, crmHa: number | null = null): MeuDiaDoPainel {
   const retrato: RetratoDosConectores = { whatsapp: estado.conectores.whatsapp.estado, crm: estado.conectores.crm.estado, email: { pulado: estado.email.pulado, contas: estado.email.contas } };
   const dia = montarMeuDia([], retrato, AGORA, HOJE);
-  const comConversas = { ...dia, responder: { ...dia.responder, lido_em: minutosAntes(5), email: { ...dia.responder.email, lido_em: minutosAntes(12) } } };
+  const comConversas = {
+    ...dia,
+    responder: { ...dia.responder, lido_em: minutosAntes(5), email: { ...dia.responder.email, lido_em: minutosAntes(12) } },
+    todos_os_ignorados: [],
+    email_lido_em_por_conta: Object.fromEntries(estado.email.contas.map((conta) => [conta.id, minutosAntes(12)])),
+  };
   if (crmHa === null) return comConversas;
   return {
     ...comConversas,
@@ -73,5 +81,32 @@ describe("idade de cada fonte", () => {
       ["E-mail Pessoal", "há 12 min"],
       ["Tarefas e fila de aprovação", "ficam nesta máquina"],
     ]);
+  });
+
+  describe("cada conta de e-mail conectada com a idade da própria leitura", () => {
+    const estado = cena("email-duas-conectadas");
+    const [profills, pessoal] = estado.email.contas.map((conta) => conta.id);
+    /** O dia como o servidor manda: o bloco com a conta lida há mais tempo, e a leitura de cada conta à parte. */
+    const comLeituras = (porConta: Record<string, Instante>) => {
+      const lidas = Object.values(porConta);
+      const maisVelha = lidas.reduce<Instante | null>((velha, lida) => (velha === null || lida < velha ? lida : velha), null);
+      const dia = diaDe(estado);
+      return { ...dia, responder: { ...dia.responder, email: { ...dia.responder.email, lido_em: maisVelha, contas_lidas: lidas.length } }, email_lido_em_por_conta: porConta };
+    };
+    const emails = (dia: MeuDiaDoPainel) => fontesDaLeitura(dia, estado, agora).filter((fonte) => fonte.chave.startsWith("email:")).map(({ nome, detalhe }) => [nome, detalhe]);
+
+    test("lidas em horas diferentes, cada uma diz a sua", () => {
+      expect(emails(comLeituras({ [profills!]: minutosAntes(4), [pessoal!]: minutosAntes(40) }))).toEqual([
+        ["E-mail Profills", "há 4 min"],
+        ["E-mail Pessoal", "há 40 min"],
+      ]);
+    });
+
+    test("a conta conectada ainda não lida diz que não foi sincronizada, e a outra segue com a dela", () => {
+      expect(emails(comLeituras({ [profills!]: minutosAntes(4) }))).toEqual([
+        ["E-mail Profills", "há 4 min"],
+        ["E-mail Pessoal", "não sincronizado"],
+      ]);
+    });
   });
 });

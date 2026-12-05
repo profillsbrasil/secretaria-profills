@@ -9,7 +9,7 @@
  * | POST   | /api/email/contas           | `CorpoDeAdicionarEmail`             | `Saida<VisaoDaContaEmail>`                 |
  * | POST   | /api/email/contas/:id/:acao | `CorpoDaAcaoDoEmail[acao]` ou nenhum | `Saida<VisaoDaContaEmail>`; `remover` dá `Saida<{ removida }>` |
  * | POST   | /api/email/pular            | `{ pulado: boolean }`               | `Saida<VisaoDoEmail>`                      |
- * | GET    | /api/meu-dia                |                                     | `Saida<MeuDiaDoPainel>`, com `todos_os_ignorados` |
+ * | GET    | /api/meu-dia                |                                     | `Saida<MeuDiaDoPainel>`, com `todos_os_ignorados` e `email_lido_em_por_conta` |
  * | GET    | /api/tarefas?estado=        |                                     | `Saida<{ tarefas: Tarefa[] }>`             |
  * | POST   | /api/tarefas                | `CorpoDeCriar`                      | `Saida<RespostaDaTarefa>`                  |
  * | GET    | /api/tarefas/:id            |                                     | `Saida<RespostaDaTarefa>`                  |

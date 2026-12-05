@@ -934,7 +934,8 @@ export function montarRotas(deps: DependenciasDasRotas): readonly Rota[] {
         const dia = montarMeuDia(listarTarefas(banco, "aberta"), conectores.estado(), agora, hoje, conectores.leiturasDoCrm(), ignorados, conversas, blocoAprovar(banco, chamador));
         if (chamador !== "painel") return respostaJson(ok(meuDiaPara(dia, chamador)), chamador);
         // Só o painel lista o que o vendedor ignorou: desfazer e mudar a marca dele são `so_no_painel`.
-        const doPainel: MeuDiaDoPainel = { ...dia, todos_os_ignorados: todosOsIgnorados(ignorados, conversas) };
+        // A leitura de cada conta de e-mail também é só dele: é a idade que o selo da leitura mostra por conta.
+        const doPainel: MeuDiaDoPainel = { ...dia, todos_os_ignorados: todosOsIgnorados(ignorados, conversas), email_lido_em_por_conta: Object.fromEntries(lidoEmDasContas(banco)) };
         return respostaJson(ok(doPainel), chamador);
       },
     },

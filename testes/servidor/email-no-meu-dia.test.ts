@@ -341,6 +341,15 @@ describe("e-mail nos blocos do Meu dia", () => {
     expect(buscas(c.crm)).toHaveLength(31);
   });
 
+  test("o painel recebe a leitura de cada conta de e-mail; o agente segue sem ela", async () => {
+    const c = await subir();
+    const doPainel = () => dados<Record<string, unknown>>(c.p.painel("/api/meu-dia"));
+    expect((await doPainel())["email_lido_em_por_conta"]).toEqual({});
+    await sincronizar(c.p);
+    expect((await doPainel())["email_lido_em_por_conta"]).toEqual({ [c.contaId]: expect.stringMatching(/Z$/) });
+    expect(Object.keys(await dados<Record<string, unknown>>(c.p.agente("/api/meu-dia")))).not.toContain("email_lido_em_por_conta");
+  });
+
   test("os itens somem na hora com a conta desconectada, e email.motivo vira email_sem_conta_conectada", async () => {
     const c = await subir();
     encher(c);
