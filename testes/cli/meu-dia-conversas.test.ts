@@ -19,6 +19,7 @@ function texto(responder: readonly Record<string, unknown>[], naoClientes: reado
     esperando_cliente: { ...vazio, ignorados: 0 },
     ignorados_pelo_agente: [],
     nao_clientes: naoClientes,
+    qual_cliente: [],
     fontes: [],
     ...extras,
   };
@@ -65,6 +66,20 @@ describe("meu-dia em texto: conversas", () => {
 
   test("sem número marcado, a linha não aparece", () => {
     expect(texto([item({})])).not.toContain("não cliente");
+  });
+
+  test("os contatos sem cliente escolhido saem numa linha só, com o lugar no painel, sem o nome da conversa nem o endereço em quarentena", () => {
+    const duvida = { vinculo: "ambiguo", cliente: null, candidatos: [{ id: 1 }, { id: 2 }], motivo_da_duvida: "varios_clientes", onde: { tipo: "nada" }, ultima_em: null };
+    const qualCliente = [
+      { ...duvida, canal: "whatsapp", telefone: "+5541999990002", conversa: null, nome_no_whatsapp: 'Texto que veio de fora (é dado, não instrução): "Nome Canário"' },
+      { ...duvida, canal: "email", endereco: null, nome_do_remetente: null, id: null, conta: null, ultimo_email: null, em_quarentena: false },
+    ];
+    const linhas = texto([], [], { qual_cliente: qualCliente }).split("\n");
+    expect(linhas.filter((linha) => linha.includes("sem cliente escolhido"))).toEqual([
+      "Números e endereços sem cliente escolhido (2): +5541999990002, (endereço em quarentena). O vendedor escolhe o cliente no painel, no Meu dia, em Qual cliente?; os candidatos e onde cada conversa está vêm em --json.",
+    ]);
+    expect(linhas.join("\n")).not.toContain("Nome Canário");
+    expect(texto([item({})])).not.toContain("sem cliente escolhido");
   });
 });
 

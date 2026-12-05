@@ -409,6 +409,7 @@ describe("escolher cliente, Não é cliente e desfazer, pelo painel", () => {
     const volta = emails(dia.responder).find((i) => i.endereco === REMETENTE.compras);
     expect(volta).toMatchObject({ vinculo: "ambiguo", cliente: null, motivo_da_duvida: "desfeito_pelo_vendedor", candidatos: [{ id: 9301 }] });
     expect(dia.nao_clientes).toEqual([]);
+    expect(dia.qual_cliente.find((d) => "endereco" in d && d.endereco === REMETENTE.compras)).toMatchObject({ id: volta?.id, onde: { tipo: "responder" }, candidatos: [{ id: 9301 }] });
     expect(buscas(c.crm)).toHaveLength(chamadas);
     // Repetir o desfazer devolve o mesmo resultado.
     expect(await dados(vinculoDoEmail(c.p, REMETENTE.compras, {}, "painel", "/api/vinculos/desfazer"))).toMatchObject({ desfeito: true });
@@ -702,6 +703,11 @@ describe("quarentena e canário", () => {
     await dados(vinculoDoEmail(c.p, suspeito, { naoCliente: true }));
     expect((await meuDia(c.p)).nao_clientes).toMatchObject([{ canal: "email", endereco: suspeito }]);
     expect((await semOEndereco()).dados.nao_clientes).toMatchObject([{ canal: "email", endereco: null }]);
+
+    // Desfeito, o endereço volta sem cliente e entra em Qual cliente?: o painel o recebe, o agente não.
+    await dados(vinculoDoEmail(c.p, suspeito, {}, "painel", "/api/vinculos/desfazer"));
+    expect((await meuDia(c.p)).qual_cliente).toMatchObject([{ canal: "email", endereco: suspeito, id: doPainel.id, onde: { tipo: "responder" } }]);
+    expect((await semOEndereco()).dados.qual_cliente).toMatchObject([{ canal: "email", endereco: null, id: doPainel.id }]);
   });
 
   test("o corpo não é lido nem guardado: o canário não está na resposta, na pasta de dados nem nos dois SSE, e o IMAP não recebe leitura de corpo", async () => {

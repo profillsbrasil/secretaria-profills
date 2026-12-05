@@ -442,7 +442,7 @@ export const ERROS = {
 export type CodigoErro = keyof typeof ERROS;
 
 /** A mensagem de `vinculo_pendente` para o agente quando o vendedor pode escolher o cliente: a conversa tem candidatos. */
-export const ESCOLHER_O_CLIENTE_NO_PAINEL = "Esta conversa ainda não tem cliente escolhido. Avise o vendedor para escolher o cliente no painel.";
+export const ESCOLHER_O_CLIENTE_NO_PAINEL = "Esta conversa ainda não tem cliente escolhido. Avise o vendedor para escolher o cliente no painel: no Meu dia, em Qual cliente?";
 
 export interface ErroOperacao {
   readonly codigo: CodigoErro | CodigoProblema;

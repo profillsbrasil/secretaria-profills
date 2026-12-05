@@ -356,7 +356,7 @@ const FORMA_DA_ESCOLHA =
   'Mande {"canal":"whatsapp","chave":"<telefone +5511999998888>","clienteId":<id no CRM>}, {"canal":"whatsapp","chave":"<telefone>","naoCliente":true}, {"canal":"email","chave":"<endereço do remetente>","clienteId":<id no CRM>} ou {"canal":"email","chave":"<endereço>","naoCliente":true}.';
 const FORMA_DO_VINCULO = 'Mande {"canal":"whatsapp","chave":"<telefone +5511999998888>"} ou {"canal":"email","chave":"<endereço do remetente>"}.';
 const SO_O_VENDEDOR_ESCOLHE =
-  "Escolher de quem é uma conversa é do vendedor, no painel. O número ou o endereço pode ser de mais de um cliente: avise o vendedor, com o telefone ou o endereço da conversa, para escolher o cliente no painel. Você não escolhe.";
+  "Escolher de quem é uma conversa é do vendedor, no painel. O número ou o endereço pode ser de mais de um cliente: avise o vendedor, com o telefone ou o endereço da conversa, para escolher o cliente no painel, no Meu dia, em Qual cliente? Você não escolhe.";
 
 /** Uma proposta ou um cliente da última leitura do CRM, com o que a marca e a tarefa guardam dele. */
 type ItemDaLeitura =
