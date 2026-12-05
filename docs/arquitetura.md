@@ -1264,9 +1264,11 @@ O núcleo ainda não tem `nucleo/extensao.ts`, o contrato que leria páginas e c
 
 O runner do Windows é lento no disco: teste de banco passa de 5 s sem estar preso, e por isso o limite por teste é maior só lá. O `bun test` local usa o limite do Bun, 5 s.
 
-O CRM falso dos testes (`testes/falsos/crm.ts`) responde com `Connection: close`, para a conexão guardada de um CRM falso já parado não ser reusada quando o sistema dá a mesma porta ao CRM falso do teste seguinte.
+A queda ocasional do teste "propor > cliente que o CRM não acha" (`testes/servidor/escritas.test.ts`) vinha da releitura da agenda que o teste anterior disparava e que terminava depois de o servidor parar: o erro de registro dela, sem dono, derrubava o teste seguinte. O `parar` dos conectores agora espera a releitura (seção "Fila de aprovação", "A agenda depois de um compromisso").
 
-Não verificado: a causa do teste "propor > cliente que o CRM não acha" (`testes/servidor/escritas.test.ts`), que cai de vez em quando no macOS do CI com `crm_inacessivel` ao abrir o login do CRM. O `Connection: close` entrou por essa hipótese, e o teste voltou a cair depois dele, em 5 de dezembro de 2026.
+O CRM falso dos testes (`testes/falsos/crm.ts`) responde com `Connection: close`. A linha ficou de uma hipótese anterior para essa queda, que a reprodução não confirmou.
+
+Não verificado: a correção no macOS fora do CI, e se o `Connection: close` ainda faz falta lá.
 
 ## Versão e novidades
 
