@@ -900,6 +900,7 @@ Quem grava depois do OK é o servidor, com o conteúdo exato que o vendedor apro
 - Não é rodada: não manda `event: sincronizacao` e não conta como a última rodada, então não segura a próxima por 30 minutos.
 - Pula sem chamar o CRM com o conector fora de `conectado` e durante a espera que o CRM pediu. O 429 que ela recebe segura os gatilhos automáticos como o de uma rodada.
 - Lida e gravada, publica `event: tarefas`, e o painel recarrega o Meu dia. A leitura que falha guarda a agenda anterior, vai ao registro como `sincronizacao.releitura_da_agenda_falhou` e não mostra nada ao vendedor.
+- O `parar` dos conectores corta a releitura em voo, com os outros pedidos ao CRM, e espera ela terminar: nada dela roda, nem escreve no registro, depois que o servidor parou.
 
 `testes/servidor/escritas.test.ts` ("a agenda depois de um compromisso aprovado") e `testes/fluxos/sincronizacao.test.ts` ("reler só a agenda") provam isso contra o CRM falso, cuja `minha_agenda` devolve o compromisso que `criar_compromisso` gravou.
 
