@@ -269,6 +269,9 @@ export function mensagemSemTexto(mensagem: Pick<MensagemParaLer, "semTexto" | "m
   }
 }
 
+/** A gaveta Ver conversa quando o WhatsApp desta máquina não tem nenhuma mensagem da conversa. */
+export const CONVERSA_VAZIA = "O WhatsApp não tem mensagens desta conversa nesta máquina.";
+
 /** As mensagens que o wacli devolveu fora da regra e a gaveta não mostra, ou `null` sem nenhuma. */
 export function avisoDosIlegiveis(n: number): string | null {
   if (n === 0) return null;

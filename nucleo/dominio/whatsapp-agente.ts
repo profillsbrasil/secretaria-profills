@@ -268,7 +268,7 @@ export function mensagemParaLer(mensagem: Mensagem): MensagemParaLer {
   };
 }
 
-/** `mensagens` vem do wacli da mais nova para a mais antiga; o painel lê de cima para baixo, da mais antiga para a mais nova. */
-export function conversaParaLer(conversa: string, mensagens: readonly Mensagem[], ilegiveis: number): ConversaParaLer {
-  return { conversa, mensagens: [...mensagens].reverse().map(mensagemParaLer), ilegiveis };
+/** `maisAntigaPrimeiro` já vem na ordem em que o painel lê, de cima para baixo. */
+export function conversaParaLer(conversa: string, maisAntigaPrimeiro: readonly Mensagem[], ilegiveis: number): ConversaParaLer {
+  return { conversa, mensagens: maisAntigaPrimeiro.map(mensagemParaLer), ilegiveis };
 }

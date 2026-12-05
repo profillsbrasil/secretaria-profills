@@ -51,6 +51,7 @@ import {
   enderecoParaOAgente,
   escolherNoVinculo,
   falha,
+  instante,
   lerEnderecoEmail,
   lerIdContaEmail,
   lerIdDeMensagem,
@@ -128,7 +129,7 @@ import {
 import type { Aplicador } from "./aplicacao";
 import { montarRotasDeAtualizacao, type AtualizacaoNoDiagnostico, type Descoberta } from "./atualizacao";
 import { blocoAprovar, montarRotasDeEscritas } from "./escritas";
-import { marcasDasConversas } from "../revisao";
+import { janelaDoTrecho, marcasDasConversas } from "../revisao";
 import { criarLeitorDeTrechos, montarRotasDeRevisao } from "./revisao";
 import type { Publicador } from "./eventos";
 import { ehNavegacaoDeTopo, identificar, lerCorpo, origemAceita, type Chamador, type ContextoDaGuarda } from "./guarda";
@@ -458,7 +459,15 @@ const consultaDaQuarentena = z.object({
 const SO_O_VENDEDOR_ABRE_A_MENSAGEM =
   "O texto de uma mensagem em quarentena só o vendedor lê, no painel. Avise o vendedor do id e da conversa; não leia o texto por outro caminho.";
 
-const consultaDaConversa = z.object({ conversa: consultaDaQuarentena.shape.conversa });
+const INSTANTE_DO_TRECHO = z.iso
+  .datetime()
+  .transform((valor) => instante(new Date(valor)))
+  .nullable();
+
+/** Com `de` e `ate`, o trecho de um cartão, os dois instantes inclusive; sem eles, as últimas mensagens. */
+const consultaDaConversa = z
+  .object({ conversa: consultaDaQuarentena.shape.conversa, de: INSTANTE_DO_TRECHO, ate: INSTANTE_DO_TRECHO })
+  .refine(({ de, ate }) => (de === null ? ate === null : ate !== null && Date.parse(de) <= Date.parse(ate)));
 
 const SO_O_VENDEDOR_ABRE_A_CONVERSA =
   "A conversa inteira, com as mensagens em quarentena, só o vendedor abre, no painel. Para ler o WhatsApp, use `bun secretaria wa`.";
@@ -1121,10 +1130,16 @@ export function montarRotas(deps: DependenciasDasRotas): readonly Rota[] {
       quem: ["painel", "agente"],
       async tratar({ url, chamador }) {
         if (chamador !== "painel") return respostaJson(falha("so_no_painel", SO_O_VENDEDOR_ABRE_A_CONVERSA), chamador);
-        const lido = consultaDaConversa.safeParse({ conversa: url.searchParams.get("conversa") });
-        if (!lido.success) return respostaJson(falha("entrada_invalida", "Mande ?conversa=<jid da conversa>."), chamador);
-        const lidas = await conectores.ultimasMensagens(lido.data.conversa, MENSAGENS_DA_CONVERSA_PARA_LER);
-        return respostaJson(lidas.ok ? ok(conversaParaLer(lido.data.conversa, lidas.dados.mensagens, lidas.dados.ilegiveis)) : lidas, chamador);
+        const lido = consultaDaConversa.safeParse({ conversa: url.searchParams.get("conversa"), de: url.searchParams.get("de"), ate: url.searchParams.get("ate") });
+        if (!lido.success) return respostaJson(falha("entrada_invalida", "Mande ?conversa=<jid da conversa>, e, para um trecho, &de=<instante>&ate=<instante>, o começo antes do fim."), chamador);
+        const { conversa, de, ate } = lido.data;
+        if (de === null || ate === null) {
+          const lidas = await conectores.ultimasMensagens(conversa, MENSAGENS_DA_CONVERSA_PARA_LER);
+          // O wacli devolve as últimas da mais nova para a mais antiga.
+          return respostaJson(lidas.ok ? ok(conversaParaLer(conversa, [...lidas.dados.mensagens].reverse(), lidas.dados.ilegiveis)) : lidas, chamador);
+        }
+        const lidas = await conectores.mensagensEntre(conversa, janelaDoTrecho(de, ate));
+        return respostaJson(lidas.ok ? ok(conversaParaLer(conversa, lidas.dados.mensagens, lidas.dados.ilegiveis)) : lidas, chamador);
       },
     },
     {

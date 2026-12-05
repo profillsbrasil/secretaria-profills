@@ -7,7 +7,7 @@ import { origemDeMentira } from "./conversas";
 /**
  * O que o servidor de desenvolvimento não tem de verdade: cartões na fila de aprovação (`&fila=cheio`)
  * e uma conversa de e-mail em Responder (`&email=cheio`). O primeiro e o quarto cartão saíram da revisão
- * de uma conversa de mentira (`origemDeMentira`), e o quarto, de mensagens mais antigas que as 20 últimas.
+ * de uma conversa de mentira (`origemDeMentira`), e o quarto, de mensagens mais antigas que as 20 últimas, uma em quarentena.
  * Só para ver as gavetas; decidir um cartão responde erro, porque as rotas de escrita não existem aqui.
  */
 

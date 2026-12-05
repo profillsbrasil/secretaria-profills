@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { criarApiDeTarefas, type Buscar } from "./api";
+import type { Instante } from "../dominio";
 
 interface Chamada {
   readonly url: string;
@@ -125,6 +126,18 @@ describe("pedidos das conversas do WhatsApp", () => {
     expect(chamadas[0]?.url).toBe("/api/whatsapp/conversa?conversa=198765432109876%40lid");
     expect(chamadas[0]?.init.method).toBe("GET");
     expect(chamadas[0]?.init.body).toBeUndefined();
+  });
+
+  test("abrir o trecho de um cartão é o mesmo GET, com a primeira e a última mensagem em `de` e `ate`", async () => {
+    const { buscar, chamadas } = comResposta();
+    await criarApiDeTarefas(buscar).verTrecho({
+      canal: "whatsapp",
+      conversa: "198765432109876@lid",
+      primeira: { id: "3EB0A", em: "2026-11-12T13:00:00.000Z" as Instante },
+      ultima: { id: "3EB0B", em: "2026-11-13T11:40:00.000Z" as Instante },
+    });
+    expect(chamadas[0]?.url).toBe("/api/whatsapp/conversa?conversa=198765432109876%40lid&de=2026-11-12T13%3A00%3A00.000Z&ate=2026-11-13T11%3A40%3A00.000Z");
+    expect(chamadas[0]?.init.method).toBe("GET");
   });
 
   test("o erro da API chega inteiro, para a gaveta mostrar", async () => {

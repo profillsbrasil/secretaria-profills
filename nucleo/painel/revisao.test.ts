@@ -27,31 +27,25 @@ describe("de onde saiu o cartão", () => {
   });
 });
 
-describe("o trecho entre as últimas mensagens lidas", () => {
-  const origem = trecho("2026-12-04T11:00:00.000Z", "2026-12-04T11:40:00.000Z");
+describe("o que a leitura do trecho trouxe", () => {
+  const varias = (n: number) => Array.from({ length: n }, (_, i) => mensagem(`M${i}`, "2026-12-04T11:00:00.000Z"));
 
-  test("inteiro: só as mensagens do trecho, os extremos inclusive", () => {
-    const lidas = [mensagem("antes", "2026-12-04T10:00:00.000Z"), mensagem("A", "2026-12-04T11:00:00.000Z"), mensagem("meio", "2026-12-04T11:20:00.000Z"), mensagem("B", "2026-12-04T11:40:00.000Z"), mensagem("depois", "2026-12-04T12:00:00.000Z")];
-    const visto = trechoNaLeitura(lidas, origem);
-    expect(visto.tipo).toBe("inteiro");
-    expect("mensagens" in visto ? visto.mensagens.map((m) => m.id) : []).toEqual(["A", "meio", "B"]);
+  test("inteiro: as mensagens falam por si, sem frase", () => {
+    expect(trechoNaLeitura({ mensagens: varias(3), ilegiveis: 0 })).toBe("inteiro");
+    expect(trechoNaLeitura({ mensagens: [], ilegiveis: 1 })).toBe("inteiro");
     expect(FRASES_DO_TRECHO.inteiro).toBeNull();
   });
 
-  test("sem o começo: a leitura começa depois da primeira mensagem do trecho", () => {
-    const visto = trechoNaLeitura([mensagem("meio", "2026-12-04T11:20:00.000Z"), mensagem("B", "2026-12-04T11:40:00.000Z")], origem);
-    expect(visto.tipo).toBe("sem_o_comeco");
-    expect("mensagens" in visto ? visto.mensagens.map((m) => m.id) : []).toEqual(["meio", "B"]);
+  test("cortado: a leitura chegou a 200 itens, contando as ilegíveis, e pode ter ficado mensagem do trecho depois delas", () => {
+    expect(trechoNaLeitura({ mensagens: varias(199), ilegiveis: 0 })).toBe("inteiro");
+    expect(trechoNaLeitura({ mensagens: varias(199), ilegiveis: 1 })).toBe("cortado");
+    expect(trechoNaLeitura({ mensagens: varias(200), ilegiveis: 0 })).toBe("cortado");
+    expect(FRASES_DO_TRECHO.cortado).toBe("A Secretária mostra as 200 primeiras mensagens deste trecho. Confira as outras no WhatsApp.");
   });
 
-  test("antigo: as lidas são todas depois do trecho, e nenhuma delas aparece no lugar dele", () => {
-    expect(trechoNaLeitura([mensagem("nova", "2026-12-05T10:00:00.000Z")], origem)).toEqual({ tipo: "antigo" });
-    expect(FRASES_DO_TRECHO.antigo).toBe("As mensagens deste trecho são mais antigas que as 20 últimas da conversa, e a Secretária mostra só as 20 últimas. Confira no WhatsApp.");
-  });
-
-  test("sumiu e vazia", () => {
-    expect(trechoNaLeitura([mensagem("velha", "2026-12-01T10:00:00.000Z"), mensagem("nova", "2026-12-05T10:00:00.000Z")], origem)).toEqual({ tipo: "sumiu" });
-    expect(trechoNaLeitura([], origem)).toEqual({ tipo: "vazia" });
+  test("sumiu: o WhatsApp desta máquina não tem mais nenhuma mensagem do trecho", () => {
+    expect(trechoNaLeitura({ mensagens: [], ilegiveis: 0 })).toBe("sumiu");
+    expect(FRASES_DO_TRECHO.sumiu).toBe("O WhatsApp desta máquina não tem mais as mensagens deste trecho. Confira no WhatsApp do celular.");
   });
 });
 

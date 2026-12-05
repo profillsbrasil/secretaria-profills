@@ -9,6 +9,7 @@ import {
   NOMES_DOS_SINAIS,
   avisoDasMarcas,
   avisoDosIlegiveis,
+  CONVERSA_VAZIA,
   formatarTelefone,
   lugarDoCandidato,
   maisAntigaPrimeiro,
@@ -133,18 +134,19 @@ export type LeituraDaConversa =
   | { readonly tipo: "erro"; readonly erro: ErroOperacao };
 
 /**
- * Lê as últimas mensagens pela rota do painel e abre as em quarentena que ficaram antes delas. O texto
- * fica só neste estado e some quando a gaveta fecha: nada vai ao banco, ao armazenamento do navegador nem ao hash.
+ * Lê pela rota do painel as últimas mensagens e abre as em quarentena que ficaram antes delas; com `trecho`,
+ * lê as mensagens do trecho de um cartão, da primeira à última, as em quarentena junto. O texto fica só
+ * neste estado e some quando a gaveta fecha: nada vai ao banco, ao armazenamento do navegador nem ao hash.
  */
-function useConversa(conversa: string, retidas: readonly string[], tentativa: number): LeituraDaConversa {
+function useConversa(conversa: string, retidas: readonly string[], tentativa: number, trecho: Trecho | null = null): LeituraDaConversa {
   const [leitura, setLeitura] = useState<LeituraDaConversa>({ tipo: "lendo" });
-  const chave = retidas.join(",");
+  const chave = [...retidas, trecho?.primeira.em, trecho?.ultima.em].join(",");
 
   useEffect(() => {
     let valendo = true;
     setLeitura({ tipo: "lendo" });
     void (async () => {
-      const lida = await api.verConversa(conversa);
+      const lida = await (trecho === null ? api.verConversa(conversa) : api.verTrecho(trecho));
       if (!lida.ok) {
         if (valendo) setLeitura({ tipo: "erro", erro: lida.erro });
         return;
@@ -307,7 +309,7 @@ export function ConteudoDaConversa({
               <AlertaDeErro key={indice} erro={erro} />
             ))}
             {leitura.mensagens.length === 0 ? (
-              <p className="text-sm text-muted-foreground">{FRASES_DO_TRECHO.vazia}</p>
+              <p className="text-sm text-muted-foreground">{CONVERSA_VAZIA}</p>
             ) : (
               <ListaDeMensagens rotulo="Últimas mensagens" mensagens={leitura.mensagens} quem={quem} agora={agora} />
             )}
@@ -340,23 +342,27 @@ function LerConversa({ item, foraDoAr, passo, acoes, fila, escolheu, fechar }: {
 }
 
 /**
- * O trecho de onde saiu o texto de um cartão, lido na hora pelo JID: só as mensagens dele, das últimas que a
- * Secretária lê. Abre dentro da gaveta do cartão, no lugar dele; Voltar ao cartão volta ao mesmo cartão.
+ * O trecho de onde saiu o texto de um cartão, lido na hora pelo JID: as mensagens dele, as em quarentena junto,
+ * como na gaveta Ver conversa. Abre dentro da gaveta do cartão, no lugar dele; Voltar ao cartão volta ao mesmo cartão.
  */
 export function ConteudoDoTrecho({ origem, quem, leitura, tentarDeNovo, passo, voltar }: { origem: Trecho; quem: string; leitura: LeituraDaConversa; tentarDeNovo: () => void; passo: PassoDaLista | null; voltar: () => void }) {
   const agora = new Date();
-  const trecho = leitura.tipo === "lida" ? trechoNaLeitura(leitura.mensagens, origem) : null;
-  const frase = trecho === null ? null : FRASES_DO_TRECHO[trecho.tipo];
-  const mensagens = trecho !== null && "mensagens" in trecho ? trecho.mensagens : null;
+  const lida = leitura.tipo === "lida" ? leitura : null;
+  const frase = lida === null ? null : FRASES_DO_TRECHO[trechoNaLeitura(lida)];
   return (
     <>
       <CabecalhoDaGaveta titulo={quem} apoio={fraseDaOrigem(origem)} passo={passo} />
       <CorpoDaGaveta>
         {leitura.tipo === "lendo" && <AbrindoAConversa />}
         {leitura.tipo === "erro" && <AlertaDeErro erro={leitura.erro} />}
-        {mensagens !== null && <p className="text-sm leading-snug text-muted-foreground">As mensagens que o agente leu para redigir o cartão.</p>}
+        {lida !== null && lida.mensagens.length > 0 && (
+          <>
+            <p className="text-sm leading-snug text-muted-foreground">As mensagens que o agente leu para redigir o cartão.</p>
+            <ListaDeMensagens rotulo="Mensagens do trecho" mensagens={lida.mensagens} quem={quem} agora={agora} />
+          </>
+        )}
+        {lida !== null && lida.ilegiveis > 0 && <p className="text-sm leading-snug text-muted-foreground">{avisoDosIlegiveis(lida.ilegiveis)}</p>}
         {frase !== null && <p className="text-sm leading-snug text-muted-foreground">{frase}</p>}
-        {mensagens !== null && <ListaDeMensagens rotulo="Mensagens do trecho" mensagens={mensagens} quem={quem} agora={agora} />}
       </CorpoDaGaveta>
       <RodapeDaGaveta
         esquerda={
@@ -376,10 +382,10 @@ export function ConteudoDoTrecho({ origem, quem, leitura, tentarDeNovo, passo, v
   );
 }
 
-/** A leitura do trecho de um cartão. O texto fica só neste estado, como na gaveta Ver conversa. */
+/** A leitura do trecho de um cartão, pela primeira e a última mensagem. O texto fica só neste estado, como na gaveta Ver conversa. */
 export function TrechoDoCartao(props: { origem: Trecho; quem: string; passo: PassoDaLista | null; voltar: () => void }) {
   const [tentativa, setTentativa] = useState(0);
-  const leitura = useConversa(props.origem.conversa, [], tentativa);
+  const leitura = useConversa(props.origem.conversa, [], tentativa, props.origem);
   return <ConteudoDoTrecho {...props} leitura={leitura} tentarDeNovo={() => setTentativa((n) => n + 1)} />;
 }
 
