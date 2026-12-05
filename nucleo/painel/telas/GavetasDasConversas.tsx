@@ -105,7 +105,8 @@ export function useEscolhaDoCliente(item: ItemDaGaveta, escolheu: (alvo: AlvoDeV
               <label
                 key={candidato.id}
                 className={cn(
-                  "flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border px-3 py-2.5 transition-colors hover:bg-accent has-focus-visible:bg-accent",
+                  // `relative` prende o rádio escondido (`sr-only`, absoluto) ao cartão: sem isso, o foco nele rolava a gaveta e o cabeçalho sumia.
+                  "relative flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border px-3 py-2.5 transition-colors hover:bg-accent has-focus-visible:bg-accent",
                   marcado ? "border-primary" : "border-border",
                 )}
               >
