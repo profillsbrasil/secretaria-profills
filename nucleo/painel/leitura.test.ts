@@ -74,4 +74,31 @@ describe("idade de cada fonte", () => {
       ["Tarefas e fila de aprovação", "ficam nesta máquina"],
     ]);
   });
+
+  describe("cada conta de e-mail conectada com a idade da própria leitura", () => {
+    const estado = cena("email-duas-conectadas");
+    const [profills, pessoal] = estado.email.contas.map((conta) => conta.id);
+    /** O dia como o servidor manda: o bloco com a conta lida há mais tempo, e a leitura de cada conta à parte. */
+    const comLeituras = (porConta: Record<string, Instante>) => {
+      const lidas = Object.values(porConta);
+      const maisVelha = lidas.reduce<Instante | null>((velha, lida) => (velha === null || lida < velha ? lida : velha), null);
+      const dia = diaDe(estado);
+      return { ...dia, responder: { ...dia.responder, email: { ...dia.responder.email, lido_em: maisVelha, contas_lidas: lidas.length } }, email_lido_em_por_conta: porConta };
+    };
+    const emails = (dia: MeuDia) => fontesDaLeitura(dia, estado, agora).filter((fonte) => fonte.chave.startsWith("email:")).map(({ nome, detalhe }) => [nome, detalhe]);
+
+    test("lidas em horas diferentes, cada uma diz a sua", () => {
+      expect(emails(comLeituras({ [profills!]: minutosAntes(4), [pessoal!]: minutosAntes(40) }))).toEqual([
+        ["E-mail Profills", "há 4 min"],
+        ["E-mail Pessoal", "há 40 min"],
+      ]);
+    });
+
+    test("a conta conectada ainda não lida diz que não foi sincronizada, e a outra segue com a dela", () => {
+      expect(emails(comLeituras({ [profills!]: minutosAntes(4) }))).toEqual([
+        ["E-mail Profills", "há 4 min"],
+        ["E-mail Pessoal", "não sincronizado"],
+      ]);
+    });
+  });
 });
