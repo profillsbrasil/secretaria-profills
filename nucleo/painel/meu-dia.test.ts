@@ -768,6 +768,7 @@ describe("e-mail nos blocos de conversas", () => {
     canal: "whatsapp",
     conversa: `554199990000${final}@s.whatsapp.net`,
     telefone: `+55419999000${final}`,
+    revisao: null,
     nome_no_whatsapp: null,
     desde: desde as Instante,
     novas: 3,

@@ -4,6 +4,7 @@ import type { QuemIgnorou } from "./crm-leitura";
 import type { ConversaDeEmail } from "./email-conversa";
 import { deForaDaSituacao } from "./email-conversa";
 import type { EstadoWhatsapp, IdContaEmail, Instante, TextoExterno } from "./tipos";
+import type { RevisaoDaConversa } from "./trecho";
 import { TAMANHO_MAXIMO_DA_BUSCA, type CanalDeVinculo, type CandidatoDeVinculo, type ClienteDoVinculo, type MotivoDaDuvida, type VinculoDeContato } from "./vinculo";
 
 /**
@@ -75,6 +76,8 @@ export interface DadosDasConversas {
   readonly ignoradas: readonly MarcaDeConversaIgnorada[];
   /** As conversas que uma tarefa concluída tratou, pelo telefone, até o instante da última mensagem que ela cobre. */
   readonly tratadas?: ReadonlyMap<string, Instante>;
+  /** A última revisão de cada conversa, pelo JID. Só informa: não tira a conversa do bloco. */
+  readonly revisoes?: ReadonlyMap<string, RevisaoDaConversa>;
   readonly email?: DadosDoEmail;
 }
 
@@ -131,6 +134,8 @@ interface BaseDoItem {
   /** O JID da conversa no wacli. */
   readonly conversa: string;
   readonly telefone: string;
+  /** A última revisão que o agente fez desta conversa: quando, o desfecho, o cartão e até que mensagem. `null` sem revisão. */
+  readonly revisao: RevisaoDaConversa | null;
 }
 
 type ClienteOuDuvida =
@@ -333,7 +338,7 @@ export function montarBlocosDeConversas(dados: DadosDasConversas, whatsapp: Esta
     const vinculo = dados.vinculos.get(lida.telefone);
     const quem = vinculo === undefined ? null : clienteOuDuvida(vinculo);
     if (quem === null) continue;
-    const base = { canal: "whatsapp", conversa: lida.conversa, telefone: lida.telefone, nome_no_whatsapp: lida.nome } as const;
+    const base = { canal: "whatsapp", conversa: lida.conversa, telefone: lida.telefone, nome_no_whatsapp: lida.nome, revisao: dados.revisoes?.get(lida.conversa) ?? null } as const;
     const { situacao } = lida;
     const fora = motivoDeFora(ignoradas, dados.tratadas, lida.telefone, lida.ultimaMensagemEm);
     if (situacao.tipo === "responder") {

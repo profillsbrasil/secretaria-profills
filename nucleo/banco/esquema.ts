@@ -3,6 +3,7 @@ import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } fro
 import {
   CANAIS_DE_VINCULO,
   CONECTORES,
+  DESFECHOS_DA_REVISAO,
   ESTADOS_DE_VINCULO,
   FASES_DURAVEIS,
   JANELAS_DE_EMAIL,
@@ -517,6 +518,38 @@ export const decisao = sqliteTable(
     em: text("em").notNull(),
   },
   (t) => [check("decisao_acao", sql`${t.acao} IN (${lista(ACOES_DA_DECISAO)})`), check("decisao_hash", sql`length(${t.hash}) = 64`)],
+);
+
+/**
+ * Os trechos de conversa que o agente revisou, um por linha. Só anexa: os gatilhos da migração 0020 recusam
+ * UPDATE e DELETE. A marca da conversa é o trecho que acaba mais tarde (`ultima_em`). O desfecho `cartao`
+ * leva o id do cartão, e um cartão tem no máximo um trecho: é a origem dele. Só ids e instantes, nunca texto.
+ */
+export const revisaoDeConversa = sqliteTable(
+  "revisao_de_conversa",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    canal: text("canal", { enum: CANAIS_DE_VINCULO }).notNull(),
+    /** A conversa no canal: no WhatsApp, o JID do wacli. */
+    conversa: text("conversa").notNull(),
+    primeiraId: text("primeira_id").notNull(),
+    primeiraEm: text("primeira_em").notNull(),
+    ultimaId: text("ultima_id").notNull(),
+    ultimaEm: text("ultima_em").notNull(),
+    desfecho: text("desfecho", { enum: DESFECHOS_DA_REVISAO }).notNull(),
+    escritaId: text("escrita_id").references(() => escritaCrm.id),
+    revisadaEm: text("revisada_em").notNull(),
+  },
+  (t) => [
+    uniqueIndex("revisao_de_conversa_escrita").on(t.escritaId),
+    index("revisao_de_conversa_por_conversa").on(t.canal, t.conversa, t.ultimaEm),
+    check("revisao_de_conversa_canal", sql`${t.canal} IN (${lista(CANAIS_DE_VINCULO)})`),
+    check("revisao_de_conversa_desfecho", sql`${t.desfecho} IN (${lista(DESFECHOS_DA_REVISAO)})`),
+    check("revisao_de_conversa_conversa", sql`length(${t.conversa}) BETWEEN 1 AND 128`),
+    check("revisao_de_conversa_ids", sql`length(${t.primeiraId}) BETWEEN 1 AND 128 AND length(${t.ultimaId}) BETWEEN 1 AND 128`),
+    check("revisao_de_conversa_ordem", sql`${t.primeiraEm} <= ${t.ultimaEm}`),
+    check("revisao_de_conversa_cartao", sql`(${t.desfecho} = 'cartao') = (${t.escritaId} IS NOT NULL)`),
+  ],
 );
 
 /** Uma linha só: a última busca do `versao.json`, para o restart não buscar de novo antes das 6 horas. */

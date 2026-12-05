@@ -25,6 +25,17 @@ export function diaEm(instante: Instante | Date): Dia {
 }
 
 const UM_DIA_EM_MS = 86_400_000;
+const UMA_HORA_EM_MS = 3_600_000;
+
+/** A meia-noite de Brasília que abre o dia: a primeira hora cheia, a partir da meia-noite de UTC, em que já é o dia em Brasília. */
+export function inicioDoDia(dia: Dia): Instante {
+  const meiaNoiteUtc = Date.parse(`${dia}T00:00:00Z`);
+  for (let horas = -12; horas <= 14; horas += 1) {
+    const candidato = new Date(meiaNoiteUtc + horas * UMA_HORA_EM_MS);
+    if (diaEm(candidato) === dia) return candidato.toISOString() as Instante;
+  }
+  throw new Error(`o dia ${dia} não tem meia-noite em ${FUSO_DO_VENDEDOR}`);
+}
 
 function diaDaSemana(dia: Dia): number {
   return new Date(`${dia}T00:00:00Z`).getUTCDay();

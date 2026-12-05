@@ -47,8 +47,10 @@ export {
   listarCartoes,
   mudarCartao,
   mudarCartaoEmSequencia,
+  type CartaoInserido,
   type PassoDaEscrita,
 } from "./escritas";
+export { listarRevisoes, marcarTrecho } from "./revisoes";
 export { listarTarefas, lerTarefa, inserirTarefa, mudarTarefa } from "./tarefas";
 export { apagarCache, gravarCache, lerCache, listarCache, type LinhaDoCache, type RecursoDoCache } from "./cache";
 export { desfazerIgnorado, ignorarItem, ignoradosValendo } from "./ignorados";

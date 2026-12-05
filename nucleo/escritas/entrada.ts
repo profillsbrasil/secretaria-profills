@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { lerDia, lerEnderecoEmail } from "../dominio";
+import { lerDia, lerEnderecoEmail, lerIdDeMensagem, lerJid } from "../dominio";
 import {
   ESTADOS_DA_ESCRITA,
   STATUS_DO_ATENDIMENTO,
@@ -136,11 +136,22 @@ export function lerEscrita(tool: ToolDeEscrita, dados: unknown): Lido<Escrita> {
 const hash = z.string({ error: "precisa ser texto" }).regex(/^[0-9a-f]{64}$/, { error: "precisa ter 64 hexadecimais" });
 const versao = z.number({ error: "precisa ser um número inteiro" }).int({ error: "precisa ser um número inteiro" }).min(1, { error: "precisa ser 1 ou mais" });
 
-/** `POST /api/escritas`. Sem `id`, o servidor gera um. */
+const idDeMensagem = z.string({ error: "precisa ser texto" }).refine((valor) => lerIdDeMensagem(valor) !== null, { error: "precisa ser o id de uma mensagem" });
+
+/** O trecho de conversa de onde o cartão sai: o JID e os ids da primeira e da última mensagem. Só WhatsApp nesta versão. */
+export const origemDoPedido = z.strictObject({
+  canal: z.literal("whatsapp", { error: "só whatsapp nesta versão" }),
+  conversa: z.string({ error: "precisa ser texto" }).refine((valor) => lerJid(valor) !== null, { error: "precisa ser o JID da conversa" }),
+  primeira: idDeMensagem,
+  ultima: idDeMensagem,
+});
+
+/** `POST /api/escritas`. Sem `id`, o servidor gera um. `origem` é metadado do cartão: não vai ao CRM nem entra no hash. */
 export const corpoDePropor = z.strictObject({
   id: z.uuid().optional(),
   tool: z.enum(TOOLS_DE_ESCRITA, { error: `precisa ser um de: ${TOOLS_DE_ESCRITA.join(", ")}` }),
   dados: z.record(z.string(), z.unknown(), { error: "precisa ser um objeto" }),
+  origem: origemDoPedido.optional(),
 });
 
 export const corpoDeDecidir = z.strictObject({ hash, versao });

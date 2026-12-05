@@ -110,7 +110,8 @@ export function ehConfirmacaoCurta(mensagem: Pick<Mensagem, "especie" | "texto">
   return CONFIRMACOES_CURTAS.has(normalizarConfirmacao(mensagem.texto));
 }
 
-function ehConteudo(mensagem: Mensagem): boolean {
+/** Texto e mídia: o que decide quem fala por último e o que um trecho revisado cobre. */
+export function ehConteudo(mensagem: Pick<Mensagem, "especie">): boolean {
   return mensagem.especie === "texto" || mensagem.especie === "midia";
 }
 

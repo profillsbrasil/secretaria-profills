@@ -4,13 +4,14 @@ import {
   inserirCartao,
   lerCartao,
   listarCartoes,
+  listarRevisoes,
   listarVinculos,
   mudarCartao,
   mudarCartaoEmSequencia,
   type BancoAberto,
 } from "../banco";
 import type { Conectores } from "../conectores";
-import { falha, ok, type ErroOperacao, type Instante, type Resultado } from "../dominio";
+import { falha, ok, type ErroOperacao, type Instante, type Resultado, type Trecho } from "../dominio";
 import {
   ESTADOS_DA_ESCRITA,
   TOOLS_DE_ESCRITA,
@@ -35,8 +36,10 @@ import {
   type LeitorDaEscrita,
   type ResumoDaEscrita,
 } from "../escritas";
+import { mesmoTrecho, recusaDaOrigem, type Revisao } from "../revisao";
 import type { Publicador } from "./eventos";
 import { lerCorpo, type Chamador } from "./guarda";
+import type { LerTrecho } from "./revisao";
 import type { Aplicador } from "./aplicacao";
 import { respostaJson, type Rota } from "./rotas";
 
@@ -46,6 +49,8 @@ export interface DependenciasDasEscritas {
   readonly conectores: Pick<Conectores, "conferirCliente" | "estado" | "gravarNoCrm" | "relerAgenda">;
   readonly publicador: Publicador;
   readonly aplicador: Pick<Aplicador, "recusaDuranteAAtualizacao">;
+  /** Lê no WhatsApp o trecho de onde o cartão sai, quando o pedido traz `origem`. */
+  readonly lerTrecho: LerTrecho;
   agora(): Instante;
 }
 
@@ -67,7 +72,7 @@ const ACOES = ["editar", "descartar", "aprovar", "retirar", "ja_esta_no_crm", "t
 type Acao = (typeof ACOES)[number];
 
 const FORMA_DO_FILTRO = `O filtro \`estado\` aceita ${ESTADOS_DA_ESCRITA.join(", ")}.`;
-const FORMA_DE_PROPOR = `Mande { "id": <uuid, opcional>, "tool": ${TOOLS_DE_ESCRITA.join(" | ")}, "dados": { ... } }.`;
+const FORMA_DE_PROPOR = `Mande { "id": <uuid, opcional>, "tool": ${TOOLS_DE_ESCRITA.join(" | ")}, "dados": { ... }, "origem": { "canal": "whatsapp", "conversa": <JID>, "primeira": <id da mensagem>, "ultima": <id da mensagem> } (opcional) }.`;
 
 /**
  * No boot, o cartão que ficou em `gravando` é de um servidor que parou no meio da chamada: o CRM pode ter gravado ou não.
@@ -104,15 +109,29 @@ export function montarRotasDeEscritas(deps: DependenciasDasEscritas): readonly R
     const id = forma.valor.id ?? crypto.randomUUID();
     const lida = lerEscrita(forma.valor.tool, forma.valor.dados);
     if (!lida.ok) return falha("entrada_invalida", lida.mensagem);
-    // Pedido repetido não confere de novo no CRM nem grava: devolve o cartão que existe.
+    const pedidoDeOrigem = forma.valor.origem ?? null;
+    // Pedido repetido não confere de novo no CRM nem no WhatsApp nem grava: devolve o cartão que existe, com o trecho que ele já tem.
     const existente = forma.valor.id === undefined ? null : lerCartao(banco, id);
     if (existente !== null) {
-      if (hashDaEscrita(lida.valor) === hashProposto(existente)) return ok(ver(existente, chamador));
-      const recusa = falha("conflito_da_escrita", `O id ${id} já é de um cartão com outro conteúdo. Nada mudou. Para propor este conteúdo, rode \`escrita propor\` sem \`--id\`.`);
+      const mesmaOrigem = pedidoDeOrigem === null ? existente.origem === null : mesmoTrecho(pedidoDeOrigem, existente.origem);
+      if (hashDaEscrita(lida.valor) === hashProposto(existente) && mesmaOrigem) return ok(ver(existente, chamador));
+      const recusa = falha("conflito_da_escrita", `O id ${id} já é de um cartão com outro conteúdo ou outra origem. Nada mudou. Para propor este conteúdo, rode \`escrita propor\` sem \`--id\`.`);
       return recusa.ok ? recusa : { ok: false, erro: { ...recusa.erro, atual: existente } };
     }
 
     const clienteId = clienteIdDaEscrita(lida.valor);
+    let origem: Trecho | null = null;
+    if (pedidoDeOrigem !== null) {
+      const lido = await deps.lerTrecho(pedidoDeOrigem);
+      if (!lido.ok) return lido;
+      if (clienteId !== null && clienteId !== lido.dados.cliente.id) {
+        return falha("entrada_invalida", `Esta conversa é do cliente ${lido.dados.cliente.id} no CRM, não do \`cliente_id\` ${clienteId}. O cartão de uma conversa é do cliente dela.`);
+      }
+      origem = lido.dados.trecho;
+      // Antes do CRM: a recusa não depende dele. A transação confere de novo.
+      const antes = recusaDoTrecho(origem, listarRevisoes(banco, origem.canal));
+      if (antes !== null) return antes;
+    }
     let cliente: ClienteDoCartao = null;
     if (clienteId !== null) {
       const conferencia = await conectores.conferirCliente(clienteId);
@@ -129,9 +148,25 @@ export function montarRotasDeEscritas(deps: DependenciasDasEscritas): readonly R
       vinculos: [...listarVinculos(banco, "whatsapp").values(), ...listarVinculos(banco, "email").values()],
       jaAprovouEscritaDele: clienteId !== null && clienteJaTemEscritaAprovada(banco, clienteId),
     });
-    const gravado = inserirCartao(banco, novoCartao({ id, escrita: lida.valor, cliente, confiraOCliente: marca, agora: deps.agora() }));
+    const gravado = inserirCartao(banco, novoCartao({ id, escrita: lida.valor, cliente, confiraOCliente: marca, agora: deps.agora(), origem }), (revisoes) =>
+      origem === null ? null : recusaDoTrecho(origem, revisoes),
+    );
+    if ("recusa" in gravado) return gravado.recusa;
     if (gravado.inserido) publicador.tarefasMudaram();
     return ok(ver(gravado.cartao, chamador));
+  }
+
+  /** Um segundo cartão das mesmas mensagens é recusado, com o cartão que barrou em `erro.atual`. */
+  function recusaDoTrecho(origem: Trecho, revisoes: readonly Revisao[]): Resultado<never> | null {
+    const recusa = recusaDaOrigem(origem, revisoes);
+    if (recusa === null) return null;
+    const mensagem =
+      recusa.codigo === "trecho_com_cartao"
+        ? `O cartão ${recusa.escritaId} já saiu de mensagens deste trecho da conversa. Nada foi criado.`
+        : `O vendedor descartou o cartão ${recusa.escritaId}, que saiu de mensagens deste trecho da conversa. Nada foi criado.`;
+    const falhou = falha(recusa.codigo, mensagem);
+    const atual = lerCartao(banco, recusa.escritaId);
+    return falhou.ok || atual === null ? falhou : { ok: false, erro: { ...falhou.erro, atual } };
   }
 
   /** O hash do que o agente propôs: a primeira edição do vendedor guarda em `decisao` o hash de antes dela. */

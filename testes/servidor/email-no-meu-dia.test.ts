@@ -297,7 +297,7 @@ describe("e-mail nos blocos do Meu dia", () => {
     expect(desdes).toEqual(desdes.toSorted());
     const unico = (dia.responder.itens as unknown as ItemCru[]).find((item) => item.canal === "whatsapp" && item.telefone === `+${TEL.unico}`);
     expect(Object.keys(unico ?? {}).toSorted()).toEqual(
-      ["canal", "cliente", "conversa", "desde", "em_quarentena", "mais_que_o_lido", "mensagens_em_quarentena", "nome_no_whatsapp", "novas", "telefone", "tem_ilegiveis", "vinculo"].toSorted(),
+      ["canal", "cliente", "conversa", "desde", "em_quarentena", "mais_que_o_lido", "mensagens_em_quarentena", "nome_no_whatsapp", "novas", "revisao", "telefone", "tem_ilegiveis", "vinculo"].toSorted(),
     );
     expect(unico).toMatchObject({ canal: "whatsapp", conversa: jid(TEL.unico) });
     // O Esperando cliente do WhatsApp segue igual, e os campos do bloco são os do WhatsApp.

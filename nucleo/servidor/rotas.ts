@@ -20,6 +20,7 @@ import {
   lerTarefa,
   lidoEmDasContas,
   listarCabecalhos,
+  listarRevisoes,
   listarTarefas,
   listarVinculos,
   mudarTarefa,
@@ -127,6 +128,8 @@ import {
 import type { Aplicador } from "./aplicacao";
 import { montarRotasDeAtualizacao, type AtualizacaoNoDiagnostico, type Descoberta } from "./atualizacao";
 import { blocoAprovar, montarRotasDeEscritas } from "./escritas";
+import { marcasDasConversas } from "../revisao";
+import { criarLeitorDeTrechos, montarRotasDeRevisao } from "./revisao";
 import type { Publicador } from "./eventos";
 import { ehNavegacaoDeTopo, identificar, lerCorpo, origemAceita, type Chamador, type ContextoDaGuarda } from "./guarda";
 import { HASH_DO_ESTILO, paginaSimples, type ArquivoDoPainel } from "./painel";
@@ -514,6 +517,7 @@ function itemIgnorado(alvo: PedidoDeAlvo, resto: Omit<ItemIgnorado, "tipo" | "id
 
 export function montarRotas(deps: DependenciasDasRotas): readonly Rota[] {
   const { conectores, retrato, publicador, sessoes, banco } = deps;
+  const lerTrecho = criarLeitorDeTrechos(banco, conectores);
   /** Quando o agente pediu o último `testar` de cada conta de e-mail. */
   const ultimoTesteDoAgente = new Map<string, number>();
 
@@ -548,6 +552,7 @@ export function montarRotas(deps: DependenciasDasRotas): readonly Rota[] {
       vinculos: listarVinculos(banco, "whatsapp"),
       ignoradas: conversasIgnoradasValendo(banco, "whatsapp", hoje),
       tratadas: conversasTratadas(tarefas, "whatsapp"),
+      revisoes: marcasDasConversas(listarRevisoes(banco, "whatsapp")),
       email: { ...dadosDoEmail(hoje), tratadas: conversasTratadas(tarefas, "email") },
     };
   }
@@ -679,7 +684,8 @@ export function montarRotas(deps: DependenciasDasRotas): readonly Rota[] {
   }
 
   return [
-    ...montarRotasDeEscritas({ banco, conectores, publicador, aplicador: deps.aplicador, agora: deps.agora }),
+    ...montarRotasDeEscritas({ banco, conectores, publicador, aplicador: deps.aplicador, lerTrecho, agora: deps.agora }),
+    ...montarRotasDeRevisao({ banco, conectores, publicador, lerTrecho, agora: deps.agora }),
     ...montarRotasDeAtualizacao(deps.descoberta, deps.aplicador),
     {
       metodo: "GET",

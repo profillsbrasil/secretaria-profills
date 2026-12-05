@@ -171,6 +171,44 @@ export const ERROS = {
     acaoDoAgente:
       "Não proponha este registro de novo: ele pode já estar no CRM. Avise o vendedor para conferir no CRM e decidir no painel.",
   },
+  trecho_com_cartao: {
+    http: 409,
+    saida: 1,
+    mensagem: "Já existe um cartão para estas mensagens da conversa.",
+    acao: "Abra o cartão que já está na Fila de aprovação.",
+    acaoDoAgente:
+      "O cartão que já existe está em `erro.atual`. Não proponha outro para as mesmas mensagens: rode `bun secretaria escrita ver <id>` e avise o vendedor de que o cartão espera por ele.",
+  },
+  trecho_descartado: {
+    http: 409,
+    saida: 1,
+    mensagem: "Você descartou o cartão destas mensagens da conversa.",
+    acao: "Nada a fazer: a Secretária não propõe de novo o que você descartou.",
+    acaoDoAgente:
+      "O vendedor descartou o cartão destas mensagens; o cartão está em `erro.atual`. Não proponha de novo: só mensagem nova da conversa pode virar outro cartão.",
+  },
+  trecho_ja_revisado: {
+    http: 409,
+    saida: 1,
+    mensagem: "Estas mensagens da conversa já foram revisadas.",
+    acao: "Nada a fazer.",
+    acaoDoAgente: "A última revisão da conversa está em `erro.atual`. Rode `bun secretaria revisao pendentes` e revise só o que vier depois dela.",
+  },
+  conversa_sem_cliente: {
+    http: 409,
+    saida: 1,
+    mensagem: "Esta conversa não é de um cliente do CRM.",
+    acao: "Se for de um cliente, cadastre o telefone dele no CRM.",
+    acaoDoAgente:
+      "Não registre nada desta conversa no CRM. Se o vendedor disser que ela é de um cliente, ele cadastra o telefone no CRM ou escolhe o cliente no painel.",
+  },
+  whatsapp_desconectado: {
+    http: 409,
+    saida: 1,
+    mensagem: "O WhatsApp não está conectado.",
+    acao: "Conecte o WhatsApp no cartão do WhatsApp, em Conexões.",
+    acaoDoAgente: "Rode `bun secretaria status`. Conectar o WhatsApp é do vendedor, no painel.",
+  },
   email_rotulo_repetido: {
     http: 409,
     saida: 1,

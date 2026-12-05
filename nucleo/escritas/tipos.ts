@@ -1,4 +1,4 @@
-import type { CodigoErro, Instante, Sinal, TextoExterno } from "../dominio";
+import type { CodigoErro, Instante, Sinal, TextoExterno, Trecho } from "../dominio";
 
 export const TOOLS_DE_ESCRITA = ["registrar_atendimento", "criar_compromisso", "criar_contato"] as const;
 export type ToolDeEscrita = (typeof TOOLS_DE_ESCRITA)[number];
@@ -112,6 +112,11 @@ interface CorpoDoCartao {
   readonly sinais: SinaisDaEscrita;
   /** Calculada ao propor: o vínculo do cliente é só automático e o vendedor ainda não aprovou escrita dele. */
   readonly confiraOCliente: boolean;
+  /**
+   * O trecho de conversa de onde o agente tirou o cartão, ou `null`. Não é do CRM nem entra no hash: é o que
+   * impede um segundo cartão das mesmas mensagens. Mora em `revisao_de_conversa`, gravado junto do cartão.
+   */
+  readonly origem: Trecho | null;
   /** Sobe a cada mudança. Quem decide com versão velha recebe `conflito_da_escrita`. */
   readonly versao: number;
   readonly criadaEm: Instante;

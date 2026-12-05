@@ -74,6 +74,8 @@ describe("migrações", () => {
       "0016_conversa_da_tarefa_fixa",
       "0017_espera_do_servidor_de_email",
       "0018_servidor_do_email_da_profills",
+      "0019_revisao_de_conversa",
+      "0020_revisao_so_insercao",
     ]);
     expect(banco.sqlite.query("SELECT id FROM conector ORDER BY id").all()).toEqual(
       [...CONECTORES_UNICOS].sort().map((id) => ({ id })),

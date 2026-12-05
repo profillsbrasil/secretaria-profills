@@ -38,7 +38,7 @@ import {
 const AGORA = "2026-11-13T15:00:00.000Z" as Instante;
 const antes = (minutos: number) => new Date(Date.parse(AGORA) - minutos * 60_000).toISOString() as Instante;
 
-const base = { canal: "whatsapp" as const, conversa: "5541999990001@s.whatsapp.net", telefone: "+5541999990001", desde: AGORA, novas: 1, em_quarentena: false, mensagens_em_quarentena: [], tem_ilegiveis: false, mais_que_o_lido: false };
+const base = { canal: "whatsapp" as const, conversa: "5541999990001@s.whatsapp.net", telefone: "+5541999990001", revisao: null, desde: AGORA, novas: 1, em_quarentena: false, mensagens_em_quarentena: [], tem_ilegiveis: false, mais_que_o_lido: false };
 const doCliente: ItemDeResponder = {
   ...base,
   vinculo: "auto",

@@ -74,6 +74,8 @@ export interface CascaWhatsapp {
   conversas(opcoes: OpcoesDasConversas): Promise<Resultado<readonly Conversa[]>>;
   /** `sinal` abortado derruba a leitura em voo e responde `prazo_esgotado`. */
   ultimasMensagens(conversa: string, limite: number, sinal?: AbortSignal): Promise<Resultado<MensagensLidas>>;
+  /** As mensagens de uma conversa entre dois instantes, os dois de fora, da mais antiga para a mais nova. */
+  mensagensEntre(conversa: string, janela: JanelaDeMensagens): Promise<Resultado<MensagensLidas>>;
   identidades(entradas: readonly string[]): Promise<Resultado<readonly ParDeIdentidade[]>>;
   mensagem(conversa: string, id: string): Promise<Resultado<Mensagem>>;
 }
@@ -82,6 +84,15 @@ export interface CascaWhatsapp {
 export interface MensagensLidas {
   readonly mensagens: readonly Mensagem[];
   readonly ilegiveis: number;
+}
+
+/** `depois` e `antes` em RFC 3339 sem fração, como o wacli os lê; ele compara em segundos e deixa os dois extremos de fora. */
+export interface JanelaDeMensagens {
+  readonly depois: string;
+  /** `null`: até a mensagem mais nova. */
+  readonly antes: string | null;
+  /** De 1 a `LIMITE_DAS_LEITURAS`. */
+  readonly limite: number;
 }
 
 export interface OpcoesDasConversas {
@@ -285,6 +296,15 @@ export function criarCascaWhatsapp(deps: Dependencias, aoMudar: () => void): Cas
       const quanto = limitado(limite, LIMITE_PADRAO_DAS_MENSAGENS);
       if (quanto === null || lerJid(conversa) === null) return falha("entrada_invalida", "Confira o JID da conversa e o limite, de 1 a 200.");
       const dados = await lerDados(["messages", "list", `--chat=${conversa}`, `--limit=${quanto}`], sinal);
+      if (!dados.ok) return dados;
+      const lidas = lerMensagens(dados.dados);
+      return lidas.ok ? ok({ mensagens: lidas.dados.mensagens, ilegiveis: lidas.dados.ilegiveis ?? 0 }) : lidas;
+    },
+    async mensagensEntre(conversa, janela) {
+      const quanto = limitado(janela.limite, LIMITE_PADRAO_DAS_MENSAGENS);
+      if (quanto === null || lerJid(conversa) === null) return falha("entrada_invalida", "Confira o JID da conversa e o limite, de 1 a 200.");
+      const antes = janela.antes === null ? [] : [`--before=${janela.antes}`];
+      const dados = await lerDados(["messages", "list", `--chat=${conversa}`, `--after=${janela.depois}`, ...antes, "--asc", `--limit=${quanto}`]);
       if (!dados.ok) return dados;
       const lidas = lerMensagens(dados.dados);
       return lidas.ok ? ok({ mensagens: lidas.dados.mensagens, ilegiveis: lidas.dados.ilegiveis ?? 0 }) : lidas;

@@ -6,6 +6,7 @@ import { bancoEmUso } from "../banco";
 import {
   ACOES,
   CONECTORES_UNICOS,
+  DESFECHOS_SEM_CARTAO,
   FASES,
   JANELAS_DE_EMAIL,
   SEM_ATENDIMENTO_MAXIMO_DIAS,
@@ -14,10 +15,13 @@ import {
   fraseDoCadastroIncompleto,
   lerEnderecoEmail,
   lerIdDoEmail,
+  lerIdDeMensagem,
   lerIdDoItemDeEmail,
+  lerJid,
   lerTelefone,
   ok,
   type Acao,
+  type DesfechoSemCartao,
   type ErroOperacao,
   type EstadoAgente,
   type EstadoPorConector,
@@ -28,6 +32,7 @@ import {
   type Problema,
   type Relatorio,
   type Resultado,
+  type RevisaoDaConversa,
   type TipoDeIgnorado,
   type VisaoDaContaEmail,
   type VisaoDoEmail,
@@ -36,6 +41,7 @@ import type { EstadoDaAtualizacao, Impedimento, PassoDaAplicacao, VersaoPublicad
 import { haAtualizacaoPendente, recuperar } from "../atualizador";
 import type { ResultadoDaFonte, Sincronizacao } from "../conectores";
 import { ESTADOS_DA_ESCRITA, TOOLS_DE_ESCRITA, type CartaoVisto, type ResumoDaEscrita, type ToolDeEscrita } from "../escritas";
+import type { ConversaPendente, RevisaoPendente } from "../revisao";
 import { LIMITE_DO_CORPO, VERSAO_DO_NUCLEO, lerPidDoServidor, lerSistema, type AtualizacaoNoDiagnostico, type ContaNoDiagnostico, type Diagnostico, type Info, type ItemIgnorado, type RespostaDaTarefa } from "../servidor";
 import { ESTADOS_DA_TAREFA, NOMES_DOS_TITULOS_FIXOS, type IdadeDaFonte, type MeuDia, type Tarefa } from "../tarefas";
 import { acharServidor, type ClienteDoServidor } from "./cliente";
@@ -49,6 +55,8 @@ const LOCK_DO_BANCO_MS = 10_000;
 const PRAZO_DA_SINCRONIZACAO_MS = 150_000;
 /** A leitura do CRM no servidor para em 60 s; o CLI espera um pouco mais para receber o relatório. */
 const PRAZO_DO_RELATORIO_MS = 90_000;
+/** Os pendentes leem uma conversa por vez no WhatsApp e o CRM por até 60 s. */
+const PRAZO_DA_REVISAO_MS = 150_000;
 const INTERVALO_DA_SONDA_MS = 100;
 /** A leitura de um corpo abre uma conexão IMAP, e o servidor espera até 45 s por ela. */
 const PRAZO_DA_LEITURA_DE_EMAIL_MS = 60_000;
@@ -581,14 +589,14 @@ type PedidoDeEscrita =
 const SUBCOMANDOS_DE_ESCRITA = ["propor", "listar", "ver", "retirar"] as const;
 
 const USO_DE_ESCRITA = [
-  `escrita propor <${TOOLS_DE_ESCRITA.join("|")}> --dados <arquivo.json> [--id <uuid>]`,
+  `escrita propor <${TOOLS_DE_ESCRITA.join("|")}> --dados <arquivo.json> [--id <uuid>] [--conversa <JID> --de-mensagem <id> --ate-mensagem <id>]`,
   `escrita listar [--estado ${ESTADOS_DA_ESCRITA.join("|")}]`,
   "escrita ver <id>",
   "escrita retirar <id>",
 ].join("\n  ");
 
 const OPCOES_DE_ESCRITA: { readonly [S in (typeof SUBCOMANDOS_DE_ESCRITA)[number]]: readonly string[] } = {
-  propor: ["dados", "id"],
+  propor: ["dados", "id", "conversa", "de-mensagem", "ate-mensagem"],
   listar: ["estado"],
   ver: [],
   retirar: [],
@@ -616,6 +624,18 @@ function lerArquivoDeDados(caminho: string): { readonly ok: true; readonly dados
   return { ok: true, dados: lido as Record<string, unknown> };
 }
 
+const USO_DA_ORIGEM =
+  "A origem do cartão leva `--conversa <JID>`, `--de-mensagem <id>` e `--ate-mensagem <id>` juntos, com o JID e os ids que `revisao pendentes` devolveu.";
+
+/** O trecho de conversa de `--conversa`, `--de-mensagem` e `--ate-mensagem`: `undefined` sem nenhum, `null` fora da forma. */
+function trechoDoPedido(opcoes: Argumentos["opcoes"]): { canal: "whatsapp"; conversa: string; primeira: string; ultima: string } | null | undefined {
+  const { conversa, "de-mensagem": primeira, "ate-mensagem": ultima } = opcoes;
+  if (conversa === undefined && primeira === undefined && ultima === undefined) return undefined;
+  if (typeof conversa !== "string" || typeof primeira !== "string" || typeof ultima !== "string") return null;
+  if (lerJid(conversa) === null || lerIdDeMensagem(primeira) === null || lerIdDeMensagem(ultima) === null) return null;
+  return { canal: "whatsapp", conversa, primeira, ultima };
+}
+
 function interpretarEscrita(args: Argumentos): Interpretado<PedidoDeEscrita> {
   const [sub, ...resto] = args.posicionais;
   if (sub === "aprovar" || sub === "editar" || sub === "descartar") return errado(SO_O_VENDEDOR_DECIDE);
@@ -638,8 +658,10 @@ function interpretarEscrita(args: Argumentos): Interpretado<PedidoDeEscrita> {
     if (typeof caminho !== "string" || caminho === "") return errado("`escrita propor` precisa de `--dados <arquivo.json>`, com os campos da tool.");
     const lido = lerArquivoDeDados(caminho);
     if (!lido.ok) return errado(lido.uso);
+    const origem = trechoDoPedido(args.opcoes);
+    if (origem === null) return errado(USO_DA_ORIGEM);
     const id = typeof args.opcoes.id === "string" ? args.opcoes.id : crypto.randomUUID();
-    return certo({ metodo: "POST", caminho: "/api/escritas", corpo: { id, tool, dados: lido.dados }, idDaProposta: id });
+    return certo({ metodo: "POST", caminho: "/api/escritas", corpo: { id, tool, dados: lido.dados, ...(origem === undefined ? {} : { origem }) }, idDaProposta: id });
   }
   const [id, ...sobra] = resto;
   if (id === undefined || id === "" || sobra.length > 0) return errado(`Use \`escrita ${sub} <id>\`.`);
@@ -672,7 +694,8 @@ function descreverEscritas(dados: { readonly escritas: readonly ResumoDaEscrita[
   const compromisso = dados.compromisso === null ? [] : [`Início ${dados.compromisso.inicio}, ${dados.compromisso.duracaoMin} min${dados.compromisso.fimAssumido ? " (fim assumido pelo CRM)" : ""}.`];
   const aprovar = dados.estado === "rascunho" ? ["Diga ao vendedor para aprovar este cartão no painel: aprovar, editar e descartar são dele."] : [];
   const oQueFazer = dados.erro !== null && "acao" in dados.erro ? [`O que fazer: ${dados.erro.acao}`] : [];
-  return [linhaDoCartao(dados), ...compromisso, ...aprovar, ...oQueFazer].join("\n");
+  const origem = dados.origem === null ? [] : [`Saiu da conversa ${dados.origem.conversa}, das mensagens ${dados.origem.primeira.id} a ${dados.origem.ultima.id}.`];
+  return [linhaDoCartao(dados), ...compromisso, ...origem, ...aprovar, ...oQueFazer].join("\n");
 }
 
 function linhasDasTravas(travas: Diagnostico["travas"]): string[] {
@@ -886,6 +909,101 @@ function descreverRelatorio(relatorio: Relatorio): string {
       ? ["Tarefas concluídas: nenhuma no período."]
       : [`Tarefas concluídas: ${tarefas_concluidas.length}.`, ...tarefas_concluidas.map((t) => `- ${t.dia}: ${t.titulo}`)];
   return [`Relatório de atividade, ${quando}.`, ...linhaDaLeituraDoRelatorio(relatorio), ...tarefas].join("\n");
+}
+
+/** `revisao pendentes` lê e `revisao marcar` grava o trecho revisado sem cartão. O texto das mensagens o agente lê com `wa`. */
+type PedidoDeRevisao = { readonly metodo: "GET"; readonly caminho: string } | { readonly metodo: "POST"; readonly caminho: string; readonly corpo: Record<string, unknown> };
+
+type MarcacaoFeita = RevisaoDaConversa & { readonly canal: "whatsapp"; readonly conversa: string; readonly nova: boolean };
+
+const SUBCOMANDOS_DE_REVISAO = ["pendentes", "marcar"] as const;
+
+const USO_DE_MARCAR = `revisao marcar <JID da conversa> --de-mensagem <id> --ate-mensagem <id> --desfecho <${DESFECHOS_SEM_CARTAO.join("|")}>`;
+const USO_DE_REVISAO = ["revisao pendentes [--de AAAA-MM-DD --ate AAAA-MM-DD] [--incluir-revisadas]", USO_DE_MARCAR].join("\n  ");
+
+const OPCOES_DE_REVISAO: { readonly [S in (typeof SUBCOMANDOS_DE_REVISAO)[number]]: readonly string[] } = {
+  pendentes: ["de", "ate", "incluir-revisadas"],
+  marcar: ["de-mensagem", "ate-mensagem", "desfecho"],
+};
+
+const DUAS_DATAS_DA_REVISAO = "A revisão leva as duas datas, ou nenhuma: sem datas, é desde a última revisão de cada conversa, até 7 dias atrás.";
+const CARTAO_E_PELO_ESCRITA = "O desfecho `cartao` nasce com o cartão: rode `escrita propor` com `--conversa`, `--de-mensagem` e `--ate-mensagem`.";
+
+function interpretarRevisao(args: Argumentos): Interpretado<PedidoDeRevisao> {
+  const [sub, ...resto] = args.posicionais;
+  if (!ehDaLista(SUBCOMANDOS_DE_REVISAO, sub)) return errado(`Use:\n  ${USO_DE_REVISAO}`);
+  const aceitas = OPCOES_DE_REVISAO[sub];
+  const sobrando = Object.keys(args.opcoes).find((opcao) => !aceitas.includes(opcao));
+  if (sobrando !== undefined) return errado(`\`revisao ${sub}\` não aceita --${sobrando}.`);
+  if (sub === "pendentes") {
+    if (resto.length > 0) return errado("`revisao pendentes` não leva argumentos soltos: use `--de` e `--ate`.");
+    const { de, ate } = args.opcoes;
+    if ((de === undefined) !== (ate === undefined) || de === true || ate === true) return errado(DUAS_DATAS_DA_REVISAO);
+    const consulta = new URLSearchParams({
+      ...(typeof de === "string" && typeof ate === "string" ? { de, ate } : {}),
+      ...(args.opcoes["incluir-revisadas"] === undefined ? {} : { incluir_revisadas: "1" }),
+    }).toString();
+    return certo({ metodo: "GET", caminho: `/api/revisao/pendentes${consulta === "" ? "" : `?${consulta}`}` });
+  }
+  const [conversa, ...sobra] = resto;
+  const desfecho = args.opcoes.desfecho;
+  if (desfecho === "cartao") return errado(CARTAO_E_PELO_ESCRITA);
+  const trecho = trechoDoPedido({ conversa: conversa ?? true, "de-mensagem": args.opcoes["de-mensagem"] ?? true, "ate-mensagem": args.opcoes["ate-mensagem"] ?? true });
+  if (sobra.length > 0 || trecho === null || trecho === undefined || !ehDaLista<DesfechoSemCartao>(DESFECHOS_SEM_CARTAO, typeof desfecho === "string" ? desfecho : undefined)) {
+    return errado(`Use \`${USO_DE_MARCAR}\`, com o JID e os ids que \`revisao pendentes\` devolveu.`);
+  }
+  return certo({ metodo: "POST", caminho: "/api/revisao/marcar", corpo: { ...trecho, desfecho } });
+}
+
+const DESFECHOS_EM_PALAVRAS: { readonly [D in RevisaoDaConversa["desfecho"]]: string } = {
+  cartao: "cartão proposto",
+  ja_no_crm: "já estava no CRM",
+  nada_a_registrar: "nada a registrar",
+};
+
+const SEM_CLIENTE_EM_PALAVRAS = { ambiguo: "pode ser de mais de um cliente", sem_consulta: "o CRM ainda não foi consultado: sincronize", sem_telefone: "sem telefone conhecido" } as const;
+
+function linhasDaConversaPendente(c: ConversaPendente): string[] {
+  const { trecho } = c;
+  const quantas = `${trecho.mensagens} ${trecho.mensagens === 1 ? "mensagem" : "mensagens"}${trecho.mais_depois ? ", e há mais depois" : ""}`;
+  const marca = c.marca === null ? "Nunca revisada." : `Revisada até ${c.marca.ate.em} (${DESFECHOS_EM_PALAVRAS[c.marca.desfecho]}${c.marca.escrita_id === null ? "" : `, cartão ${c.marca.escrita_id}`}).`;
+  const atendimentos =
+    c.atendimentos === null
+      ? "Atendimentos no CRM no período: não li."
+      : c.atendimentos.length === 0
+        ? "Atendimentos no CRM no período: nenhum."
+        : `Atendimentos no CRM no período: ${c.atendimentos.map((a) => `${a.dia} ${a.assunto ?? "assunto retido: o vendedor confere no CRM"} (${a.status})`).join("; ")}.`;
+  return [
+    `- ${c.cliente.nome} (${c.telefone}), conversa ${c.conversa}: ${quantas}, de ${trecho.primeira.em} a ${trecho.ultima.em}. ${marca}`,
+    `  Leia com: ${c.ler.comando}`,
+    `  O trecho vai de --de-mensagem ${trecho.primeira.id} a --ate-mensagem ${trecho.ultima.id}.`,
+    ...(trecho.em_quarentena.length === 0 ? [] : [`  Em quarentena, o vendedor abre no painel: ${trecho.em_quarentena.join(", ")}.`]),
+    ...(trecho.ilegiveis === 0 ? [] : [`  ${trecho.ilegiveis} mensagem(ns) que a Secretária não conseguiu ler: o vendedor confere no WhatsApp.`]),
+    ...(c.cartoes.length === 0 ? [] : [`  Cartões desta conversa: ${c.cartoes.map((cartao) => `${cartao.id} (${cartao.estado})`).join(", ")}.`]),
+    `  ${atendimentos}`,
+  ];
+}
+
+function descreverRevisao(dados: RevisaoPendente | MarcacaoFeita): string {
+  if ("nova" in dados) {
+    const feita = `${dados.conversa}, até a mensagem ${dados.ate.id} (${DESFECHOS_EM_PALAVRAS[dados.desfecho]})`;
+    return dados.nova ? `Revisão gravada: ${feita}.` : `Esta revisão já estava gravada: ${feita}.`;
+  }
+  const { periodo } = dados;
+  const quando = periodo.padrao ? `desde a última revisão de cada conversa, até 7 dias atrás (${periodo.de} a ${periodo.ate})` : `de ${periodo.de} a ${periodo.ate}`;
+  const linhas = [`Conversas para revisar, ${quando}${periodo.incluir_revisadas ? ", com as já revisadas" : ""}: ${dados.conversas.length}.`, ...dados.conversas.flatMap(linhasDaConversaPendente)];
+  if (dados.escolher_cliente.length > 0) {
+    linhas.push(`Esperando o vendedor escolher o cliente no painel (${dados.escolher_cliente.length}): ${dados.escolher_cliente.map((c) => `${c.telefone ?? c.conversa} (${SEM_CLIENTE_EM_PALAVRAS[c.motivo]})`).join("; ")}.`);
+  }
+  const { fora } = dados;
+  if (fora.ja_revisadas > 0) linhas.push(`Já revisadas, sem mensagem depois da revisão: ${fora.ja_revisadas}.`);
+  if (fora.nao_cliente + fora.sem_cliente + fora.ignoradas > 0) linhas.push(`De fora: ${fora.nao_cliente} não cliente, ${fora.sem_cliente} sem cliente no CRM, ${fora.ignoradas} ignorada(s).`);
+  if (dados.atendimentos.motivo !== null) {
+    const motivo = dados.atendimentos.motivo === "crm_falhou" ? descreverErroDoRelatorio(dados.atendimentos.erro) : (SEM_CRM_NO_RELATORIO[dados.atendimentos.motivo] ?? dados.atendimentos.motivo);
+    linhas.push(`Atendimentos no CRM: não li, ${motivo}`);
+  }
+  if (dados.cortado) linhas.push("Ficou conversa sem ler nesta vez. Revise estas, marque e peça de novo.");
+  return linhas.join("\n");
 }
 
 /**
@@ -1274,6 +1392,21 @@ export const COMANDOS: readonly Comando[] = [
         ? falha("servidor_fora_do_ar")
         : servidor.pedir("GET", `/api/relatorio${args.de === undefined ? "" : `?${new URLSearchParams({ de: args.de, ate: args.ate ?? "" })}`}`, undefined, PRAZO_DO_RELATORIO_MS),
     descrever: descreverRelatorio,
+  }),
+  definir<PedidoDeRevisao, RevisaoPendente | MarcacaoFeita>({
+    nome: "revisao",
+    uso: "revisao <pendentes|marcar> ...",
+    resumo:
+      "Lista as conversas do WhatsApp com mensagem depois da última revisão (sem datas, até 7 dias atrás), com o trecho de cada uma, o comando que o lê, os cartões que já saíram dela e os atendimentos do cliente no CRM; e marca um trecho revisado sem cartão. `bun secretaria revisao` mostra cada forma. Nunca traz texto de mensagem.",
+    semServidor: false,
+    opcoesComValor: ["de", "ate", "de-mensagem", "ate-mensagem", "desfecho"],
+    interruptores: ["incluir-revisadas"],
+    interpretar: interpretarRevisao,
+    executar: async (pedido, _ctx, servidor) => {
+      if (servidor === null) return falha("servidor_fora_do_ar");
+      return pedido.metodo === "GET" ? servidor.pedir("GET", pedido.caminho, undefined, PRAZO_DA_REVISAO_MS) : servidor.pedir("POST", pedido.caminho, pedido.corpo);
+    },
+    descrever: descreverRevisao,
   }),
   definir<null, MeuDia>({
     nome: "meu-dia",

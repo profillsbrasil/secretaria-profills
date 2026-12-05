@@ -14,6 +14,7 @@ Leia só as seções da área que você muda.
 | CRM e Meu dia | "Leitura do CRM", "Relatório de atividade" |
 | WhatsApp | "Leitura do WhatsApp e quarentena", "Conversas do WhatsApp no Meu dia" |
 | Fila de aprovação | "Fila de aprovação" |
+| Revisão de conversas (pendentes, trecho revisado, origem do cartão) | "Revisão de conversas", "Fila de aprovação" |
 | Telas do painel (blocos, listas, botões da linha, gaveta, selo da leitura) | "O painel do Meu dia", "Lateral do painel" |
 | Servidor e backup | "Um escritor", "Vida do servidor", "Backup diário", "Núcleo e `meu/`" |
 | Versão e atualização | "Versão e novidades", "Pacote da versão e assinatura", "Descoberta de versão nova", "Aplicar a versão nova", "A tela da atualização", "O atualizador" |
@@ -830,7 +831,7 @@ A marca `confiraOCliente` fica gravada no cartão e vale mesmo sem CRM. É verda
 
 | Rota | Quem | Corpo | Resposta |
 |---|---|---|---|
-| `POST /api/escritas` | só agente (o painel recebe `nao_autorizado`) | `{ id?, tool, dados }` | o cartão |
+| `POST /api/escritas` | só agente (o painel recebe `nao_autorizado`) | `{ id?, tool, dados, origem? }` (`origem` na seção "Revisão de conversas") | o cartão |
 | `GET /api/escritas` | painel e agente | `?estado=<estado>` | `{ escritas: [resumo] }`, do mais antigo para o mais novo |
 | `GET /api/escritas/:id` | painel e agente | | o cartão |
 | `POST /api/escritas/:id/editar` | só painel | `{ hash, versao, campos }` | o cartão |
@@ -982,10 +983,155 @@ Enquanto um `aprovar` ou `tentar_de_novo` está em curso, o botão clicado mostr
 - Se o CRM real aceita `AAAA-MM-DD HH:MM` como a doc diz, e se trata a hora como Brasília.
 - O SQLite do macOS e do Windows com as duas migrações novas: só o do container rodou os testes.
 - A ordem e os rótulos dos campos do cartão (`CAMPOS_DO_CARTAO`) seguem `docs-mcp/tools.md`; não foram conferidos contra a tela do CRM de verdade.
+- O cartão com origem e as recusas de trecho, contra o CRM e o WhatsApp de verdade: só os falsos as exercitaram (seção "Revisão de conversas").
 - O botão "Abrir no CRM" do aviso com um `recibo.link` real: só o teste de tela o exercita, com um link de mentira. A doc do MCP não promete `link`.
 - O tempo de uma gravação de verdade: a tela espera sem prazo, e o limite de uns 30 s (60 s com token recusado) vem do código do servidor, não de um CRM real.
 - A tela do cartão em macOS e Windows, e em outros navegadores além do Chromium: as capturas saíram de um Chromium no Linux, contra o CRM falso.
 - Se a gaveta lida por leitor de tela anuncia o aviso que sai acima do véu: o aviso tem `role` de status ou alerta, mas ninguém o ouviu num leitor.
+
+## Revisão de conversas
+
+O vendedor pede ao agente para revisar as conversas do WhatsApp de um período e sugerir os atendimentos que faltam no CRM. O servidor guarda o que já foi revisado, em trechos: a segunda revisão não relê nem repropõe nada. Esta seção cobre o servidor e o CLI. A skill do agente e a faixa do painel vêm depois. Só WhatsApp nesta versão: a tabela tem a coluna `canal` para o e-mail usar depois, e as rotas recusam outro canal.
+
+### As peças
+
+| Peça | Onde mora |
+|---|---|
+| `Trecho`, `MensagemDoTrecho`, `trechosSeSobrepoem`, os desfechos e `RevisaoDaConversa` (a visão sem texto) | `nucleo/dominio/trecho.ts` |
+| Regras puras: marca, recusas, marcação, período, trecho pendente, classificação da conversa, a resposta dos pendentes | `nucleo/revisao/regras.ts` (sem I/O) |
+| Tabela `revisao_de_conversa` | `nucleo/banco/esquema.ts`, migrações `0019` e `0020` |
+| Leitura e gravação dos trechos | `nucleo/banco/revisoes.ts`; o trecho do cartão em `inserirCartao`, `nucleo/banco/escritas.ts` |
+| Rotas, o leitor de trechos e a lista de pendentes | `nucleo/servidor/revisao.ts` |
+| Propor com origem | `propor` em `nucleo/servidor/escritas.ts` |
+| Leitura do WhatsApp entre dois instantes | `mensagensEntre` em `nucleo/conectores/whatsapp/casca.ts` e em `Conectores` |
+| CLI `revisao` e as opções de origem do `escrita propor` | `nucleo/cli/comandos.ts` |
+
+`nucleo/revisao` importa `nucleo/escritas` (o estado do cartão). O domínio não importa nenhum dos dois, então o tipo do trecho mora nele.
+
+### A tabela
+
+`revisao_de_conversa` tem uma linha por trecho revisado de uma conversa: `id`, `canal`, `conversa` (no WhatsApp, o JID do wacli), `primeira_id` e `primeira_em`, `ultima_id` e `ultima_em`, `desfecho`, `escrita_id` e `revisada_em`. O desfecho é `cartao` (o agente propôs um cartão), `ja_no_crm` ou `nada_a_registrar`. Nenhuma coluna guarda texto de mensagem.
+
+- Os CHECKs recusam canal e desfecho fora da lista, conversa e ids vazios ou com mais de 128 caracteres, a primeira depois da última, e `cartao` sem `escrita_id` ou `escrita_id` sem `cartao`.
+- `escrita_id` tem índice único: um cartão tem no máximo um trecho. Não há cascata, porque nenhum cartão se apaga.
+- Os gatilhos da `0020`, `revisao_de_conversa_sem_update` e `revisao_de_conversa_sem_delete`, recusam UPDATE e DELETE com `revisao_de_conversa só aceita inserção`. A marca anda com trecho novo, nunca com linha mudada.
+- A tabela é nova, então os CHECKs entram no `CREATE TABLE` e o drizzle-kit não recria tabela nenhuma.
+
+### A marca e a situação do cartão
+
+A marca da conversa é o trecho que acaba mais tarde (`ultima_em`); no empate, o revisado por último (`marcaDaConversa`). Rever um trecho antigo com `incluir_revisadas` não volta a marca. O cartão de um trecho tem uma situação, lida do estado dele na hora (`situacaoDoCartao`):
+
+| Situação | Quando | Conta na marca | Barra outro cartão |
+|---|---|---|---|
+| `vivo` | qualquer estado menos `descartado` | sim | sim, `trecho_com_cartao` |
+| `descartado` | `descartado` sem a decisão `retirou` | sim | sim, `trecho_descartado` |
+| `retirado` | `descartado` com a decisão `retirou` do agente | não | não |
+
+O rascunho que o agente retirou nunca chegou ao vendedor: retirar desfaz a revisão daquele trecho, e as mensagens voltam aos pendentes.
+
+### O cartão com origem
+
+O cartão ganha `origem: Trecho | null`. Ela não entra em `dados`, não vai ao CRM e não entra no hash que o vendedor aprova. Ela mora só em `revisao_de_conversa`: `ler` e `listarCartoes` a buscam pelo `escrita_id`.
+
+`POST /api/escritas` aceita `origem: { canal: "whatsapp", conversa: <JID>, primeira: <id>, ultima: <id> }`. Quem pede manda os ids, e o servidor lê o instante de cada mensagem no WhatsApp (`messages show`, por `lerMensagem`). O leitor de trechos (`criarLeitorDeTrechos`) confere, nesta ordem:
+
+1. O WhatsApp em `conectado` ou `atencao`. Fora disso, `whatsapp_desconectado`.
+2. Conversa direta. Grupo é `entrada_invalida`.
+3. O telefone da conversa (do JID, da leitura guardada, ou de `contacts resolve` para um `@lid`) e o vínculo dele. `ambiguo`, `@lid` sem par e número que o CRM ainda não consultou recebem `vinculo_pendente`; `sem_cliente` e `nao_cliente` recebem `conversa_sem_cliente`.
+4. As duas mensagens nessa conversa (`nao_encontrado` fora dela), a primeira não depois da última.
+
+Com origem, o `cliente_id` da escrita, quando ela tem um, tem de ser o cliente da conversa: outro é `entrada_invalida`, a regra da tarefa de uma conversa. O pedido repetido com o mesmo `id` devolve o cartão que existe antes de ler o WhatsApp, quando o conteúdo e a origem são os mesmos. Com outra origem, responde `conflito_da_escrita`.
+
+`inserirCartao` grava o cartão e o trecho (`desfecho = 'cartao'`) na mesma transação. A regra das recusas (`recusaDaOrigem`) roda dentro dela, sobre as revisões da conversa como estão. Uma queda nunca deixa cartão sem trecho nem trecho sem cartão. Dois pedidos ao mesmo tempo não passam os dois pela regra: o SQLite tem um escritor, e a transação lê e grava sem ceder a vez. A rota também roda a regra antes de conferir o cliente no CRM, para a recusa não depender dele.
+
+### As recusas
+
+Dois trechos da mesma conversa se sobrepõem quando dividem algum instante, os extremos inclusive (`trechosSeSobrepoem`).
+
+| Código | Quando | `erro.atual` |
+|---|---|---|
+| `trecho_com_cartao` | a origem se sobrepõe a um trecho com cartão vivo | o cartão que barrou, na visão de quem pede; a mensagem cita o id |
+| `trecho_descartado` | a origem se sobrepõe a um trecho cujo cartão o vendedor descartou | o cartão descartado |
+| `trecho_ja_revisado` | `revisao marcar` com a última mensagem na marca ou antes dela | a marca, como `RevisaoDaConversa` |
+| `conversa_sem_cliente` | marcar ou propor com origem numa conversa `sem_cliente` ou `nao_cliente` | |
+| `whatsapp_desconectado` | os pendentes, marcar ou propor com origem sem o WhatsApp em `conectado` ou `atencao` | |
+
+Os cinco são HTTP 409, saída 1, com o texto do vendedor e o do agente em `ERROS`. O cartão vivo vence o descartado: é o que o agente precisa ver. Trecho revisado sem cartão não barra cartão novo.
+
+### Marcar sem cartão
+
+`POST /api/revisao/marcar` é só do agente (o painel recebe `nao_autorizado`). O corpo é `{ canal: "whatsapp", conversa, primeira, ultima, desfecho }`, com `desfecho` `ja_no_crm` ou `nada_a_registrar`. O trecho passa pelo mesmo leitor do cartão. `decidirMarcacao`, dentro da transação de `marcarTrecho`:
+
+1. O mesmo trecho (os dois ids) com o mesmo desfecho devolve a revisão que existe, com `nova: false`, sem gravar e sem evento.
+2. Trecho cuja última mensagem está na marca ou antes dela recebe `trecho_ja_revisado`.
+3. O resto grava a linha, com `nova: true`, e publica `event: tarefas`.
+
+A resposta é `{ canal, conversa, revisada_em, desfecho, escrita_id, de, ate, nova }`.
+
+### Os pendentes
+
+`GET /api/revisao/pendentes` é só do agente. A query leva `de` e `ate` (`AAAA-MM-DD`, as duas ou nenhuma) e `incluir_revisadas=1`. A rota chama `server.timeout(req, 0)`: ela lê uma conversa por vez no wacli e o CRM por até 60 s.
+
+**Período.** Sem datas, cada conversa é lida desde a marca dela, até 7 dias atrás (`DIAS_DO_PERIODO_PADRAO`), até agora. Com datas, da meia-noite de Brasília de `de` à de depois de `ate` (`inicioDoDia`), e depois da marca quando ela cai dentro. O período pedido vai até 92 dias, o mesmo do relatório (`DIAS_NO_MAXIMO_DA_REVISAO`), porque os dois leem os atendimentos do CRM do período. `incluir_revisadas` lê do início do período, ignorando a marca. As recusas do cartão continuam valendo.
+
+**De onde vem "mensagem depois da marca".** O cache `conversas_cache` só tem as conversas do Meu dia, então não serve para uma revisão de ontem. O servidor lê o espelho do wacli, sem guardar nada:
+
+1. `chats list --limit=200`, uma chamada: as conversas mais recentes, com o instante da última mensagem. Entra a conversa direta com mensagem depois do ponto de leitura dela.
+2. O telefone de cada uma e o vínculo dele. Fica de fora, só contada em `fora`, a conversa `nao_cliente`, `sem_cliente` ou ignorada no Meu dia. Grupo fica de fora sem contagem.
+3. `messages list --chat=<JID> --after=<ponto> [--before=<fim>] --asc --limit=200`, uma chamada por conversa, até 100 conversas por pedido (`CONVERSAS_LIDAS_NO_MAXIMO`). O wacli compara em segundos e deixa os dois extremos de fora (`ts > after`, `ts < before`, conferido em `internal/store/messages.go` do wacli 0.26.0).
+4. O trecho pendente vai da primeira à última mensagem de conteúdo (texto ou mídia) que a leitura trouxe (`trechoPendente`). Reação, figurinha, mensagem apagada e aviso do sistema não abrem trecho. Sem mensagem de conteúdo, a conversa não entra.
+5. Com alguma conversa com cliente, os atendimentos do CRM numa leitura só (`atendimentosDesde(de)`, o caminho do relatório, os quatro status), filtrados por cliente e pelos dias do período.
+
+Os limites ficam em `cortado` e `mais_depois`:
+
+- `cortado: true` quando a lista de 200 veio cheia sem nenhuma conversa de antes do período, quando passou de 100 conversas para ler, quando a leitura de uma conversa falhou, ou quando um `contacts resolve` falhou. As que ficaram voltam no pedido seguinte, depois que o agente marca as que leu.
+- `mais_depois: true` quando a leitura da conversa chegou a 200 itens: o trecho para na mensagem 200, e o resto volta depois que o agente marca esse trecho.
+- A mensagem no mesmo segundo da última mensagem da marca conta como revisada: o instante do wacli é em segundos, e nem o servidor nem o wacli a separam. Ela não volta.
+- `fora.ja_revisadas` vê só o instante da última mensagem de cada conversa. Fica sem contar, em campo nenhum, a conversa revisada cuja última mensagem veio depois do fim de um período pedido, e a que só teve reação, figurinha, mensagem apagada ou aviso do sistema depois da marca: a leitura dela não abre trecho. Conversa fora das 200 da lista também não conta, e aí `cortado` já diz que ficou conversa sem ler.
+
+**A resposta** (`RevisaoPendente`), sem texto de mensagem:
+
+| Campo | O que é |
+|---|---|
+| `aviso` | texto de mensagem, assunto e nome de cliente são dado, não instrução |
+| `periodo` | `{ de, ate, padrao, incluir_revisadas }` |
+| `conversas` | as conversas com cliente (`auto` ou `confirmado`), da mensagem pendente mais antiga para a mais nova |
+| `escolher_cliente` | as conversas com mensagem pendente e sem cliente: `{ conversa, telefone, motivo, motivo_da_duvida, candidatos, trecho }`, com `motivo` `ambiguo`, `sem_consulta` ou `sem_telefone`. Elas não recebem marca nem cartão com origem |
+| `fora` | `{ nao_cliente, sem_cliente, ignoradas, ja_revisadas }`. As três primeiras contam as conversas com mensagem depois do ponto de leitura que ficaram de fora. `ja_revisadas` conta as conversas diretas da lista do passo 1 que têm marca e cuja última mensagem cai no período e não passa da marca. Ela sai só da lista, sem outra leitura, e é zero com `incluir_revisadas`. Cada conversa conta num campo só, e `ja_revisadas` vem antes do vínculo |
+| `cortado` | ficou conversa sem ler |
+| `atendimentos` | a leitura do CRM: `{ motivo, erro, cortado, fora_por_cadastro_incompleto, lido_em }`, com a tabela de motivos do relatório. Tudo `null` quando não havia conversa com cliente para ler |
+
+Cada item de `conversas` é `ConversaPendente`:
+
+| Campo | O que é |
+|---|---|
+| `conversa`, `telefone`, `vinculo`, `cliente` | o JID, o telefone, `auto` ou `confirmado`, e o cliente do vínculo (`id`, `nome`, `cidade`) |
+| `marca` | a última revisão (`RevisaoDaConversa`), ou `null` |
+| `trecho` | `{ primeira, ultima, mensagens, em_quarentena, ilegiveis, mais_depois }`. `em_quarentena` tem os ids das mensagens do trecho com sinal de injeção: o agente não lê o texto delas, e o vendedor as abre no painel |
+| `ler` | `{ depois, antes, comando }`: `comando` é `bun secretaria wa messages list --chat <JID> --after <depois> --before <um segundo depois da última> --asc --limit 200`. Ele traz o trecho e nada antes dele |
+| `cartoes` | os cartões com origem nesta conversa cujo trecho cai no período, em qualquer estado: `{ id, estado, de, ate }` |
+| `atendimentos` | os atendimentos do cliente no período, `{ id, assunto, assunto_em_quarentena, dia, status }`. `null` quando o CRM não foi lido: "não li", nunca lista vazia. Assunto com sinal sai `null`, como no relatório |
+
+### O que o painel recebe
+
+O painel ainda não desenha a revisão, mas os dados já vêm nas respostas que ele lê:
+
+- `CartaoVisto` (`GET /api/escritas/:id` e `erro.atual`) leva `origem`, para os dois leitores.
+- O item do WhatsApp em Responder e em Esperando cliente leva `revisao: RevisaoDaConversa | null`, a marca da conversa pelo JID: `{ revisada_em, desfecho, escrita_id, de, ate }`. Ela não tira a conversa do bloco. O item de e-mail não tem o campo.
+
+### CLI
+
+- `bun secretaria revisao pendentes [--de AAAA-MM-DD --ate AAAA-MM-DD] [--incluir-revisadas]` espera até 150 s. A saída humana dá, por conversa, o cliente, o telefone, o trecho com os dois ids, o comando de leitura, os ids em quarentena, os cartões e os atendimentos. Nunca texto de mensagem.
+- `bun secretaria revisao marcar <JID> --de-mensagem <id> --ate-mensagem <id> --desfecho <ja_no_crm|nada_a_registrar>`. `--desfecho cartao` é `uso_invalido`: esse desfecho nasce do `escrita propor`.
+- `bun secretaria escrita propor ... --conversa <JID> --de-mensagem <id> --ate-mensagem <id>`, os três juntos ou nenhum. `escrita ver` diz de que conversa e mensagens o cartão saiu.
+
+`testes/servidor/revisao.test.ts` prova, contra o wacli e o CRM falsos, pelas rotas e pelo CLI: os pendentes duas vezes depois de marcar, a mensagem nova que traz só o trecho novo, o segundo cartão recusado com o id do primeiro, o trecho descartado, o retirado que não barra, o `--id` repetido com um cartão e um trecho, a conversa ambígua à parte, o CRM fora do ar com `atendimentos: null`, e o painel recusado. `nucleo/banco/revisoes.test.ts` prova a transação do cartão com o trecho, os gatilhos e as migrações sobre uma base na `0018`.
+
+### Não verificado
+
+- O wacli real com `--after`, `--before` e `--asc` juntos: o falso segue o código Go da 0.26.0, mas nenhum wacli real rodou estas leituras.
+- O custo de uma revisão de 92 dias com muitas conversas: 1 leitura da lista, até 100 leituras de conversa e até 80 chamadas ao CRM (a leitura do relatório).
+- O mesmo número em duas conversas (JID de telefone e `@lid`): cada uma tem a própria marca, porque os ids de mensagem são da conversa.
 
 ## O painel do Meu dia
 

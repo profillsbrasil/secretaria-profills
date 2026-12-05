@@ -111,7 +111,7 @@ describe("blocos de conversas do Meu dia", () => {
       ),
       CONECTADO,
     );
-    const base = (n: number) => ({ canal: "whatsapp", conversa: `${telefone(n).slice(1)}@s.whatsapp.net`, telefone: telefone(n), nome_no_whatsapp: null });
+    const base = (n: number) => ({ canal: "whatsapp", conversa: `${telefone(n).slice(1)}@s.whatsapp.net`, telefone: telefone(n), revisao: null, nome_no_whatsapp: null });
     const esperado = [
       { ...base(3), desde: "2026-11-03T15:00:00Z", dias_uteis: 3, vinculo: "ambiguo", cliente: null, candidatos: [cliente(3), cliente(53)], motivo_da_duvida: "variante_do_9" },
       { ...base(2), desde: "2026-11-06T15:00:00Z", dias_uteis: 5, vinculo: "confirmado", cliente: { id: 2, nome: "Cliente 2", cidade: "Curitiba" } },
