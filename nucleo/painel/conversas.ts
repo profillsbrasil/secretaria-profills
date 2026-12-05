@@ -209,11 +209,6 @@ export function alvoDaDuvida(duvida: DuvidaDeCliente): AlvoDeVinculo | null {
   return duvida.endereco === null ? null : { canal: "email", chave: duvida.endereco };
 }
 
-/** A Secretária guardou a conversa: a linha tem Ver conversa ou Ver e-mail, e a gaveta lê as mensagens. */
-export function aDuvidaTemConversa(duvida: DuvidaDeCliente): boolean {
-  return duvida.canal === "whatsapp" ? duvida.conversa !== null : duvida.id !== null;
-}
-
 /** "CANARIO Cliente 9304?" com um candidato; "A, B ou C" com mais. */
 export function podeSer(candidatos: readonly Pick<CandidatoDeVinculo, "nome">[]): string {
   const nomes = candidatos.map((candidato) => candidato.nome);

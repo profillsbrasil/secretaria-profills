@@ -393,8 +393,11 @@ function LinhaDaDuvida({ item, acoes }: { item: Extract<ItemDoDia, { tipo: "duvi
   const { duvida } = item;
   const alvo = alvoDaDuvida(duvida);
   let ver: ReactNode = null;
-  if (duvida.canal === "email") ver = duvida.id !== null && <BotaoVerEmail acoes={acoes} id={duvida.id} />;
-  else ver = duvida.conversa !== null && <BotaoVerConversa acoes={acoes} telefone={duvida.telefone} />;
+  let selo = "WhatsApp";
+  if (duvida.canal === "email") {
+    ver = duvida.id !== null && <BotaoVerEmail acoes={acoes} id={duvida.id} />;
+    selo = duvida.conta === null ? "E-mail" : etiquetaDoCanal({ canal: "email", conta: duvida.conta });
+  } else ver = duvida.conversa !== null && <BotaoVerConversa acoes={acoes} telefone={duvida.telefone} />;
   return (
     <LinhaEmColunas
       lista="qual-cliente"
@@ -402,7 +405,7 @@ function LinhaDaDuvida({ item, acoes }: { item: Extract<ItemDoDia, { tipo: "duvi
         <>
           <p>{item.titulo}</p>
           <div className="mt-1.5 flex flex-wrap gap-1.5">
-            <SeloDaLista>{duvida.canal === "email" && duvida.conta === null ? "E-mail" : etiquetaDoCanal(duvida.canal === "email" ? { canal: "email", conta: duvida.conta! } : duvida)}</SeloDaLista>
+            <SeloDaLista>{selo}</SeloDaLista>
           </div>
         </>,
         <p>{item.podeSer}</p>,
@@ -692,10 +695,10 @@ function useSincronizacao(rodada: EstadoDaSincronizacao, recarregar: () => void,
   return { naTela, pedindo, rodando: pedindo || naTela.tipo === "rodando", rotulo, sincronizar: () => void sincronizar() };
 }
 
-/** Criar tarefa, ignorar e desfazer, a partir de uma proposta, de um cliente ou de uma conversa. */
 /** Onde está a conversa de um contato sem cliente, pela lista Qual cliente?: o aviso depois de decidir diz para onde ela vai. */
 type OndeDoAlvo = (alvo: AlvoDeVinculo) => OndeEstaADuvida["tipo"] | null;
 
+/** Criar tarefa, ignorar e desfazer, a partir de uma proposta, de um cliente ou de uma conversa. */
 function useAcoesDoDia(hoje: Dia | null, recarregar: () => void, executor: Executor, verFazerHoje: () => void, abrir: (gaveta: GavetaDoDia) => void, fila: FilaDeAprovacao, ondeDoAlvo: OndeDoAlvo) {
   const [ocupado, setOcupado] = useState(false);
   // Um id de tarefa por item até dar certo: o clique duplo e a nova tentativa caem na mesma tarefa.
@@ -828,7 +831,11 @@ export function MeuDia({ carga, mudancas, lista, sincronizacao, estado }: PropsD
     setAberta(null);
     escolher("fazer-hoje");
   };
-  const ondeDoAlvo: OndeDoAlvo = (alvo) => dia?.qual_cliente.find((duvida) => alvoDaDuvida(duvida)?.canal === alvo.canal && alvoDaDuvida(duvida)?.chave === alvo.chave)?.onde.tipo ?? null;
+  const ondeDoAlvo: OndeDoAlvo = (alvo) =>
+    dia?.qual_cliente.find((duvida) => {
+      const daLinha = alvoDaDuvida(duvida);
+      return daLinha?.canal === alvo.canal && daLinha.chave === alvo.chave;
+    })?.onde.tipo ?? null;
   const { acoes, escolheu } = useAcoesDoDia(dia?.hoje ?? null, carga.recarregar, executor, verFazerHoje, abrir, fila, ondeDoAlvo);
   // O filtro de canal de cada bloco fica só neste estado: recarregar a página volta a "Tudo".
   const [filtros, setFiltros] = useState<FiltrosPorBloco>({});
