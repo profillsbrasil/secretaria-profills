@@ -996,6 +996,7 @@ function descreverRevisao(dados: RevisaoPendente | MarcacaoFeita): string {
     linhas.push(`Esperando o vendedor escolher o cliente no painel (${dados.escolher_cliente.length}): ${dados.escolher_cliente.map((c) => `${c.telefone ?? c.conversa} (${SEM_CLIENTE_EM_PALAVRAS[c.motivo]})`).join("; ")}.`);
   }
   const { fora } = dados;
+  if (fora.ja_revisadas > 0) linhas.push(`Já revisadas, sem mensagem depois da revisão: ${fora.ja_revisadas}.`);
   if (fora.nao_cliente + fora.sem_cliente + fora.ignoradas > 0) linhas.push(`De fora: ${fora.nao_cliente} não cliente, ${fora.sem_cliente} sem cliente no CRM, ${fora.ignoradas} ignorada(s).`);
   if (dados.atendimentos.motivo !== null) {
     const motivo = dados.atendimentos.motivo === "crm_falhou" ? descreverErroDoRelatorio(dados.atendimentos.erro) : (SEM_CRM_NO_RELATORIO[dados.atendimentos.motivo] ?? dados.atendimentos.motivo);

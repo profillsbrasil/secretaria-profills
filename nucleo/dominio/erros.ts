@@ -175,7 +175,7 @@ export const ERROS = {
     http: 409,
     saida: 1,
     mensagem: "Já existe um cartão para estas mensagens da conversa.",
-    acao: "Abra o cartão que já está no bloco Aprovar.",
+    acao: "Abra o cartão que já está na Fila de aprovação.",
     acaoDoAgente:
       "O cartão que já existe está em `erro.atual`. Não proponha outro para as mesmas mensagens: rode `bun secretaria escrita ver <id>` e avise o vendedor de que o cartão espera por ele.",
   },

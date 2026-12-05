@@ -115,7 +115,7 @@ describe("revisão de conversas: pendentes e marcar", () => {
       [`+${TEL.variante}`, "ambiguo", "variante_do_9"],
       [`+${TEL.doisClientes}`, "ambiguo", "varios_clientes"],
     ]);
-    expect(lista.fora).toEqual({ nao_cliente: 0, sem_cliente: 1, ignoradas: 0 });
+    expect(lista.fora).toEqual({ nao_cliente: 0, sem_cliente: 1, ignoradas: 0, ja_revisadas: 0 });
     expect(JSON.stringify(lista)).not.toContain(GRUPO);
     expect(lista.atendimentos).toMatchObject({ motivo: null, erro: null });
     // Nenhum texto de mensagem sai na lista.
@@ -128,6 +128,11 @@ describe("revisão de conversas: pendentes e marcar", () => {
     for (const conversa of primeira.conversas) expect((await marcar(p, conversa)).ok).toBe(true);
     const segunda = await pendentes(p);
     expect(segunda.conversas).toEqual([]);
+    expect(segunda.fora).toEqual({ nao_cliente: 0, sem_cliente: 1, ignoradas: 0, ja_revisadas: 3 });
+    // Com as revisadas, elas voltam para a lista e não contam como já revisadas.
+    const comRevisadas = await pendentes(p, "?incluir_revisadas=1");
+    expect(comRevisadas.conversas.length).toBe(3);
+    expect(comRevisadas.fora.ja_revisadas).toBe(0);
 
     const unico = daConversa(primeira, TEL.unico);
     if (unico === undefined) throw new Error("sem a conversa única");
@@ -332,6 +337,8 @@ describe("revisão de conversas pelo CLI", () => {
     expect(marcada.stdout).toContain("Revisão gravada");
     const depois = await json<Pendentes>(["revisao", "pendentes"]);
     expect(depois.ok && depois.dados.conversas.map((c) => c.telefone)).toEqual([`+${TEL.confirmacao}`]);
+    // O cartão marcou a única e o `marcar`, a suspeita: as duas já estavam revisadas.
+    expect((await rodar(dir, ["revisao", "pendentes"])).stdout).toContain("Já revisadas, sem mensagem depois da revisão: 2.");
 
     expect((await rodar(dir, ["revisao", "marcar", suspeito.conversa, "--de-mensagem", "x1", "--ate-mensagem", "x2", "--desfecho", "cartao"])).codigo).toBe(2);
     expect((await rodar(dir, ["revisao", "marcar", suspeito.conversa, "--de-mensagem", "x1"])).codigo).toBe(2);

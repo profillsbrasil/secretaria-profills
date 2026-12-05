@@ -318,8 +318,11 @@ export interface RevisaoPendente {
   /** Da que tem a mensagem pendente mais antiga para a mais nova. */
   readonly conversas: readonly ConversaPendente[];
   readonly escolher_cliente: readonly ConversaSemCliente[];
-  /** Conversas com mensagem no período que ficaram de fora, e por quê. */
-  readonly fora: { readonly nao_cliente: number; readonly sem_cliente: number; readonly ignoradas: number };
+  /**
+   * Conversas com mensagem no período que ficaram de fora, e por quê. `ja_revisadas`: a última mensagem da conversa cai no
+   * período e não passa da marca; zero com `incluir_revisadas`.
+   */
+  readonly fora: { readonly nao_cliente: number; readonly sem_cliente: number; readonly ignoradas: number; readonly ja_revisadas: number };
   /** Ficou conversa sem ler: a lista do WhatsApp ou o teto de conversas por pedido acabou antes, ou uma leitura falhou. */
   readonly cortado: boolean;
   readonly atendimentos: LeituraDosAtendimentos;

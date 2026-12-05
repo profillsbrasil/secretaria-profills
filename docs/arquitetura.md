@@ -1087,6 +1087,7 @@ Os limites ficam em `cortado` e `mais_depois`:
 - `cortado: true` quando a lista de 200 veio cheia sem nenhuma conversa de antes do período, quando passou de 100 conversas para ler, quando a leitura de uma conversa falhou, ou quando um `contacts resolve` falhou. As que ficaram voltam no pedido seguinte, depois que o agente marca as que leu.
 - `mais_depois: true` quando a leitura da conversa chegou a 200 itens: o trecho para na mensagem 200, e o resto volta depois que o agente marca esse trecho.
 - A mensagem no mesmo segundo da última mensagem da marca conta como revisada: o instante do wacli é em segundos, e nem o servidor nem o wacli a separam. Ela não volta.
+- `fora.ja_revisadas` vê só o instante da última mensagem de cada conversa. Fica sem contar, em campo nenhum, a conversa revisada cuja última mensagem veio depois do fim de um período pedido, e a que só teve reação, figurinha, mensagem apagada ou aviso do sistema depois da marca: a leitura dela não abre trecho. Conversa fora das 200 da lista também não conta, e aí `cortado` já diz que ficou conversa sem ler.
 
 **A resposta** (`RevisaoPendente`), sem texto de mensagem:
 
@@ -1096,7 +1097,7 @@ Os limites ficam em `cortado` e `mais_depois`:
 | `periodo` | `{ de, ate, padrao, incluir_revisadas }` |
 | `conversas` | as conversas com cliente (`auto` ou `confirmado`), da mensagem pendente mais antiga para a mais nova |
 | `escolher_cliente` | as conversas com mensagem pendente e sem cliente: `{ conversa, telefone, motivo, motivo_da_duvida, candidatos, trecho }`, com `motivo` `ambiguo`, `sem_consulta` ou `sem_telefone`. Elas não recebem marca nem cartão com origem |
-| `fora` | `{ nao_cliente, sem_cliente, ignoradas }`, as conversas com mensagem depois do ponto de leitura que ficaram de fora |
+| `fora` | `{ nao_cliente, sem_cliente, ignoradas, ja_revisadas }`. As três primeiras contam as conversas com mensagem depois do ponto de leitura que ficaram de fora. `ja_revisadas` conta as conversas diretas da lista do passo 1 que têm marca e cuja última mensagem cai no período e não passa da marca. Ela sai só da lista, sem outra leitura, e é zero com `incluir_revisadas`. Cada conversa conta num campo só, e `ja_revisadas` vem antes do vínculo |
 | `cortado` | ficou conversa sem ler |
 | `atendimentos` | a leitura do CRM: `{ motivo, erro, cortado, fora_por_cadastro_incompleto, lido_em }`, com a tabela de motivos do relatório. Tudo `null` quando não havia conversa com cliente para ler |
 

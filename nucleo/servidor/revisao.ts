@@ -160,10 +160,16 @@ export function montarRotasDeRevisao(deps: DependenciasDaRevisao): readonly Rota
     if (!listadas.ok) return listadas;
 
     const marcas = marcasDasConversas(listarRevisoes(banco, "whatsapp"));
+    const fora = { nao_cliente: 0, sem_cliente: 0, ignoradas: 0, ja_revisadas: 0 };
     const candidatas = listadas.dados.flatMap((conversa) => {
       if (conversa.tipo !== "direta" || conversa.ultimaMensagemEm === null) return [];
-      const desde = lerDesde(periodo.dados, marcas.get(conversa.jid) ?? null, incluirRevisadas);
-      return Date.parse(conversa.ultimaMensagemEm) > Date.parse(desde) ? [{ conversa: conversa.jid, desde }] : [];
+      const marca = marcas.get(conversa.jid) ?? null;
+      const desde = lerDesde(periodo.dados, marca, incluirRevisadas);
+      const ultima = Date.parse(conversa.ultimaMensagemEm);
+      if (ultima > Date.parse(desde)) return [{ conversa: conversa.jid, desde }];
+      // Já revisada: a última mensagem cai no período e não passa da marca. Com `incluir_revisadas`, `desde` é o início do período e nada cai aqui.
+      if (marca !== null && ultima > Date.parse(inicio) && (fim === null || ultima < Date.parse(fim))) fora.ja_revisadas += 1;
+      return [];
     });
     // A lista vem das mais recentes. Cheia e sem nenhuma de antes do período, pode ter ficado conversa de fora.
     const listaCheia = listadas.dados.length >= LIMITE_DAS_LEITURAS && !listadas.dados.some((conversa) => conversa.ultimaMensagemEm !== null && Date.parse(conversa.ultimaMensagemEm) <= Date.parse(inicio));
@@ -172,7 +178,6 @@ export function montarRotasDeRevisao(deps: DependenciasDaRevisao): readonly Rota
 
     const vinculos = listarVinculos(banco, "whatsapp");
     const ignoradas = new Set(conversasIgnoradasValendo(banco, "whatsapp", diaEm(agora)).map((marca) => marca.id));
-    const fora = { nao_cliente: 0, sem_cliente: 0, ignoradas: 0 };
     const paraLer: Omit<Lida, "trecho">[] = [];
     for (const { conversa, desde } of candidatas) {
       const telefone = telefones.porJid.get(conversa) ?? null;
