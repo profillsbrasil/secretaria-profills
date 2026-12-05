@@ -213,8 +213,8 @@ export const ERROS = {
   email_rotulo_repetido: {
     http: 409,
     saida: 1,
-    mensagem: "Já existe uma conta de e-mail com este rótulo.",
-    acao: "Escolha outro rótulo para esta conta, como Profills ou Pessoal.",
+    mensagem: "Já existe uma conta de e-mail com este nome.",
+    acao: "Escolha outro nome para esta conta, como Profills ou Pessoal.",
   },
   email_endereco_repetido: {
     http: 409,
