@@ -36,7 +36,7 @@ A resposta traz `ate`, o dia em que o item volta. Diga esse dia ao vendedor, por
 | `perto_do_bloqueio` | Avise o vendedor do prazo, como no passo 3, e pare: se ele quiser ignorar, é ele, no painel. |
 | `entrada_invalida` | O motivo tem de ter de 5 a 300 caracteres, numa linha. Pergunte de novo ao vendedor. |
 | `nao_encontrado` | O item não está na última leitura do CRM, ou a conversa ou o e-mail não está em Responder nem em Esperando cliente. Sincronize (skill `sincronizar`) e confira o `id`, o telefone ou o id do item. |
-| `so_no_painel` | O vendedor ignorou esse item no painel. Só ele desfaz ou muda essa marca, lá. Diga isso a ele e pare. |
+| `so_no_painel` | O vendedor ignorou esse item no painel. Só ele desfaz ou muda essa marca, lá, no botão dos itens ignorados embaixo da lista do Meu dia. Diga isso a ele e pare. |
 
 ## Regras
 
@@ -44,5 +44,5 @@ A resposta traz `ate`, o dia em que o item volta. Diga esse dia ao vendedor, por
 - `perto_do_bloqueio` não existe para conversa nem para e-mail: vale só para proposta. A regra do motivo e a do `so_no_painel` são as mesmas.
 - O e-mail ignorado fica fora os 7 dias, mesmo com e-mail novo na conversa: a marca é pelo id do item. E-mail com `em_quarentena: true` também se ignora, a pedido, pelo id, sem ler nada.
 - Conversa ou e-mail `ambiguo` (qual cliente?) também se ignora. Escolher o cliente, não: é do vendedor, no painel. Avise o telefone ou o endereço e que ele escolhe lá.
-- Você desfaz só o que você ignorou, e só a pedido do vendedor. O que ele ignorou no painel, só ele desfaz, no painel.
+- Você desfaz só o que você ignorou, e só a pedido do vendedor. O que ele ignorou no painel, só ele desfaz, no painel, com Trazer de volta na lista dos itens ignorados, que mostra também o que você ignorou.
 - O vendedor também ignora no painel, com um clique e sem motivo. Essas marcas não entram em `ignorados_pelo_agente`.

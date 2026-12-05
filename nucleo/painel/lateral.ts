@@ -80,7 +80,7 @@ function primeiraMinuscula(texto: string): string {
   return texto.charAt(0).toLowerCase() + texto.slice(1);
 }
 
-/** Cada fonte com o tom do cartão de Conexões e, conectada, a idade do rodapé do Meu dia. */
+/** Cada fonte com o tom do cartão de Conexões e, conectada, a idade da leitura dela. */
 export function fontesDaLateral(estado: EstadoPainel, dia: MeuDia | null, agora: Date): FonteDaLateral[] {
   const rodape = dia === null ? [] : rodapeDoDia(dia);
   const tons = {

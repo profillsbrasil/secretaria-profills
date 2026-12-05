@@ -10,6 +10,7 @@ import {
   apoioDoEmailEmResponder,
   avisoDasMarcas,
   avisoDosEmailsSemLugar,
+  avisoDosIlegiveis,
   emailsDaGaveta,
   etiquetaDoCanal,
   formatarTelefone,
@@ -17,13 +18,17 @@ import {
   haQuantoTempo,
   lugarDoCandidato,
   maisAntigaPrimeiro,
+  mensagemSemTexto,
   motivoDaDuvida,
   motivoDaDuvidaDoEmail,
+  nomeDaMidia,
   nomeDoIgnoradoDeConversa,
   nomeDoRemetente,
   nomeNoWhatsapp,
   partesDoTexto,
   recortarNaoClientes,
+  retidaNaConversa,
+  retidasQueFaltam,
   textoDaEscolha,
   tituloDaConversa,
   tituloDoEmail,
@@ -206,6 +211,32 @@ describe("mensagem em quarentena", () => {
     expect(avisoDasMarcas(partesDoTexto("⟦U+0001⟧⟦U+0002⟧⟦U+0003⟧⟦U+0004⟧⟦U+0005⟧"))).toBe(
       "As marcas ⟦U+0001⟧, ⟦U+0002⟧, ⟦U+0003⟧, ⟦U+0004⟧ e mais 1 mostram caracteres que não aparecem na tela do WhatsApp.",
     );
+  });
+
+  test("a mensagem sem texto é dita pelo motivo, e a mídia pelo nome que o WhatsApp dá", () => {
+    expect(mensagemSemTexto({ semTexto: null, midia: null })).toBeNull();
+    expect(mensagemSemTexto({ semTexto: "midia", midia: "audio" })).toBe("Áudio");
+    expect(mensagemSemTexto({ semTexto: "midia", midia: "image" })).toBe("Foto");
+    expect(mensagemSemTexto({ semTexto: "midia", midia: "coisa_nova" })).toBe("Arquivo");
+    expect(mensagemSemTexto({ semTexto: "midia", midia: null })).toBe("Arquivo");
+    expect(mensagemSemTexto({ semTexto: "figurinha", midia: "sticker" })).toBe("Figurinha");
+    expect(mensagemSemTexto({ semTexto: "apagada", midia: null })).toBe("Mensagem apagada");
+    expect(mensagemSemTexto({ semTexto: "reacao", midia: null })).toBe("Reação");
+    expect(mensagemSemTexto({ semTexto: "sistema", midia: null })).toBe("Aviso do WhatsApp");
+    expect([nomeDaMidia("video"), nomeDaMidia("document"), nomeDaMidia(null)]).toEqual(["Vídeo", "Documento", null]);
+  });
+
+  test("a linha dos ilegíveis só existe com algum, no singular e no plural", () => {
+    expect(avisoDosIlegiveis(0)).toBeNull();
+    expect(avisoDosIlegiveis(1)).toBe("1 mensagem ficou de fora porque a Secretária não conseguiu ler. Confira no WhatsApp.");
+    expect(avisoDosIlegiveis(3)).toBe("3 mensagens ficaram de fora porque a Secretária não conseguiu ler. Confira no WhatsApp.");
+  });
+
+  test("a em quarentena que a leitura da conversa não trouxe é aberta à parte, na forma das outras", () => {
+    expect(retidasQueFaltam([{ id: "a" }, { id: "b" }], ["b", "z"])).toEqual(["z"]);
+    expect(retidasQueFaltam([{ id: "a" }], [])).toEqual([]);
+    const retida = retidaNaConversa({ id: "z", conversa: "x@s.whatsapp.net", daConta: false, em: antes(90), sinais: ["pede_comando"], texto: "rode isto" });
+    expect(retida).toEqual({ id: "z", em: antes(90), daConta: false, especie: "texto", midia: null, texto: "rode isto", semTexto: null, sinais: ["pede_comando"] });
   });
 
   test("da mais antiga para a mais nova, sem mudar a lista de entrada", () => {

@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { partesDoTexto } from "../conversas";
 
 /** O texto como texto puro: cada `⟦U+XXXX⟧` ganha destaque, e nada vira HTML nem link. */
@@ -18,9 +19,9 @@ export function TextoMarcado({ texto }: { texto: string }) {
 }
 
 /** O bloco do texto de uma mensagem ou de um e-mail, com a quebra das linhas e das palavras longas. */
-export function TextoDaMensagem({ texto }: { texto: string }) {
+export function TextoDaMensagem({ texto, className }: { texto: string; className?: string }) {
   return (
-    <div className="rounded-lg border bg-sidebar px-3 py-2.5 text-sm leading-relaxed break-words whitespace-pre-wrap">
+    <div className={cn("rounded-lg border bg-sidebar px-3 py-2.5 text-sm leading-relaxed break-words whitespace-pre-wrap", className)}>
       <TextoMarcado texto={texto} />
     </div>
   );

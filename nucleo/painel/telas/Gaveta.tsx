@@ -24,6 +24,7 @@ export interface PassoDaLista {
 export function Gaveta({
   aberta,
   fechar,
+  larga = false,
   segurar,
   focoDeReserva,
   fechou,
@@ -31,6 +32,8 @@ export function Gaveta({
 }: {
   aberta: boolean;
   fechar: () => void;
+  /** Até 1200 px, para uma lista em colunas caber inteira. A gaveta de um item fica nos 640 px. */
+  larga?: boolean;
   /** Ligado, Esc e o clique no véu não fecham: só os botões da própria gaveta saem dela. */
   segurar?: MutableRefObject<boolean>;
   /** Quem recebe o foco ao fechar quando quem abriu a gaveta já saiu da tela. */
@@ -64,7 +67,10 @@ export function Gaveta({
         onEscapeKeyDown={(evento) => segurar?.current && evento.preventDefault()}
         onInteractOutside={(evento) => segurar?.current && evento.preventDefault()}
         overlayClassName="bg-black/25"
-        className="inset-0 h-auto w-full gap-0 overflow-hidden border-0 bg-card p-0 text-base outline-none sm:inset-y-3 sm:right-3 sm:left-auto sm:w-[min(640px,calc(94vw-12px))] sm:max-w-none sm:rounded-2xl sm:border"
+        className={cn(
+          "inset-0 h-auto w-full gap-0 overflow-hidden border-0 bg-card p-0 text-base outline-none sm:inset-y-3 sm:right-3 sm:left-auto sm:max-w-none sm:rounded-2xl sm:border",
+          larga ? "sm:w-[min(1200px,calc(94vw-12px))]" : "sm:w-[min(640px,calc(94vw-12px))]",
+        )}
       >
         {children}
         {/* O espaço que sobra fica embaixo do rodapé: as ações ficam logo abaixo do conteúdo. */}
@@ -126,8 +132,9 @@ export function CabecalhoDaGaveta({ tipo, titulo, apoio, passo, children }: { ti
   );
 }
 
-export function CorpoDaGaveta({ children }: { children: ReactNode }) {
-  return <div className="flex min-h-0 shrink flex-col gap-5 overflow-y-auto px-5 py-5 sm:px-6">{children}</div>;
+/** `colado` tira a margem: a lista em colunas leva a própria, e as divisórias dela vão de borda a borda. */
+export function CorpoDaGaveta({ colado = false, children }: { colado?: boolean; children: ReactNode }) {
+  return <div className={cn("flex min-h-0 shrink flex-col overflow-y-auto", !colado && "gap-5 px-5 py-5 sm:px-6")}>{children}</div>;
 }
 
 /** As ações do item. `esquerda` fica no canto oposto, longe da principal, como Descartar. */
