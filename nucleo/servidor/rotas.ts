@@ -394,7 +394,7 @@ function itemParaOAgente<I extends ItemDeResponder | ItemDeEsperando>(item: I): 
   return "nome_no_whatsapp" in item ? { ...item, nome_no_whatsapp: comoDado(item.nome_no_whatsapp) } : item;
 }
 
-/** O nome da conversa, o assunto e o nome do remetente são texto de fora: ao agente saem citados como dado. */
+/** O nome da conversa, o assunto e o nome do remetente são texto de fora: ao agente saem citados como dado. O endereço com sinal não sai. */
 function meuDiaPara(dia: MeuDia, chamador: Chamador): MeuDia {
   if (chamador !== "agente") return dia;
   return {
@@ -403,6 +403,9 @@ function meuDiaPara(dia: MeuDia, chamador: Chamador): MeuDia {
     esperando_cliente: { ...dia.esperando_cliente, itens: dia.esperando_cliente.itens.map(itemParaOAgente) },
     ignorados_pelo_agente: dia.ignorados_pelo_agente.map((item) => ({ ...item, motivo: motivoPara(item.motivo, chamador) })),
     nao_clientes: dia.nao_clientes.map((item) => (item.canal === "whatsapp" ? { ...item, nome_no_whatsapp: comoDado(item.nome_no_whatsapp) } : { ...item, endereco: enderecoParaOAgente(item.endereco ?? "") })),
+    qual_cliente: dia.qual_cliente.map((item) =>
+      item.canal === "whatsapp" ? { ...item, nome_no_whatsapp: comoDado(item.nome_no_whatsapp) } : { ...item, endereco: enderecoParaOAgente(item.endereco ?? ""), nome_do_remetente: comoDado(item.nome_do_remetente) },
+    ),
   };
 }
 

@@ -6,6 +6,7 @@ import {
   SEM_IGNORADOS,
   SEM_LEITURAS,
   lerTelefone,
+  listarDuvidas,
   listarNaoClientes,
   montarBlocosDeConversas,
   montarBlocosDoCrm,
@@ -140,6 +141,7 @@ function dia(campos: Partial<MeuDia> = {}, leituras: LeiturasDoCrm = SEM_LEITURA
     ...montarBlocosDeConversas(conversas, whatsapp),
     ignorados_pelo_agente: [],
     nao_clientes: listarNaoClientes(conversas),
+    qual_cliente: listarDuvidas(conversas),
     ...campos,
   };
 }
