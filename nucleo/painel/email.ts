@@ -47,6 +47,8 @@ export function contagemDasContas(contas: readonly VisaoDaContaEmail[]): TextoDo
 
 export interface TextosDoProvedor {
   readonly nome: string;
+  /** O título da gaveta da conta nova. */
+  readonly titulo: string;
   readonly resumo: string;
   readonly rotuloSugerido: string;
   readonly exemplo: string;
@@ -56,6 +58,7 @@ export interface TextosDoProvedor {
 export const TEXTOS_DO_PROVEDOR: { readonly [P in ProvedorEmail]: TextosDoProvedor } = {
   profills: {
     nome: "E-mail da Profills",
+    titulo: "Conectar o e-mail da Profills",
     resumo: "Só o endereço e a senha.",
     rotuloSugerido: "Profills",
     exemplo: "nome@profills.com",
@@ -63,6 +66,7 @@ export const TEXTOS_DO_PROVEDOR: { readonly [P in ProvedorEmail]: TextosDoProved
   },
   gmail: {
     nome: "Gmail",
+    titulo: "Conectar o Gmail",
     resumo: "Usa uma senha de app do Google.",
     rotuloSugerido: "Pessoal",
     exemplo: "nome@gmail.com",
@@ -70,6 +74,7 @@ export const TEXTOS_DO_PROVEDOR: { readonly [P in ProvedorEmail]: TextosDoProved
   },
   outro: {
     nome: "Outro",
+    titulo: "Conectar outro e-mail",
     resumo: "Você informa o servidor de entrada.",
     rotuloSugerido: "",
     exemplo: "nome@empresa.com.br",
@@ -85,6 +90,8 @@ export function problemaDaConta(conta: VisaoDaContaEmail): { readonly mensagem: 
     // O texto da tabela traz o endereço por extenso para o agente; no painel, o endereço vira o botão.
     return { mensagem: PROBLEMAS[codigo].mensagem, acao: "Ative a verificação em duas etapas, crie uma senha de app no Google e conecte de novo com ela.", ajuda: PREDEFINICOES_DE_EMAIL.gmail?.ajuda ?? null };
   }
+  // A gaveta já mostra o campo da senha: o passo vem na ordem em que o vendedor o faz.
+  if (codigo === "email_senha_recusada") return { mensagem: PROBLEMAS[codigo].mensagem, acao: "Digite a senha de novo no campo abaixo e clique em Conectar.", ajuda: null };
   return { mensagem: PROBLEMAS[codigo].mensagem, acao: PROBLEMAS[codigo].acao, ajuda: null };
 }
 

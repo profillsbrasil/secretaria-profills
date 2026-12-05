@@ -18,7 +18,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { SheetClose } from "@/components/ui/sheet";
 import { cn } from "cn";
 import { criarApiDoEmail, type CorpoDeAdicionarEmail, type PedidoDoEmail } from "../api";
 import { descrever, ordemNoRodape } from "../descrever";
@@ -35,7 +34,7 @@ import {
 } from "../email";
 import { lerContaNova, lerReconexao, type CamposDaConta, type Erros } from "../formularios";
 import { hora } from "../tempo";
-import { CabecalhoDaGaveta, CorpoDaGaveta, ROTULO_DE_SECAO, RodapeDaGaveta } from "../telas/Gaveta";
+import { BotaoFechar, CabecalhoDaGaveta, CorpoDaGaveta, ROTULO_DE_SECAO, RodapeDaGaveta } from "../telas/Gaveta";
 import { AlertaDeErro, Etiqueta, Prazo, Selo } from "./Cartao";
 
 export const apiDoEmail = criarApiDoEmail();
@@ -49,7 +48,7 @@ function Campo(props: { id: string; rotulo: string; ajuda?: string; erro?: strin
       <Label htmlFor={props.id}>{props.rotulo}</Label>
       {props.children({ id: props.id, "aria-invalid": props.erro !== undefined, "aria-describedby": descritores || undefined })}
       {props.ajuda && (
-        <p id={`${props.id}-ajuda`} className="text-xs leading-snug text-muted-foreground">
+        <p id={`${props.id}-ajuda`} className="text-sm leading-snug text-muted-foreground">
           {props.ajuda}
         </p>
       )}
@@ -70,23 +69,28 @@ function Trilho<T extends string | number>(props: {
   mudar: (valor: T) => void;
   desabilitado?: boolean;
   ajuda?: string;
+  /** O botão ao lado do trilho, como o Salvar dos dias. */
+  acao?: ReactNode;
 }) {
   const nome = useId();
   return (
     <fieldset disabled={props.desabilitado} className="flex min-w-0 flex-col gap-2 disabled:opacity-60">
       <legend className={cn(ROTULO_DE_SECAO, "mb-2")}>{props.legenda}</legend>
-      <div className="inline-flex w-fit gap-0.5 rounded-[11px] bg-trilho p-[3px]">
-        {props.opcoes.map(({ valor, rotulo }) => (
-          <label
-            key={String(valor)}
-            className="relative inline-flex h-11 cursor-pointer items-center rounded-md px-4 text-sm whitespace-nowrap text-muted-foreground transition-colors hover:bg-accent/60 has-checked:bg-accent has-checked:font-medium has-checked:text-foreground has-focus-visible:bg-accent/60 md:h-7 md:px-3"
-          >
-            <input type="radio" name={nome} value={String(valor)} checked={props.valor === valor} onChange={() => props.mudar(valor)} className="sr-only" />
-            {rotulo}
-          </label>
-        ))}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="inline-flex w-fit gap-0.5 rounded-[11px] bg-trilho p-[3px]">
+          {props.opcoes.map(({ valor, rotulo }) => (
+            <label
+              key={String(valor)}
+              className="relative inline-flex h-[calc(--spacing(11)-6px)] cursor-pointer items-center rounded-md px-4 text-sm whitespace-nowrap text-muted-foreground transition-colors hover:bg-accent/60 has-checked:bg-accent has-checked:font-medium has-checked:text-foreground has-focus-visible:bg-accent/60 md:h-[calc(--spacing(9)-6px)] md:px-3"
+            >
+              <input type="radio" name={nome} value={String(valor)} checked={props.valor === valor} onChange={() => props.mudar(valor)} className="sr-only" />
+              {rotulo}
+            </label>
+          ))}
+        </div>
+        {props.acao}
       </div>
-      {props.ajuda && <p className="text-xs leading-snug text-muted-foreground">{props.ajuda}</p>}
+      {props.ajuda && <p className="text-sm leading-snug text-muted-foreground">{props.ajuda}</p>}
     </fieldset>
   );
 }
@@ -244,9 +248,7 @@ function SecaoDoRotulo({ conta, contas, livre, salvar }: { conta: VisaoDaContaEm
 
   return (
     <form onSubmit={(evento) => void enviar(evento)} noValidate className="flex flex-col gap-2">
-      <Label htmlFor={id} className={ROTULO_DE_SECAO}>
-        Como chamar esta conta
-      </Label>
+      <Label htmlFor={id}>Como chamar esta conta</Label>
       <div className="flex gap-2">
         <Input
           id={id}
@@ -265,6 +267,37 @@ function SecaoDoRotulo({ conta, contas, livre, salvar }: { conta: VisaoDaContaEm
           {erro}
         </p>
       )}
+    </form>
+  );
+}
+
+/** Os dias que a coleta lê, salvos à parte, como o nome: escolher não salva, Salvar salva. Recomeça quando muda pelo SSE. */
+function SecaoDaJanela({ conta, livre, salvar }: { conta: VisaoDaContaEmail; livre: boolean; salvar: (janelaDias: JanelaDias) => Promise<boolean> }) {
+  const [janela, setJanela] = useState(conta.janelaDias);
+  const [salvando, setSalvando] = useState(false);
+
+  const enviar = async (evento: FormEvent<HTMLFormElement>) => {
+    evento.preventDefault();
+    if (janela === conta.janelaDias) return;
+    setSalvando(true);
+    await salvar(janela);
+    setSalvando(false);
+  };
+
+  return (
+    <form onSubmit={(evento) => void enviar(evento)}>
+      <Trilho
+        legenda={LEGENDA_DA_JANELA}
+        opcoes={OPCOES_DA_JANELA}
+        valor={janela}
+        desabilitado={!livre || salvando}
+        mudar={setJanela}
+        acao={
+          <Button type="submit" variant="outline" disabled={!livre || salvando || janela === conta.janelaDias}>
+            Salvar
+          </Button>
+        }
+      />
     </form>
   );
 }
@@ -315,7 +348,7 @@ export function DetalheDaConta(props: { conta: VisaoDaContaEmail; contas: readon
 
   return (
     <>
-      <CabecalhoDaGaveta tipo="Conta de e-mail" titulo={conta.config.endereco}>
+      <CabecalhoDaGaveta titulo={conta.config.endereco}>
         <Etiqueta>{conta.rotulo}</Etiqueta>
         <Selo tom={selo.tom} texto={selo.texto} />
       </CabecalhoDaGaveta>
@@ -347,39 +380,39 @@ export function DetalheDaConta(props: { conta: VisaoDaContaEmail; contas: readon
           livre={livre}
           salvar={(rotulo) => agir({ acao: "mudar", corpo: { rotulo } })}
         />
-        <Trilho
-          legenda={LEGENDA_DA_JANELA}
-          opcoes={OPCOES_DA_JANELA}
-          valor={conta.janelaDias}
-          desabilitado={!livre}
-          mudar={(janelaDias) => void agir({ acao: "mudar", corpo: { janelaDias } })}
-        />
+        <SecaoDaJanela key={conta.janelaDias} conta={conta} livre={livre} salvar={(janelaDias) => agir({ acao: "mudar", corpo: { janelaDias } })} />
         {erro && <AlertaDeErro erro={erro} />}
       </CorpoDaGaveta>
-      <RodapeDaGaveta>
-        {confirmarRemocao ? (
-          <>
-            <p role="alert" className="basis-full text-sm leading-snug">
+      {confirmarRemocao ? (
+        <RodapeDaGaveta
+          aviso={
+            <p role="alert" className="text-sm leading-snug">
               Remover a conta {conta.rotulo}? A senha sai desta máquina.
             </p>
-            <Button variant="outline" onClick={() => setConfirmarRemocao(false)}>
-              Não
-            </Button>
+          }
+          esquerda={
             <Button variant="destructive" disabled={!livre} onClick={() => void remover()}>
               Sim, remover
             </Button>
-          </>
-        ) : (
-          <>
+          }
+        >
+          <Button variant="outline" onClick={() => setConfirmarRemocao(false)}>
+            Não
+          </Button>
+        </RodapeDaGaveta>
+      ) : (
+        <RodapeDaGaveta
+          esquerda={
             <Button variant="outline" disabled={!livre} onClick={() => setConfirmarRemocao(true)}>
               Remover
             </Button>
-            {ordemNoRodape(conta.acoes).map((acao) => (
-              <BotaoDaConta key={acao} acao={acao} desabilitado={!livre || segurada(acao)} formulario={idDoFormulario} agir={(pedido) => void agir(pedido)} />
-            ))}
-          </>
-        )}
-      </RodapeDaGaveta>
+          }
+        >
+          {ordemNoRodape(conta.acoes).map((acao) => (
+            <BotaoDaConta key={acao} acao={acao} desabilitado={!livre || segurada(acao)} formulario={idDoFormulario} agir={(pedido) => void agir(pedido)} />
+          ))}
+        </RodapeDaGaveta>
+      )}
     </>
   );
 }
@@ -389,8 +422,7 @@ export function EscolhaDoProvedor({ escolher }: { escolher: (provedor: ProvedorE
     <>
       <CabecalhoDaGaveta titulo="Conectar um e-mail" />
       <CorpoDaGaveta>
-        <p className="text-[15px] leading-snug font-medium">Qual e-mail você quer conectar?</p>
-        <ul className="flex flex-col gap-2">
+        <ul aria-label="Tipos de e-mail" className="flex flex-col gap-2">
           {PROVEDORES_DE_EMAIL.map((provedor) => (
             <li key={provedor}>
               <button
@@ -398,7 +430,7 @@ export function EscolhaDoProvedor({ escolher }: { escolher: (provedor: ProvedorE
                 onClick={() => escolher(provedor)}
                 className="flex w-full flex-col items-start gap-0.5 rounded-xl border border-input px-4 py-3 text-left transition-colors hover:bg-accent"
               >
-                <span className="text-[15px] font-semibold">{TEXTOS_DO_PROVEDOR[provedor].nome}</span>
+                <span className="text-base font-semibold">{TEXTOS_DO_PROVEDOR[provedor].nome}</span>
                 <span className="text-sm text-muted-foreground">{TEXTOS_DO_PROVEDOR[provedor].resumo}</span>
               </button>
             </li>
@@ -406,9 +438,7 @@ export function EscolhaDoProvedor({ escolher }: { escolher: (provedor: ProvedorE
         </ul>
       </CorpoDaGaveta>
       <RodapeDaGaveta>
-        <SheetClose asChild>
-          <Button variant="outline">Cancelar</Button>
-        </SheetClose>
+        <BotaoFechar />
       </RodapeDaGaveta>
     </>
   );
@@ -519,7 +549,7 @@ export function FormularioDaConta(props: {
 
   return (
     <>
-      <CabecalhoDaGaveta tipo="Conectar um e-mail" titulo={textos.nome} />
+      <CabecalhoDaGaveta titulo={textos.titulo} />
       <CorpoDaGaveta>
         {vista.tipo === "editando" && vista.problema && <AvisoDoProblema conta={vista.problema} alerta />}
         {vista.tipo === "editando" && vista.erro && <AlertaDeErro erro={vista.erro} />}
@@ -558,16 +588,19 @@ export function FormularioDaConta(props: {
           </fieldset>
         </form>
       </CorpoDaGaveta>
-      <RodapeDaGaveta>
-        {emCurso && conta?.estado.fase === "testando" ? (
-          <Button variant="outline" onClick={() => void apiDoEmail.agir(conta.id, { acao: "cancelar", corpo: undefined })}>
-            Cancelar o teste
-          </Button>
-        ) : (
-          <Button variant="outline" disabled={emCurso} onClick={props.voltar}>
-            Voltar
-          </Button>
-        )}
+      <RodapeDaGaveta
+        esquerda={
+          emCurso && conta?.estado.fase === "testando" ? (
+            <Button variant="outline" onClick={() => void apiDoEmail.agir(conta.id, { acao: "cancelar", corpo: undefined })}>
+              Cancelar o teste
+            </Button>
+          ) : (
+            <Button variant="outline" disabled={emCurso} onClick={props.voltar}>
+              Voltar
+            </Button>
+          )
+        }
+      >
         <Button type="submit" form={base} disabled={!props.livre || !podeEnviar(vista)}>
           {emCurso && <LoaderCircle aria-hidden className="animate-spin" />}
           {ROTULOS_DAS_ACOES.conectar}

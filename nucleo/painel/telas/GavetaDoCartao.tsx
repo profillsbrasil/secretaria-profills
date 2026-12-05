@@ -12,13 +12,11 @@ import {
   NOMES_DAS_ACOES_DE_ESCRITA,
   ROTULOS_DAS_ACOES_DO_CARTAO,
   acoesDaGaveta,
-  apoioDoCartao,
   avisoDasMarcasDoCartao,
   camposDoCartao,
   ehPrincipal,
   fraseDoPortao,
   podeSalvar,
-  selosDoCartao,
   sinaisDoCartao,
   textoDoCliente,
   valoresDaEdicao,
@@ -30,10 +28,11 @@ import {
   type VistaDoBotao,
 } from "../aprovar";
 import { NOMES_DOS_SINAIS } from "../conversas";
+import { momento } from "../tempo";
 import type { Aviso } from "../tarefas";
 import { BotaoDoMotivo, CLASSE_DO_CAMPO_DE_TEXTO, api, useCarga } from "./comum";
-import { CabecalhoDaGaveta, CampoDaFicha, CorpoDaGaveta, Ficha, Gaveta, ROTULO_DE_SECAO, RodapeDaGaveta, type PassoDaLista } from "./Gaveta";
-import { TextoDaMensagem } from "./TextoMarcado";
+import { BotaoFechar, CabecalhoDaGaveta, CampoDaFicha, CorpoDaGaveta, Ficha, Gaveta, GavetaCarregando, RodapeDaGaveta, passoParado, type PassoDaLista } from "./Gaveta";
+import { TextoMarcado } from "./TextoMarcado";
 import type { FilaDeAprovacao } from "./useFila";
 
 /** A edição aberta: o texto de cada campo editável como o vendedor o deixou, e o erro que o servidor recusou. */
@@ -52,14 +51,13 @@ export interface PropsDoMiolo {
   readonly erroDeCarga?: ErroOperacao | null;
   /** O erro do último pedido feito daqui: a gaveta fica aberta e o diz no alto do corpo. */
   readonly alerta?: Aviso | null;
-  /** Anterior e Próximo da lista de onde a gaveta abriu. Some com a edição aberta. */
+  /** Anterior e Próximo da lista de onde a gaveta abriu. Com a edição aberta, a faixa fica com os dois apagados. */
   readonly passo?: PassoDaLista | null;
   aoEditar(): void;
   aoCancelar(): void;
   aoSalvar(): void;
   aoMudarCampo(campo: string, texto: string): void;
   aoDecidir(acao: AcaoDeDecisao): void;
-  fechar(): void;
 }
 
 const ATENCAO = "rounded-lg bg-destaque/10 px-3 py-2.5 text-sm leading-snug text-foreground";
@@ -68,7 +66,10 @@ function Paragrafo({ children }: { children: ReactNode }) {
   return <p className={ATENCAO}>{children}</p>;
 }
 
-/** O que pede atenção no topo do corpo, um parágrafo por caso. */
+/**
+ * O que pede atenção no topo do corpo, um parágrafo por caso. "Confira o texto" aparece só aqui, num bloco
+ * com os sinais que acenderam: o cabeçalho não repete.
+ */
 function Atencoes({ cartao, portao }: { cartao: CartaoVisto; portao: PortaoDoCrm | null }) {
   const sinais = sinaisDoCartao(cartao.sinais);
   const { cliente } = cartao;
@@ -77,13 +78,16 @@ function Atencoes({ cartao, portao }: { cartao: CartaoVisto; portao: PortaoDoCrm
   return (
     <>
       {cartao.confiraOTexto && (
-        <div className="flex flex-col gap-2">
-          <div className="flex flex-wrap gap-1.5">
-            {sinais.map((sinal) => (
-              <Selo key={sinal} tom="atencao" texto={NOMES_DOS_SINAIS[sinal]} />
-            ))}
-          </div>
-          <Paragrafo>O texto acendeu um sinal de atenção. Leia antes de aprovar.</Paragrafo>
+        <div className={cn(ATENCAO, "flex flex-col gap-2")}>
+          <p className="font-medium">Confira o texto</p>
+          {sinais.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {sinais.map((sinal) => (
+                <Selo key={sinal} tom="atencao" texto={NOMES_DOS_SINAIS[sinal]} />
+              ))}
+            </div>
+          )}
+          <p>O texto acendeu um sinal de atenção. Leia antes de aprovar.</p>
         </div>
       )}
       {cartao.confiraOCliente && <Paragrafo>A Secretária achou este cliente pelo número ou pelo e-mail da conversa. Confira se é este.</Paragrafo>}
@@ -110,49 +114,40 @@ function AlertaDoPedido({ aviso }: { aviso: Aviso }) {
 }
 
 /**
- * A leitura: o cliente e cada campo numa ficha, os de texto inteiros, com cada caractere invisível marcado.
- * Tudo é texto puro, nunca HTML nem link. Na edição, os campos de texto viram campo e os outros seguem para ler.
+ * A leitura: cada campo numa ficha, os de texto inteiros, com cada caractere invisível marcado, e quando o
+ * agente redigiu. Tudo é texto puro, nunca HTML nem link. Na edição, os campos de texto viram campo e os
+ * outros seguem para ler. O cliente fica no cabeçalho.
  */
-function Campos({ cartao, edicao, aoMudarCampo, desabilitado }: { cartao: CartaoVisto; edicao: EdicaoDaGaveta | null; aoMudarCampo: PropsDoMiolo["aoMudarCampo"]; desabilitado: boolean }) {
+function Campos({ cartao, agora, edicao, aoMudarCampo, desabilitado }: { cartao: CartaoVisto; agora: Date; edicao: EdicaoDaGaveta | null; aoMudarCampo: PropsDoMiolo["aoMudarCampo"]; desabilitado: boolean }) {
   const base = useId();
   const campos = camposDoCartao(cartao);
   const editando = edicao !== null;
   const visiveis = campos.filter((campo) => (editando && campo.tipo !== "leitura") || campo.valor !== null);
   const aviso = editando ? null : avisoDasMarcasDoCartao(campos);
-  const cliente = textoDoCliente(cartao.cliente);
-  const daFicha = (
-    <CampoDaFicha rotulo="Cliente">
-      <span className="font-medium">{cliente.nome}</span>
-      {cliente.cidade !== null && <span className="text-muted-foreground"> · {cliente.cidade}</span>}
-    </CampoDaFicha>
-  );
   if (!editando) {
     return (
       <>
         <Ficha>
-          {daFicha}
           {visiveis.map((campo) => (
             <CampoDaFicha key={campo.campo} rotulo={campo.rotulo}>
-              {campo.tipo === "leitura" ? campo.valor : <TextoDaMensagem texto={campo.valor ?? ""} />}
+              {campo.tipo === "leitura" ? campo.valor : <TextoMarcado texto={campo.valor ?? ""} />}
             </CampoDaFicha>
           ))}
+          <CampoDaFicha rotulo="Redigido">Pelo agente, {momento(cartao.criadaEm, agora)}</CampoDaFicha>
         </Ficha>
-        {aviso !== null && <p className="text-xs leading-snug text-muted-foreground">{aviso}</p>}
+        {aviso !== null && <p className="text-sm leading-snug text-muted-foreground">{aviso}</p>}
       </>
     );
   }
   return (
     <>
-      <Ficha>{daFicha}</Ficha>
       {visiveis.map((campo) => {
         const id = `${base}-${campo.campo}`;
         if (campo.tipo !== "leitura") {
           const valor = edicao.valores[campo.campo] ?? "";
           return (
             <div key={campo.campo} className="flex flex-col gap-1.5">
-              <Label htmlFor={id} className={ROTULO_DE_SECAO}>
-                {campo.rotulo}
-              </Label>
+              <Label htmlFor={id}>{campo.rotulo}</Label>
               {campo.tipo === "linha" ? (
                 <Input id={id} value={valor} disabled={desabilitado} aria-required={campo.obrigatorio} onChange={(evento) => aoMudarCampo(campo.campo, evento.target.value)} />
               ) : (
@@ -162,10 +157,9 @@ function Campos({ cartao, edicao, aoMudarCampo, desabilitado }: { cartao: Cartao
           );
         }
         return (
-          <div key={campo.campo} className="flex flex-col gap-1.5">
-            <p className={ROTULO_DE_SECAO}>{campo.rotulo}</p>
-            <p className="leading-snug break-words">{campo.valor}</p>
-          </div>
+          <Ficha key={campo.campo}>
+            <CampoDaFicha rotulo={campo.rotulo}>{campo.valor}</CampoDaFicha>
+          </Ficha>
         );
       })}
     </>
@@ -187,8 +181,9 @@ export function BotaoDoCartao({ acao, vista, tamanho, descritoPor, aoClicar }: {
  * `GavetaDoCartao`; aqui só se desenha, para a tela poder ser conferida em cada estado.
  */
 export function MioloDoCartao(props: PropsDoMiolo) {
-  const { cartao, agora, portao, pedido, edicao, fechar } = props;
-  const apoio = apoioDoCartao(cartao, agora);
+  const { cartao, agora, portao, pedido, edicao } = props;
+  const cliente = textoDoCliente(cartao.cliente);
+  const idDoMotivo = useId();
   const { estado } = cartao;
   const final = estado === "gravando" || estado === "aprovado" || estado === "gravado" || estado === "descartado" ? estado : null;
   const contexto = { id: cartao.id, pedido, portao, salvarPode: edicao !== null && podeSalvar(cartao, edicao.valores) };
@@ -196,35 +191,45 @@ export function MioloDoCartao(props: PropsDoMiolo) {
     if (acao === "editar") props.aoEditar();
     else if (acao === "cancelar") props.aoCancelar();
     else if (acao === "salvar") props.aoSalvar();
-    else if (acao === "fechar") fechar();
     else if (acao === "aprovar" || acao === "descartar" || acao === "tentar_de_novo" || acao === "ja_esta_no_crm") props.aoDecidir(acao);
   };
+  const acoes = acoesDaGaveta(estado, edicao !== null);
+  // Salvar apagado diz por quê, escrito: a dica de um botão desabilitado não chega ao toque nem ao teclado.
+  const semMudanca = edicao !== null && !contexto.salvarPode;
+  const botao = (acao: AcaoDoCartao) => (
+    <BotaoDoCartao key={acao} acao={acao} vista={vistaDoBotao(acao, contexto)} descritoPor={acao === "salvar" && semMudanca ? idDoMotivo : undefined} aoClicar={() => clicar(acao)} />
+  );
   return (
     <>
-      <CabecalhoDaGaveta tipo="Cartão do agente" titulo={NOMES_DAS_ACOES_DE_ESCRITA[cartao.tool]} apoio={apoio} passo={edicao === null ? props.passo : null}>
-        {selosDoCartao(cartao).map((selo) => (
-          <Selo key={selo} tom="atencao" texto={selo} />
-        ))}
-      </CabecalhoDaGaveta>
+      <CabecalhoDaGaveta
+        titulo={NOMES_DAS_ACOES_DE_ESCRITA[cartao.tool]}
+        apoio={cliente.cidade === null ? cliente.nome : `${cliente.nome} · ${cliente.cidade}`}
+        passo={edicao === null ? props.passo : passoParado(props.passo ?? null)}
+      />
       <CorpoDaGaveta>
         {props.alerta && <AlertaDoPedido aviso={props.alerta} />}
         {props.erroDeCarga && <AlertaDeErro erro={props.erroDeCarga} />}
         {final !== null && <p className="text-sm leading-snug text-muted-foreground">{FRASES_DO_ESTADO_FINAL[final]}</p>}
         <Atencoes cartao={cartao} portao={portao} />
-        <Campos cartao={cartao} edicao={edicao} aoMudarCampo={props.aoMudarCampo} desabilitado={pedido !== null} />
+        <Campos cartao={cartao} agora={agora} edicao={edicao} aoMudarCampo={props.aoMudarCampo} desabilitado={pedido !== null} />
         {edicao?.erro && <AlertaDeErro erro={edicao.erro} />}
       </CorpoDaGaveta>
-      <RodapeDaGaveta>
-        {acoesDaGaveta(estado, edicao !== null).map((acao) => (
-          <BotaoDoCartao key={acao} acao={acao} vista={vistaDoBotao(acao, contexto)} aoClicar={() => clicar(acao)} />
-        ))}
-      </RodapeDaGaveta>
+      <RodapeDaGaveta
+        esquerda={acoes.esquerda.length > 0 && acoes.esquerda.map(botao)}
+        aviso={
+          semMudanca && (
+            <p id={idDoMotivo} className="text-sm leading-snug text-muted-foreground">
+              Salvar fica disponível depois que você mudar o texto.
+            </p>
+          )
+        }
+      >{acoes.direita.length > 0 ? acoes.direita.map(botao) : <BotaoFechar />}</RodapeDaGaveta>
     </>
   );
 }
 
 /** Carrega o cartão, guarda a edição e liga o miolo à fila. A gaveta fica aberta enquanto ele não sai do pedido. */
-function CartaoNaGaveta({ id, mudancas, fila, fechar, segurar, passo }: { id: string; mudancas: number; fila: FilaDeAprovacao; fechar: () => void; segurar: MutableRefObject<boolean>; passo: PassoDaLista | null }) {
+function CartaoNaGaveta({ id, mudancas, fila, segurar, passo }: { id: string; mudancas: number; fila: FilaDeAprovacao; segurar: MutableRefObject<boolean>; passo: PassoDaLista | null }) {
   const [edicao, setEdicao] = useState<EdicaoDaGaveta | null>(null);
   const [alerta, setAlerta] = useState<Aviso | null>(null);
   // O cartão que uma resposta trouxe (o salvo, ou `erro.atual` de um conflito) vale até chegar um mais novo.
@@ -248,26 +253,7 @@ function CartaoNaGaveta({ id, mudancas, fila, fechar, segurar, passo }: { id: st
     };
   }, [comMudanca]);
 
-  if (cartao === null) {
-    return (
-      <>
-        <CabecalhoDaGaveta titulo="Cartão do agente" passo={passo} />
-        <CorpoDaGaveta>
-          {carga.erro ? (
-            <AlertaDeErro erro={carga.erro} />
-          ) : (
-            <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-              <LoaderCircle aria-hidden className="size-4 animate-spin" />
-              Abrindo o cartão.
-            </p>
-          )}
-        </CorpoDaGaveta>
-        <RodapeDaGaveta>
-          <BotaoDoCartao acao="fechar" vista={{ desabilitado: false, motivo: null, gravando: false }} aoClicar={fechar} />
-        </RodapeDaGaveta>
-      </>
-    );
-  }
+  if (cartao === null) return <GavetaCarregando titulo="Cartão do agente" andamento="Abrindo o cartão." erro={carga.erro} passo={passo} />;
 
   const salvar = async () => {
     if (edicao === null) return;
@@ -303,7 +289,6 @@ function CartaoNaGaveta({ id, mudancas, fila, fechar, segurar, passo }: { id: st
       aoSalvar={() => void salvar()}
       aoMudarCampo={(campo, texto) => setEdicao((atual) => (atual === null ? atual : { valores: { ...atual.valores, [campo]: texto }, erro: atual.erro }))}
       aoDecidir={(acao) => void decidir(acao)}
-      fechar={fechar}
     />
   );
 }
@@ -319,7 +304,7 @@ export function GavetaDoCartao({ id, mudancas, fila, fechar, passo = null }: { i
   const mostrado = id ?? ultimo.current;
   return (
     <Gaveta aberta={id !== null} fechar={fechar} segurar={segurar}>
-      {mostrado !== null && <CartaoNaGaveta key={mostrado} id={mostrado} mudancas={mudancas} fila={fila} fechar={fechar} segurar={segurar} passo={id === null ? null : passo} />}
+      {mostrado !== null && <CartaoNaGaveta key={mostrado} id={mostrado} mudancas={mudancas} fila={fila} segurar={segurar} passo={id === null ? null : passo} />}
     </Gaveta>
   );
 }

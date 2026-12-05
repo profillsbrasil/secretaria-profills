@@ -23,18 +23,17 @@ import {
   retidasQueFaltam,
   tituloDaConversa,
   type AlvoDeVinculo,
-  type Escolha,
   type RespostaDaEscolha,
 } from "../conversas";
 import type { GavetaDaConversa } from "../gaveta";
 import { MOTIVOS_DO_WHATSAPP } from "../meu-dia";
 import { momento } from "../tempo";
-import { BotaoDoMotivo, api } from "./comum";
-import { CabecalhoDaGaveta, CorpoDaGaveta, Gaveta, RodapeDaGaveta, type PassoDaLista } from "./Gaveta";
+import { BotaoDoMotivo, SelosDaConversa, api } from "./comum";
+import { CabecalhoDaGaveta, CorpoDaGaveta, Gaveta, ROTULO_DE_SECAO, RodapeDaGaveta, type PassoDaLista } from "./Gaveta";
 import { LerEmail } from "./LerEmail";
 import { TextoDaMensagem } from "./TextoMarcado";
 
-/** A gaveta aberta numa conversa: escolher o cliente, ler a conversa do WhatsApp ou ler o e-mail. */
+/** A gaveta aberta numa conversa: ler a conversa do WhatsApp ou ler o e-mail. */
 export type GavetaAberta = GavetaDaConversa | null;
 
 type Ambigua = Extract<ItemDeResponder | ItemDeEsperando, { readonly vinculo: "ambiguo" }>;
@@ -45,21 +44,34 @@ function alvoDaAmbigua(item: Ambigua): AlvoDeVinculo | null {
   return item.endereco === null ? null : { canal: "email", chave: item.endereco };
 }
 
-export function EscolherCliente({ item, fechar, escolheu }: { item: Ambigua; fechar: () => void; escolheu: (alvo: AlvoDeVinculo, resposta: RespostaDaEscolha) => void }) {
+/** A escolha do cliente dentro da gaveta que lê a conversa: a seção embaixo das mensagens e o Confirmar do rodapé. */
+export interface EscolhaNaGaveta {
+  readonly secao: ReactNode;
+  readonly confirmar: ReactNode;
+}
+
+/**
+ * A conversa sem cliente se decide na própria gaveta que a lê: o vendedor vê o que foi dito enquanto
+ * escolhe. `null` na conversa que já tem cliente. Confirmar grava a escolha e fecha a gaveta; Não é
+ * cliente fica no rodapé, com as ações da conversa.
+ */
+export function useEscolhaDoCliente(item: ItemDeResponder | ItemDeEsperando, escolheu: (alvo: AlvoDeVinculo, resposta: RespostaDaEscolha) => void, fechar: () => void): EscolhaNaGaveta | null {
   const grupo = useId();
   const [selecionado, setSelecionado] = useState<number | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState<ErroOperacao | null>(null);
   // O clique duplo chega antes do render que desabilita o botão.
   const enviando = useRef(false);
+  if (!("vinculo" in item) || item.vinculo !== "ambiguo") return null;
   const alvo = alvoDaAmbigua(item);
+  if (alvo === null) return null;
 
-  const enviar = async (escolha: Escolha) => {
-    if (enviando.current || alvo === null) return;
+  const enviar = async (clienteId: number) => {
+    if (enviando.current) return;
     enviando.current = true;
     setOcupado(true);
     setErro(null);
-    const resposta = await api.escolherCliente(alvo, escolha);
+    const resposta = await api.escolherCliente(alvo, { clienteId });
     enviando.current = false;
     setOcupado(false);
     if (!resposta.ok) return setErro(resposta.erro);
@@ -67,20 +79,17 @@ export function EscolherCliente({ item, fechar, escolheu }: { item: Ambigua; fec
     fechar();
   };
 
-  const doEmail = item.canal === "email";
-  const titulo = item.canal === "whatsapp" ? formatarTelefone(item.telefone) : (item.endereco ?? "E-mail sem endereço");
   const motivo = item.canal === "whatsapp" ? motivoDaDuvida(item) : motivoDaDuvidaDoEmail(item);
   const nomeDoContato = item.canal === "whatsapp" ? nomeNoWhatsapp(item.nome_no_whatsapp) : nomeDoRemetente(item.nome_do_remetente);
-  return (
-    <>
-      <CabecalhoDaGaveta tipo="Qual cliente é este?" titulo={titulo} />
-      <CorpoDaGaveta>
-        <p className="leading-snug break-words">
-          <span>{motivo}</span>
-          {nomeDoContato !== null && <span className="text-muted-foreground"> {nomeDoContato}</span>}
-        </p>
+  return {
+    secao: (
+      <section className="flex flex-col gap-3">
         <fieldset className="flex flex-col gap-2" disabled={ocupado}>
-          <legend className="sr-only">{doEmail ? "Clientes do CRM com este endereço" : "Clientes do CRM com este número"}</legend>
+          <legend className={cn(ROTULO_DE_SECAO, "mb-2")}>Qual cliente é este?</legend>
+          <p className="mb-1 leading-snug break-words">
+            <span>{motivo}</span>
+            {nomeDoContato !== null && <span className="text-muted-foreground"> {nomeDoContato}</span>}
+          </p>
           {item.candidatos.map((candidato) => {
             const lugar = lugarDoCandidato(candidato);
             const marcado = selecionado === candidato.id;
@@ -95,7 +104,7 @@ export function EscolherCliente({ item, fechar, escolheu }: { item: Ambigua; fec
                 <input type="radio" name={grupo} value={candidato.id} checked={marcado} onChange={() => setSelecionado(candidato.id)} className="sr-only" />
                 <span aria-hidden className={cn("size-3.5 shrink-0 rounded-full border-[1.5px]", marcado ? "border-primary bg-[radial-gradient(var(--primary)_45%,transparent_50%)]" : "border-input")} />
                 <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate text-[15px] font-medium" title={candidato.nome}>
+                  <span className="truncate text-base font-medium" title={candidato.nome}>
                     {candidato.nome}
                   </span>
                   {lugar !== null && <span className="truncate text-sm text-muted-foreground">{lugar}</span>}
@@ -105,21 +114,15 @@ export function EscolherCliente({ item, fechar, escolheu }: { item: Ambigua; fec
           })}
         </fieldset>
         {erro && <AlertaDeErro erro={erro} />}
-      </CorpoDaGaveta>
-      <RodapeDaGaveta
-        esquerda={
-          <Button variant="outline" disabled={ocupado} onClick={() => void enviar({ naoCliente: true })}>
-            Não é cliente
-          </Button>
-        }
-      >
-        <Button disabled={ocupado || selecionado === null} onClick={() => selecionado !== null && void enviar({ clienteId: selecionado })}>
-          {ocupado && <LoaderCircle aria-hidden className="animate-spin" />}
-          Confirmar
-        </Button>
-      </RodapeDaGaveta>
-    </>
-  );
+      </section>
+    ),
+    confirmar: (
+      <Button disabled={ocupado || selecionado === null} onClick={() => selecionado !== null && void enviar(selecionado)}>
+        {ocupado && <LoaderCircle aria-hidden className="animate-spin" />}
+        Confirmar cliente
+      </Button>
+    ),
+  };
 }
 
 /** A conversa aberta: lendo, lida (com as em quarentena que a leitura não trouxe, abertas uma a uma) ou com erro. */
@@ -168,7 +171,7 @@ export function MensagemDaConversa({ mensagem, quem, agora }: { mensagem: Mensag
   const aviso = mensagem.texto === null ? null : avisoDasMarcas(partesDoTexto(mensagem.texto));
   return (
     <li className={cn("flex max-w-[85%] flex-col gap-1.5", mensagem.daConta ? "items-end self-end" : "items-start self-start")}>
-      <p className="text-xs text-muted-foreground">
+      <p className="text-sm text-muted-foreground">
         <span className="font-medium text-foreground">{mensagem.daConta ? "Você" : quem}</span> · {momento(mensagem.em, agora)}
       </p>
       {mensagem.sinais.length > 0 && (
@@ -181,13 +184,13 @@ export function MensagemDaConversa({ mensagem, quem, agora }: { mensagem: Mensag
           </div>
         </>
       )}
-      {midia !== null && <p className="text-xs font-medium text-muted-foreground">{midia}</p>}
+      {midia !== null && <p className="text-sm font-medium text-muted-foreground">{midia}</p>}
       {mensagem.texto !== null ? (
         <TextoDaMensagem texto={mensagem.texto} className={cn(mensagem.daConta && "bg-accent")} />
       ) : (
         <p className={cn("rounded-lg border px-3 py-2 text-sm text-muted-foreground", mensagem.daConta ? "bg-accent" : "bg-sidebar")}>{mensagemSemTexto(mensagem)}</p>
       )}
-      {aviso !== null && <p className="text-xs leading-snug text-muted-foreground">{aviso}</p>}
+      {aviso !== null && <p className="text-sm leading-snug text-muted-foreground">{aviso}</p>}
     </li>
   );
 }
@@ -208,13 +211,16 @@ export function ConteudoDaConversa({
   tentarDeNovo,
   passo = null,
   acoes,
+  escolha = null,
 }: {
   item: ItemDaGavetaDoWhatsapp;
   leitura: LeituraDaConversa;
   foraDoAr: WhatsappForaDoAr;
   tentarDeNovo: () => void;
   passo?: PassoDaLista | null;
-  acoes: ReactNode;
+  acoes: AcoesDaGavetaDaConversa;
+  /** A escolha do cliente, na conversa sem cliente: a seção vai embaixo das mensagens, e Confirmar toma o lugar da principal. */
+  escolha?: EscolhaNaGaveta | null;
 }) {
   const agora = new Date();
   const fim = useRef<HTMLParagraphElement>(null);
@@ -226,10 +232,15 @@ export function ConteudoDaConversa({
     if (lida && corpo) corpo.scrollTop = corpo.scrollHeight;
   }, [lida]);
   const quem = item.cliente?.nome ?? formatarTelefone(item.telefone);
+  const ambiguo = item.vinculo === "ambiguo";
+  // Em Esperando cliente a conversa não tem quarentena: a última mensagem é do vendedor.
+  const emQuarentena = "em_quarentena" in item && item.em_quarentena;
   const motivo = foraDoAr === null ? null : MOTIVOS_DO_WHATSAPP[foraDoAr];
   return (
     <>
-      <CabecalhoDaGaveta tipo="Conversa do WhatsApp" titulo={tituloDaConversa(item)} passo={passo} />
+      <CabecalhoDaGaveta titulo={tituloDaConversa(item)} apoio="Conversa do WhatsApp" passo={passo}>
+        {(ambiguo || emQuarentena) && <SelosDaConversa ambiguo={ambiguo} emQuarentena={emQuarentena} />}
+      </CabecalhoDaGaveta>
       <CorpoDaGaveta>
         {leitura.tipo === "lendo" && (
           <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -249,7 +260,7 @@ export function ConteudoDaConversa({
               <AlertaDeErro key={indice} erro={erro} />
             ))}
             {leitura.mensagens.length === 0 ? (
-              <p className="text-[15px] text-muted-foreground">O WhatsApp não tem mensagens desta conversa nesta máquina.</p>
+              <p className="text-sm text-muted-foreground">O WhatsApp não tem mensagens desta conversa nesta máquina.</p>
             ) : (
               <ol aria-label="Últimas mensagens" className="flex flex-col gap-4">
                 {leitura.mensagens.map((mensagem) => (
@@ -257,46 +268,55 @@ export function ConteudoDaConversa({
                 ))}
               </ol>
             )}
-            {leitura.ilegiveis > 0 && <p className="text-xs leading-snug text-muted-foreground">{avisoDosIlegiveis(leitura.ilegiveis)}</p>}
+            {leitura.ilegiveis > 0 && <p className="text-sm leading-snug text-muted-foreground">{avisoDosIlegiveis(leitura.ilegiveis)}</p>}
           </>
         )}
+        {escolha?.secao}
         <p ref={fim} className="text-sm leading-snug text-muted-foreground">
           A Secretária só lê. Para responder, abra o WhatsApp.
         </p>
       </CorpoDaGaveta>
-      <RodapeDaGaveta
-        esquerda={
-          leitura.tipo === "erro" && (
-            <Button variant="outline" onClick={tentarDeNovo}>
-              Tentar de novo
-            </Button>
-          )
-        }
-      >
-        {acoes}
+      <RodapeDaGaveta esquerda={acoes.esquerda}>
+        {leitura.tipo === "erro" && (
+          <Button variant="outline" onClick={tentarDeNovo}>
+            Tentar de novo
+          </Button>
+        )}
+        {escolha === null ? acoes.direita : escolha.confirmar}
       </RodapeDaGaveta>
     </>
   );
 }
 
 /** A gaveta "Ver conversa": as últimas mensagens, lidas na hora. O vendedor lê, e nada libera o texto ao agente. */
-function LerConversa({ item, foraDoAr, passo, acoes }: { item: ItemDaGavetaDoWhatsapp; foraDoAr: WhatsappForaDoAr; passo: PassoDaLista | null; acoes: ReactNode }) {
+function LerConversa({ item, foraDoAr, passo, acoes, escolheu, fechar }: { item: ItemDaGavetaDoWhatsapp; foraDoAr: WhatsappForaDoAr; passo: PassoDaLista | null; acoes: AcoesDaGavetaDaConversa } & Escolheu) {
   const [tentativa, setTentativa] = useState(0);
   const leitura = useConversa(item.conversa, "mensagens_em_quarentena" in item ? item.mensagens_em_quarentena : [], tentativa);
-  return <ConteudoDaConversa item={item} leitura={leitura} foraDoAr={foraDoAr} tentarDeNovo={() => setTentativa((n) => n + 1)} passo={passo} acoes={acoes} />;
+  const escolha = useEscolhaDoCliente(item, escolheu, fechar);
+  return <ConteudoDaConversa item={item} leitura={leitura} foraDoAr={foraDoAr} tentarDeNovo={() => setTentativa((n) => n + 1)} passo={passo} acoes={acoes} escolha={escolha} />;
+}
+
+/** Quem a gaveta avisa depois de o vendedor escolher o cliente, e como ela fecha. */
+export interface Escolheu {
+  readonly escolheu: (alvo: AlvoDeVinculo, resposta: RespostaDaEscolha) => void;
+  readonly fechar: () => void;
 }
 
 type ItemDaGaveta = ItemDeResponder | ItemDeEsperando;
 
+/** O rodapé de quem lê uma conversa: o que a tira do Meu dia, no canto esquerdo, e a principal, à direita. */
+export interface AcoesDaGavetaDaConversa {
+  readonly esquerda: ReactNode;
+  readonly direita: ReactNode;
+}
+
 /** O que a gaveta pedida mostra, ou `null` quando o item não tem mais o que ela pede. */
 function conteudoPedido(gaveta: NonNullable<GavetaAberta>, item: ItemDaGaveta): Mostrada | null {
-  if (gaveta.tipo === "escolher") return "vinculo" in item && item.vinculo === "ambiguo" ? { tipo: "escolher", item } : null;
   if (gaveta.tipo === "conversa") return item.canal === "whatsapp" ? { tipo: "conversa", item } : null;
   return item.canal === "email" ? { tipo: "email", item } : null;
 }
 
 type Mostrada =
-  | { readonly tipo: "escolher"; readonly item: Ambigua }
   | { readonly tipo: "conversa"; readonly item: ItemDaGavetaDoWhatsapp }
   | { readonly tipo: "email"; readonly item: Extract<ItemDaGaveta, { readonly canal: "email" }> };
 
@@ -311,7 +331,7 @@ export function GavetasDasConversas(props: {
   fechar: () => void;
   escolheu: (alvo: AlvoDeVinculo, resposta: RespostaDaEscolha) => void;
   passo: PassoDaLista | null;
-  acoes: (item: ItemDaGaveta) => ReactNode;
+  acoes: (item: ItemDaGaveta) => AcoesDaGavetaDaConversa;
   foraDoAr: WhatsappForaDoAr;
 }) {
   const { gaveta, fechar, passo } = props;
@@ -331,9 +351,10 @@ export function GavetasDasConversas(props: {
 
   return (
     <Gaveta aberta={pedida} fechar={fechar} fechou={() => (mostrada.current = null)}>
-      {atual?.tipo === "escolher" && <EscolherCliente key={`${atual.item.canal}:${chaveDoItem(atual.item)}`} item={atual.item} fechar={fechar} escolheu={props.escolheu} />}
-      {atual?.tipo === "conversa" && <LerConversa key={atual.item.telefone} item={atual.item} foraDoAr={props.foraDoAr} passo={passoDaVez} acoes={props.acoes(atual.item)} />}
-      {atual?.tipo === "email" && <LerEmail key={atual.item.id} item={atual.item} passo={passoDaVez} acoes={props.acoes(atual.item)} />}
+      {atual?.tipo === "conversa" && (
+        <LerConversa key={atual.item.telefone} item={atual.item} foraDoAr={props.foraDoAr} passo={passoDaVez} acoes={props.acoes(atual.item)} escolheu={props.escolheu} fechar={fechar} />
+      )}
+      {atual?.tipo === "email" && <LerEmail key={atual.item.id} item={atual.item} passo={passoDaVez} acoes={props.acoes(atual.item)} escolheu={props.escolheu} fechar={fechar} />}
     </Gaveta>
   );
 }

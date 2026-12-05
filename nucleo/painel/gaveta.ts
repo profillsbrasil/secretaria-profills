@@ -3,14 +3,13 @@ import type { ItemDoDia } from "./meu-dia";
 
 /**
  * A gaveta aberta no Meu dia: uma por vez. `chave` é a do item no canal: o telefone, ou o id `e-...`
- * do item de e-mail. Escolher o cliente abre por Escolher cliente; as outras, pelo Ver da linha. A
- * conversa do WhatsApp mostra as últimas mensagens, as em quarentena junto.
+ * do item de e-mail. Abre pelo Ver da linha; Escolher cliente abre a mesma gaveta da conversa, com a
+ * escolha embaixo das mensagens. A conversa do WhatsApp mostra as últimas mensagens, as em quarentena junto.
  */
 export type GavetaDoDia =
   | { readonly tipo: "tarefa"; readonly id: string }
   | { readonly tipo: "compromisso"; readonly id: number }
   | { readonly tipo: "cartao"; readonly id: string }
-  | { readonly tipo: "escolher"; readonly canal: CanalDeVinculo; readonly chave: string }
   | { readonly tipo: "conversa"; readonly canal: "whatsapp"; readonly chave: string }
   | { readonly tipo: "email"; readonly canal: "email"; readonly chave: string }
   /** A lista de tudo o que saiu do Meu dia, aberta pelo botão embaixo do bloco. */

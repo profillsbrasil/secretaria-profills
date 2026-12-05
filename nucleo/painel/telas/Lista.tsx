@@ -8,12 +8,19 @@ import { COLUNAS, gradeDaLista, type Celulas, type Coluna, type Lista } from "..
  * o que dá a janela de uns 1180 px com a lateral aberta), cada linha vira uma coluna só e a fileira
  * dos nomes some: cada célula precisa se entender sozinha.
  */
-const LINHA = "col-span-full grid grid-cols-1 gap-x-4 px-4 md:px-5 @min-[60rem]:grid-cols-subgrid";
+const LINHA =
+  "col-span-full grid grid-cols-1 gap-x-4 px-4 md:px-5 group-data-[gaveta]/lista:px-5 sm:group-data-[gaveta]/lista:px-6 @min-[60rem]:grid-cols-subgrid";
 
-export function ListaEmColunas({ lista, rotulo, children }: { lista: Lista; rotulo?: string; children: ReactNode }) {
+/** `naGaveta` alinha as linhas com a margem da gaveta, a do cabeçalho e a do rodapé. */
+export function ListaEmColunas({ lista, rotulo, naGaveta = false, children }: { lista: Lista; rotulo?: string; naGaveta?: boolean; children: ReactNode }) {
   return (
     <div className="@container">
-      <ul aria-label={rotulo} style={{ "--grade": gradeDaLista(lista) } as CSSProperties} className="grid grid-cols-1 divide-y @min-[60rem]:grid-cols-(--grade)">
+      <ul
+        aria-label={rotulo}
+        data-gaveta={naGaveta ? "" : undefined}
+        style={{ "--grade": gradeDaLista(lista) } as CSSProperties}
+        className="group/lista grid grid-cols-1 divide-y @min-[60rem]:grid-cols-(--grade)"
+      >
         <li aria-hidden className={cn(LINHA, "hidden items-end bg-muted/40 py-2 text-xs font-medium tracking-wide text-muted-foreground uppercase @min-[60rem]:grid")}>
           {COLUNAS[lista].map((coluna: Coluna, indice: number) => (
             <span key={indice}>{coluna.titulo}</span>

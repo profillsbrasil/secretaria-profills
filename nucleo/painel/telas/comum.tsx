@@ -203,12 +203,27 @@ export function CabecalhoDaTela({ titulo, descricao, acao }: { titulo: string; d
 
 const ESTILO_DO_PRAZO: { readonly [T in TomDoPrazo]: string } = {
   atrasada: "bg-destaque/15 text-destaque",
-  hoje: "bg-primary/15 text-primary",
+  hoje: "bg-primary/15 text-selo-ok",
   futura: "bg-muted text-muted-foreground",
   sem_data: "bg-muted text-muted-foreground",
 };
 
-const SELO = "inline-flex h-6 shrink-0 items-center gap-1.5 rounded-sm px-2 text-xs font-medium whitespace-nowrap";
+const SELO = "inline-flex h-6 shrink-0 items-center gap-1.5 rounded-sm px-2 text-sm font-medium whitespace-nowrap";
+
+/** O selo de uma linha de lista e do cabeçalho da gaveta: discreto, ou em destaque com `atencao`. */
+export function SeloDaLista({ children, atencao = false }: { children: ReactNode; atencao?: boolean }) {
+  return <span className={cn(SELO, atencao ? "bg-destaque/15 text-destaque" : "bg-muted text-muted-foreground")}>{children}</span>;
+}
+
+/** Os selos de uma conversa, os mesmos na linha e no cabeçalho da gaveta. */
+export function SelosDaConversa({ ambiguo, emQuarentena }: { ambiguo: boolean; emQuarentena: boolean }) {
+  return (
+    <>
+      {ambiguo && <SeloDaLista atencao>Qual cliente?</SeloDaLista>}
+      {emQuarentena && <SeloDaLista atencao>Em quarentena</SeloDaLista>}
+    </>
+  );
+}
 
 export function SeloDoPrazo({ venceEm, hoje }: { venceEm: Dia | null; hoje: Dia }) {
   const { texto, tom } = rotuloDoPrazo(venceEm, hoje);
@@ -227,7 +242,7 @@ export function SeloDoAgente() {
 const NOMES_DOS_ESTADOS: { readonly [E in EstadoDaTarefa]: string } = { aberta: "Aberta", concluida: "Concluída", descartada: "Descartada" };
 
 export function SeloDoEstado({ estado }: { estado: EstadoDaTarefa }) {
-  return <span className={cn(SELO, estado === "concluida" ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground")}>{NOMES_DOS_ESTADOS[estado]}</span>;
+  return <span className={cn(SELO, estado === "concluida" ? "bg-primary/15 text-selo-ok" : "bg-muted text-muted-foreground")}>{NOMES_DOS_ESTADOS[estado]}</span>;
 }
 
 export const CLASSE_DO_CAMPO_DE_TEXTO =

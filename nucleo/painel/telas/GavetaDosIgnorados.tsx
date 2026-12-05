@@ -4,7 +4,7 @@ import type { Dia } from "../../dominio";
 import type { IgnoradoNoMeuDia } from "../../tarefas";
 import { Button } from "@/components/ui/button";
 import { alvoDoIgnorado, celulasDoIgnorado, type AlvoDoDia } from "../meu-dia";
-import { CabecalhoDaGaveta, CorpoDaGaveta, Gaveta } from "./Gaveta";
+import { BotaoFechar, CabecalhoDaGaveta, CorpoDaGaveta, Gaveta, RodapeDaGaveta } from "./Gaveta";
 import { LinhaEmColunas, ListaEmColunas } from "./Lista";
 
 /** O nome da coluna dentro da célula, só na lista estreita: lá as células empilham e a fileira dos nomes some. */
@@ -57,18 +57,21 @@ export function LinhaDoIgnorado({ item, hoje, ocupado, trazerDeVolta }: PropsDos
 export function GavetaDosIgnorados({ aberta, itens, fechar, ...props }: PropsDosIgnorados & { aberta: boolean; itens: readonly IgnoradoNoMeuDia[]; fechar: () => void }) {
   return (
     <Gaveta aberta={aberta} fechar={fechar} larga>
-      <CabecalhoDaGaveta tipo="Meu dia" titulo="Itens ignorados" apoio="Ficam fora do Meu dia até o dia da volta, e voltam sozinhos se ainda estiverem pendentes." />
+      <CabecalhoDaGaveta titulo="Itens ignorados" apoio="Ficam fora do Meu dia até o dia da volta, e voltam sozinhos se ainda estiverem pendentes." />
       <CorpoDaGaveta colado>
         {itens.length === 0 ? (
-          <p className="px-5 py-5 text-[15px] text-muted-foreground sm:px-6">Nenhum item ignorado agora.</p>
+          <p className="px-5 py-5 text-sm text-muted-foreground sm:px-6">Nenhum item ignorado agora.</p>
         ) : (
-          <ListaEmColunas lista="ignorados" rotulo="Itens ignorados">
+          <ListaEmColunas lista="ignorados" rotulo="Itens ignorados" naGaveta>
             {itens.map((item) => (
               <LinhaDoIgnorado key={`${item.tipo}:${"canal" in item ? item.canal : ""}:${item.id}`} item={item} {...props} />
             ))}
           </ListaEmColunas>
         )}
       </CorpoDaGaveta>
+      <RodapeDaGaveta>
+        <BotaoFechar />
+      </RodapeDaGaveta>
     </Gaveta>
   );
 }
