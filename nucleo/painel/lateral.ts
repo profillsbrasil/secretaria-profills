@@ -1,5 +1,5 @@
-import { CONECTORES_UNICOS, type EstadoPainel, type Instante, type QuemUsa } from "../dominio";
-import type { MeuDia } from "../tarefas";
+import { CONECTORES_UNICOS, type EstadoPainel, type IdContaEmail, type Instante, type QuemUsa } from "../dominio";
+import type { MeuDiaDoPainel } from "../tarefas";
 import { NOMES_DOS_CONECTORES, SELO_DO_TOM, descrever, type Tom } from "./descrever";
 import { SELO_DA_CONTA } from "./email";
 import { BLOCOS, contador, montarBlocos, rodapeDoDia, type IdDoBloco, type ListaDoDia } from "./meu-dia";
@@ -69,9 +69,9 @@ function minutosEntre(desde: Instante, ate: Instante): number {
   return Math.max(0, Math.floor((Date.parse(ate) - Date.parse(desde)) / 60_000));
 }
 
-/** A idade do e-mail é a das conversas que o Meu dia mostra, a conta lida há mais tempo: o servidor não dá a de cada conta. */
-function idadeDoEmail(dia: MeuDia): string {
-  const lido = dia.responder.email.lido_em;
+/** A idade dos cabeçalhos da conta, não a do teste de login. A conta conectada nunca lida inteira não foi sincronizada. */
+function idadeDoEmail(dia: MeuDiaDoPainel, conta: IdContaEmail): string {
+  const lido = dia.email_lido_em_por_conta[conta] ?? null;
   const agora = dia.fontes.find((fonte) => fonte.fonte === "tarefas")?.lidaEm ?? null;
   return lido === null || agora === null ? "não sincronizado" : idadeEmTexto(minutosEntre(lido, agora));
 }
@@ -81,7 +81,7 @@ function primeiraMinuscula(texto: string): string {
 }
 
 /** Cada fonte com o tom do cartão de Conexões e, conectada, a idade da leitura dela. */
-export function fontesDaLateral(estado: EstadoPainel, dia: MeuDia | null, agora: Date): FonteDaLateral[] {
+export function fontesDaLateral(estado: EstadoPainel, dia: MeuDiaDoPainel | null, agora: Date): FonteDaLateral[] {
   const rodape = dia === null ? [] : rodapeDoDia(dia);
   const tons = {
     whatsapp: descrever("whatsapp", estado.conectores.whatsapp.estado, agora).tom,
@@ -94,14 +94,14 @@ export function fontesDaLateral(estado: EstadoPainel, dia: MeuDia | null, agora:
   });
   const contas = estado.email.contas.map((conta): FonteDaLateral => {
     const selo = SELO_DA_CONTA[conta.estado.fase];
-    const idade = dia === null ? "conectada" : idadeDoEmail(dia);
+    const idade = dia === null ? "conectada" : idadeDoEmail(dia, conta.id);
     return { chave: `email:${conta.id}`, nome: `E-mail ${conta.rotulo}`, tom: selo.tom, detalhe: selo.tom === "ok" ? idade : primeiraMinuscula(selo.texto) };
   });
   return [...unicas, ...contas];
 }
 
 /** A linha de baixo do cartão: "Tudo conectado", ou o que pede atenção primeiro, ou o que ainda não está pronto. */
-export function conexoesDaLateral(estado: EstadoPainel, dia: MeuDia | null, agora: Date): ConexoesDaLateral {
+export function conexoesDaLateral(estado: EstadoPainel, dia: MeuDiaDoPainel | null, agora: Date): ConexoesDaLateral {
   const fontes = fontesDaLateral(estado, dia, agora);
   const quentes = fontes.filter((fonte) => fonte.tom === "atencao");
   if (quentes.length > 0) {
@@ -121,7 +121,7 @@ export function listaLembrada(anterior: ListaDoDia | null, rota: Rota | null): L
   return rota?.tela === "meu-dia" && rota.lista !== undefined ? rota.lista : anterior;
 }
 
-export function modeloDoMenu(rota: Rota | null, dia: MeuDia | null, estado: EstadoPainel | null, lembrada: ListaDoDia | null, agora: Date): ModeloDoMenu {
+export function modeloDoMenu(rota: Rota | null, dia: MeuDiaDoPainel | null, estado: EstadoPainel | null, lembrada: ListaDoDia | null, agora: Date): ModeloDoMenu {
   const secao = rota === null ? null : secaoDaRota(rota);
   const blocoAtual = rota?.tela === "meu-dia" && rota.lista !== undefined && rota.lista !== "ignorados" ? rota.lista : null;
   const montados = dia === null ? null : montarBlocos(dia);

@@ -1,6 +1,6 @@
 import { LoaderCircle, RefreshCw } from "lucide-react";
 import type { EstadoPainel } from "../../dominio";
-import type { MeuDia } from "../../tarefas";
+import type { MeuDiaDoPainel } from "../../tarefas";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { fontesDaLeitura, type SeloDaLeitura } from "../leitura";
@@ -18,7 +18,7 @@ export function SeloDaLeituraNaTela({
   sincronizar,
 }: {
   selo: SeloDaLeitura;
-  dia: MeuDia;
+  dia: MeuDiaDoPainel;
   estado: EstadoPainel | null;
   /** O rótulo de Sincronizar agora: "Sincronizar agora", ou o andamento da rodada. */
   rotulo: string;

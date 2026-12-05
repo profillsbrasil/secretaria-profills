@@ -1,5 +1,5 @@
 import type { EstadoPainel, Instante } from "../dominio";
-import type { MeuDia } from "../tarefas";
+import type { MeuDia, MeuDiaDoPainel } from "../tarefas";
 import type { Tom } from "./descrever";
 import { fontesDaLateral } from "./lateral";
 import { fonteLendo, idadeDaLeituraDoCrm, idadeDoCrm, rodapeDoDia, type EstadoDaSincronizacao } from "./meu-dia";
@@ -38,7 +38,7 @@ export interface FonteDaLeitura {
  * Uma linha por fonte: os três blocos do CRM, cada um com a idade dele, o WhatsApp, cada conta de e-mail
  * pelo rótulo e o que fica nesta máquina. Sem o snapshot do SSE, o e-mail é uma linha só.
  */
-export function fontesDaLeitura(dia: MeuDia, estado: EstadoPainel | null, agora: Date): FonteDaLeitura[] {
+export function fontesDaLeitura(dia: MeuDiaDoPainel, estado: EstadoPainel | null, agora: Date): FonteDaLeitura[] {
   const lidaEm = (dia.fontes.find((fonte) => fonte.fonte === "tarefas")?.lidaEm ?? null) as Instante | null;
   const doCrm = (chave: string, nome: string, bloco: MeuDia["propostas_abertas"] | MeuDia["compromissos_de_hoje"] | MeuDia["clientes_sem_atendimento"]): FonteDaLeitura => ({
     chave,

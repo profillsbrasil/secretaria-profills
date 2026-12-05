@@ -28,6 +28,7 @@ import {
   type EstadoPorConector,
   type IdConector,
   type IdConectorUnico,
+  type IdContaEmail,
   type Instante,
   type Resultado,
   type RetratoDosConectores,
@@ -417,6 +418,11 @@ export interface MeuDiaDoPainel extends MeuDia {
    * Vale mesmo sem leitura do CRM. Só o painel recebe: o agente segue com `ignorados_pelo_agente`.
    */
   readonly todos_os_ignorados: readonly IgnoradoNoMeuDia[];
+  /**
+   * Quando cada conta de e-mail foi lida inteira (`lidoEmDasContas`), pelo id da conta: o selo da leitura e a lateral
+   * mostram a idade de cada uma. Falta a conta nunca lida inteira. O agente segue com `email.lido_em` do bloco.
+   */
+  readonly email_lido_em_por_conta: Partial<Record<IdContaEmail, Instante>>;
 }
 
 /** As marcas que valem hoje, das duas tabelas e dos dois canais, como o painel as lista. */
