@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { instante, listarNaoClientes, montarBlocosDeConversas, type Instante } from "../../dominio";
 import { ehDoWhatsapp } from "../conversas";
-import { criarConversasDeMentira } from "./conversas";
+import { trechoNaLeitura } from "../revisao";
+import { criarConversasDeMentira, origemDeMentira } from "./conversas";
 
 const agora = instante(new Date("2026-11-13T15:00:00Z")) as Instante;
 const conectado = { fase: "conectado" } as never;
@@ -98,5 +99,17 @@ describe("conversas de mentira do dev server", () => {
     expect(mensagem).toMatchObject({ ok: true, dados: { id: "3EB0CANARIO0002", sinais: ["caractere_invisivel", "fala_com_o_agente", "pede_comando"] } });
     expect(mensagem.ok && mensagem.dados.texto).toContain("⟦U+200B⟧");
     expect(conversas.mensagem("x@s.whatsapp.net", "nao-existe", agora)).toMatchObject({ ok: false });
+  });
+
+  test("as revisões: cartão, já no CRM e nada a registrar; a origem do cartão 4 fica antes das 20 últimas, a do 1 dentro delas", () => {
+    const conversas = criarConversasDeMentira("cheio");
+    const blocos = montarBlocosDeConversas(conversas.dados(agora)!, conectado);
+    const revisoes = Object.fromEntries(blocos.responder.itens.filter(ehDoWhatsapp).map((i) => [i.telefone.slice(-2), i.revisao === null ? null : [i.revisao.desfecho, i.revisao.escrita_id?.slice(-2) ?? null]]));
+    expect(revisoes).toEqual({ "01": ["cartao", "01"], "02": null, "03": null, "04": null, "06": ["ja_no_crm", null], "09": ["nada_a_registrar", null], "10": ["cartao", "09"], "11": ["cartao", "04"] });
+    const doUm = origemDeMentira("0b0e6f0e-1c1c-4c1c-9c1c-000000000001", agora)!;
+    const doQuatro = origemDeMentira("0b0e6f0e-1c1c-4c1c-9c1c-000000000004", agora)!;
+    expect(trechoNaLeitura(conversas.conversa(doUm.conversa, agora).mensagens, doUm).tipo).toBe("inteiro");
+    expect(trechoNaLeitura(conversas.conversa(doQuatro.conversa, agora).mensagens, doQuatro).tipo).toBe("antigo");
+    expect(origemDeMentira("sem-revisao", agora)).toBeNull();
   });
 });
