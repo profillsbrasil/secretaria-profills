@@ -22,7 +22,11 @@ jobs:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile
       - run: bun run tipos
-      - run: bun test
+      # O runner do Windows é lento no disco: teste de banco passa de 5 s sem estar preso.
+      - name: Testes
+        env:
+          LIMITE_POR_TESTE_MS: ${{ matrix.os == 'windows-latest' && 20000 || 5000 }}
+        run: bun test --timeout "$LIMITE_POR_TESTE_MS"
       - name: Instalação duas vezes
         env:
           SECRETARIA_DADOS: ${{ runner.temp }}/secretaria-dados
