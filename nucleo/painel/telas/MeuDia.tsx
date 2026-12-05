@@ -846,6 +846,7 @@ export function MeuDia({ carga, mudancas, lista, sincronizacao, estado }: PropsD
         passo={passo}
         acoes={(conversa) => acoesDaConversaNaGaveta(conversa, acoes)}
         foraDoAr={foraDoAr}
+        fila={{ naFila: new Set(dia?.aprovar.map((escrita) => escrita.id)), verCartao: fila.ver }}
       />
       <GavetaDoCartao id={aberta?.tipo === "cartao" ? aberta.id : null} mudancas={mudancas} fila={fila} fechar={fechar} passo={passo} />
       <GavetaDaTarefa id={aberta?.tipo === "tarefa" ? aberta.id : null} mudancas={mudancas} executor={executor} passo={passo} fechar={fechar} />

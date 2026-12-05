@@ -25,6 +25,14 @@ export function momento(instante: Instante, agora: Date): string {
   return `${mesmoDia ? "hoje" : data(instante)} às ${hora(instante)}`;
 }
 
+/** "de 4 de dezembro", "de 3 a 4 de dezembro" ou "de 30 de novembro a 2 de dezembro", no fuso de Brasília. */
+export function periodo(de: Instante, ate: Instante): string {
+  const [inicio, fim] = [diaCivil.format(new Date(de)), diaCivil.format(new Date(ate))];
+  if (inicio === fim) return `de ${data(ate)}`;
+  if (inicio.slice(0, 7) !== fim.slice(0, 7)) return `de ${data(de)} a ${data(ate)}`;
+  return `de ${Number(inicio.slice(8))} a ${data(ate)}`;
+}
+
 /** "2 min 05 s", "45 s" ou `null` quando o prazo já passou. */
 export function restante(expiraEm: Instante, agora: Date): string | null {
   const segundos = Math.ceil((Date.parse(expiraEm) - agora.getTime()) / 1000);

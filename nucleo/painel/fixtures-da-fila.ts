@@ -36,6 +36,7 @@ export function cartao(extra: Partial<CartaoVisto> = {}): CartaoVisto {
     sinais: {},
     compromisso: null,
     decisoes: [],
+    origem: null,
     ...extra,
   } as CartaoVisto;
 }
