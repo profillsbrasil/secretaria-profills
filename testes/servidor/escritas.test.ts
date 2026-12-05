@@ -83,8 +83,10 @@ async function subir(): Promise<Montado> {
 
 async function conectarCrm({ p, crm: falso }: Montado): Promise<void> {
   const eventos = await p.eventosDoPainel();
-  const destino = (await p.painel("/oauth/crm/iniciar")).headers.get("location");
-  if (destino === null) throw new Error("o painel não abriu o login do CRM");
+  const inicio = await p.painel("/oauth/crm/iniciar");
+  const destino = inicio.headers.get("location");
+  // A resposta entra no erro: sem ela, a falha que só aparece com a suíte inteira não diz por que o login não abriu.
+  if (destino === null) throw new Error(`o painel não abriu o login do CRM: ${inicio.status} ${(await inicio.text()).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 300)}`);
   await p.cru(`/oauth/crm/retorno?${await falso.autorizar(destino)}`, { headers: { "Sec-Fetch-Site": "cross-site" } });
   await eventos.ate((e: EstadoPainel) => e.conectores.crm.estado.fase === "conectado", "CRM conectado");
 }
