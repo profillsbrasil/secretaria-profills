@@ -253,6 +253,10 @@ export const MEU_DIA_DE_EXEMPLO = {
   conversaQueFalha: "/?cena=tudo-conectado&crm=cheio&conversas=cheio&falha=1#/meu-dia/responder",
   conversaSemWhatsapp: "/?cena=meu-dia-whatsapp-desconectado&conversas=cheio#/meu-dia/responder",
   esperandoCliente: "/?cena=tudo-conectado&crm=cheio&conversas=cheio#/meu-dia/esperando-cliente",
+  /** Qual cliente? com as de Responder e as de fora dos blocos (nada, tarefa concluída, ignorada, mais de 30 dias) e um e-mail. */
+  qualCliente: "/?cena=tudo-conectado&crm=cheio&conversas=cheio&email=cheio#/meu-dia/qual-cliente",
+  qualClienteComUma: "/?cena=tudo-conectado&crm=cheio&conversas=um-sem-cliente#/meu-dia/qual-cliente",
+  qualClienteVazio: "/?cena=tudo-conectado&crm=cheio&conversas=vazio#/meu-dia/qual-cliente",
   conversasSemLeitura: "/?cena=tudo-conectado#/meu-dia/responder",
   tudoEmZero: "/?cena=tudo-conectado&crm=vazio&conversas=vazio&tarefas=vazio#/meu-dia",
   whatsappDesconectado: "/?cena=meu-dia-whatsapp-desconectado#/meu-dia/responder",

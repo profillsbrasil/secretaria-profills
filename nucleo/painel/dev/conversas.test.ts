@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { instante, listarNaoClientes, montarBlocosDeConversas, type Instante } from "../../dominio";
+import { instante, listarDuvidas, listarNaoClientes, montarBlocosDeConversas, type Instante } from "../../dominio";
 import { ehDoWhatsapp } from "../conversas";
 import { trechoNaLeitura } from "../revisao";
 import { criarConversasDeMentira, origemDeMentira } from "./conversas";
@@ -12,8 +12,8 @@ describe("conversas de mentira do dev server", () => {
   test("sem o parâmetro, não há leitura até a primeira sincronização", () => {
     const conversas = criarConversasDeMentira(null);
     expect(conversas.dados(agora)).toBeNull();
-    expect(conversas.sincronizar(agora)).toBe(9);
-    expect(conversas.dados(agora)?.leitura?.itens).toHaveLength(9);
+    expect(conversas.sincronizar(agora)).toBe(14);
+    expect(conversas.dados(agora)?.leitura?.itens).toHaveLength(14);
   });
 
   test("cheio traz uma conversa de cada tipo, e vazio, a leitura sem nenhuma", () => {
@@ -74,7 +74,8 @@ describe("conversas de mentira do dev server", () => {
     const conversas = criarConversasDeMentira("cheio");
     expect(conversas.ignorar("+5541999990001", agora)).toMatchObject({ ok: true, dados: { tipo: "conversa", id: "+5541999990001", ate: "2026-11-20", quem: "vendedor", motivo: null } });
     const blocos = montarBlocosDeConversas(conversas.dados(agora)!, conectado);
-    expect(blocos.responder.ignorados).toBe(1);
+    // A 0104, sem cliente, já começa ignorada.
+    expect(blocos.responder.ignorados).toBe(2);
     expect(telefones(blocos.responder)).not.toContain("+5541999990001");
     expect(conversas.ignorar("+5541999990099", agora)).toMatchObject({ ok: false, erro: { codigo: "nao_encontrado" } });
     expect(conversas.desfazerIgnorado("+5541999990001")).toBe(true);
@@ -117,5 +118,29 @@ describe("conversas de mentira do dev server", () => {
     expect(ids(conversas.conversa(doQuatro.conversa, agora))).not.toContain("3EB0CANARIO0004");
     expect(ids(conversas.conversa(doUm.conversa, agora, { de: doUm.primeira.em, ate: doUm.ultima.em }))).toEqual(["3EB0DEV0000001", "3EB0DEV0000002", "3EB0DEV0000003", "3EB0DEV0000004", "3EB0DEV0000005"]);
     expect(origemDeMentira("sem-revisao", agora)).toBeNull();
+  });
+
+  test("Qual cliente?: cheio traz as de Responder e as de fora dos blocos, um-sem-cliente uma só, e vazio nenhuma", () => {
+    const lista = (fixture: Parameters<typeof criarConversasDeMentira>[0]) => listarDuvidas(criarConversasDeMentira(fixture).dados(agora)!).filter(ehDoWhatsapp).map((d) => [d.telefone.slice(-4), d.onde.tipo]);
+    expect(lista("cheio")).toEqual([
+      ["0004", "responder"],
+      ["0003", "responder"],
+      ["0002", "responder"],
+      ["0104", "ignorada"],
+      ["0101", "nada"],
+      ["0102", "nada"],
+      ["0103", "tratada"],
+      ["0106", "nada"],
+      ["0105", "antiga"],
+    ]);
+    expect(lista("um-sem-cliente")).toEqual([["0101", "nada"]]);
+    expect(lista("vazio")).toEqual([]);
+  });
+
+  test("a conversa sem cliente fora dos blocos abre com as mensagens de antes, e escolher o cliente a tira de Qual cliente?", () => {
+    const conversas = criarConversasDeMentira("um-sem-cliente");
+    expect(conversas.conversa("5541999990101@s.whatsapp.net", agora).mensagens.at(-1)?.daConta).toBe(true);
+    expect(conversas.escolher("+5541999990101", { chave: "+5541999990101", clienteId: 9302 }, agora)).toMatchObject({ ok: true, dados: { estado: "confirmado" } });
+    expect(listarDuvidas(conversas.dados(agora)!)).toEqual([]);
   });
 });

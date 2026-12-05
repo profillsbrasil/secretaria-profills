@@ -15,7 +15,8 @@
  * rodando até alguém cancelar. A gaveta abre pelo hash: `#/conexoes/email/nova`,
  * `#/conexoes/email/nova/gmail` ou `#/conexoes/email/<id da conta>` (`/cenas` lista exemplos).
  * Os itens ignorados, do vendedor e do agente, abrem na gaveta por `#/meu-dia/ignorados`, com `&crm=ignorados` (`/cenas` lista exemplos).
- * `&conversas=cheio` traz uma conversa de cada tipo em Responder e uma em Esperando cliente; `&conversas=vazio`,
+ * `&conversas=cheio` traz uma conversa de cada tipo em Responder e uma em Esperando cliente, e as sem cliente fora
+ * dos blocos que só Qual cliente? mostra; `&conversas=um-sem-cliente`, uma só sem cliente; `&conversas=vazio`,
  * a leitura sem nenhuma. Escolher o cliente, ignorar, criar tarefa, abrir a conversa e a mensagem em quarentena
  * respondem às rotas de verdade, sobre as conversas de mentira de `conversas.ts`. A conversa responde erro com
  * `&falha=1`, como o wacli que falha, e com o WhatsApp fora de `conectado`.
