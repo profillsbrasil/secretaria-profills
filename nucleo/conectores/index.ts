@@ -508,6 +508,8 @@ export function criarConectores(ambiente: Ambiente, banco: BancoAberto, cofre: C
         crm.parar();
         email.parar();
         await sincronizador.parar();
+        // A releitura da agenda que um compromisso aprovado disparou ninguém espera: sem isto, ela termina com o servidor parado.
+        await releituras.catch(() => {});
         ouvintesDaSincronizacao.clear();
         await supervisor.encerrar();
         await Promise.all(motores().map((motor) => motor.assentar()));

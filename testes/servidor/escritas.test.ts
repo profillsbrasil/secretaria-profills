@@ -1107,6 +1107,53 @@ describe("a agenda depois de um compromisso aprovado", () => {
     expect(eventos.textos.join("").split("event: tarefas").length - 1).toBe(2);
     eventos.fechar();
   });
+
+  /**
+   * Segura na rede o primeiro pedido ao MCP depois da gravação do compromisso, o da releitura: ele só sai quando o teste
+   * solta, mesmo abortado. É a máquina lenta em que a releitura termina depois de o servidor parar e de a pasta sumir.
+   */
+  function segurarAReleituraNaRede(): { readonly chegou: Promise<void>; soltar(): void; desfazer(): void } {
+    const original = globalThis.fetch;
+    let gravou = false;
+    let avisar: () => void = () => {};
+    let liberar: () => void = () => {};
+    const chegou = new Promise<void>((resolver) => (avisar = resolver));
+    const solta = new Promise<void>((resolver) => (liberar = resolver));
+    globalThis.fetch = (async (entrada: string | URL | Request, init?: RequestInit) => {
+      const corpo = typeof init?.body === "string" ? init.body : "";
+      const aoMcp = String(entrada).endsWith("/mcp");
+      if (aoMcp && gravou && corpo.includes('"initialize"')) {
+        avisar();
+        await solta;
+        const { signal: _sinal, ...semSinal } = init ?? {};
+        return original(entrada, semSinal);
+      }
+      const resposta = await original(entrada, init);
+      if (aoMcp && corpo.includes('"criar_compromisso"')) gravou = true;
+      return resposta;
+    }) as typeof fetch;
+    return { chegou, soltar: liberar, desfazer: () => (globalThis.fetch = original) };
+  }
+
+  test("parar o servidor espera a releitura da agenda em voo: nada dela roda depois que ele parou", async () => {
+    const m = await subirConectado();
+    const c = await proporOk(m.p, compromissoDeHoje(m.p), { tool: "criar_compromisso" });
+    const releitura = segurarAReleituraNaRede();
+    try {
+      expect(await aprovar(m.p, c)).toMatchObject({ ok: true, dados: { estado: "gravado" } });
+      await releitura.chegou;
+      const ordem: string[] = [];
+      const parou = m.p.servidor.parar().then(() => ordem.push("o servidor parou"));
+      setTimeout(() => {
+        ordem.push("a releitura respondeu");
+        releitura.soltar();
+      }, 300);
+      await parou;
+      expect(ordem).toEqual(["a releitura respondeu", "o servidor parou"]);
+    } finally {
+      releitura.desfazer();
+    }
+  });
 });
 
 describe("uma gravação no CRM por vez, no servidor inteiro", () => {
