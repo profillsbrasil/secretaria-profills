@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { caminhosDosDados } from "../../nucleo/ambiente";
 import { abrirBanco } from "../../nucleo/banco";
 import type { EstadoPainel } from "../../nucleo/dominio";
@@ -7,6 +9,7 @@ import type { ConversaPendente, RevisaoPendente } from "../../nucleo/revisao";
 import { ALVO, CANARIO, GRUPO, TEL, antes, cadastrarClientes, cenario, jid, msg } from "../falsos/conversas";
 import { atendimentoFalso, iniciarCrmFalso, type CrmFalso } from "../falsos/crm";
 import { chatDoWacli, type LeiturasDoWacliFalso } from "../falsos/wacli";
+import { rodar } from "../cli/rodar";
 import { ESPELHAR, PAREAR, conectarWhatsappNoPalco, subirPalco, type Palco } from "./palco";
 
 setDefaultTimeout(60_000);
@@ -283,5 +286,56 @@ describe("revisão de conversas: cartão com origem", () => {
       p.agente("/api/escritas", comCorpo({ tool: "registrar_atendimento", dados: { cliente_id: 9206, assunto: "x", status: "Pendente" }, origem: { canal: "whatsapp", ...origemDe(unico) } })),
     );
     expect(deOutro).toMatchObject({ status: 400, erro: { codigo: "entrada_invalida" } });
+  });
+});
+
+describe("revisão de conversas pelo CLI", () => {
+  test("pendentes, o comando que lê o trecho, marcar e propor com origem, sem texto de mensagem na saída", async () => {
+    const { p } = await subirSincronizado();
+    const dir = p.bancada.dirDados;
+    const json = async <T>(args: readonly string[]) => {
+      const saida = await rodar(dir, [...args, "--json"]);
+      if (saida.envelope === null) throw new Error(`saída fora do envelope: ${saida.stdout} ${saida.stderr}`);
+      return { codigo: saida.codigo, ...(saida.envelope as unknown as Envelope<T>) };
+    };
+
+    const lista = await json<Pendentes>(["revisao", "pendentes"]);
+    if (!lista.ok) throw new Error(JSON.stringify(lista.erro));
+    const unico = daConversa(lista.dados, TEL.unico);
+    const suspeito = daConversa(lista.dados, TEL.suspeito);
+    if (unico === undefined || suspeito === undefined) throw new Error("sem as conversas");
+
+    // O comando de `ler` traz exatamente o trecho, e a mensagem retida chega sem texto.
+    const lidas = await json<{ mensagens: { id: string; quarentena?: unknown }[] }>(suspeito.ler.comando.replace(/^bun secretaria /, "").split(" "));
+    expect(lidas.ok && lidas.dados.mensagens.map((m) => m.id)).toEqual([suspeito.trecho.primeira.id]);
+    expect(lidas.ok && lidas.dados.mensagens[0]?.quarentena).toBeDefined();
+
+    const texto = await rodar(dir, ["revisao", "pendentes"]);
+    expect(texto.codigo).toBe(0);
+    expect(texto.stdout).toContain("CANARIO Cliente 9201");
+    // Sem datas, o período começa 7 dias antes de agora, e o relógio anda entre os dois pedidos: o `--after` pode mudar de segundo.
+    const [antesDoAfter = "", depoisDoAfter = ""] = unico.ler.comando.split(/ --after \S+ /);
+    expect(texto.stdout).toContain(`Leia com: ${antesDoAfter} --after `);
+    expect(texto.stdout).toContain(` ${depoisDoAfter}\n`);
+    expect(texto.stdout).toContain(`Em quarentena, o vendedor abre no painel: ${suspeito.trecho.em_quarentena[0]}`);
+    expect(texto.stdout).not.toContain(CANARIO);
+
+    const dadosDoCartao = join(dir, "cartao-revisao.json");
+    writeFileSync(dadosDoCartao, JSON.stringify(ATENDIMENTO("Pediu a proposta")));
+    const origem = ["--conversa", unico.conversa, "--de-mensagem", unico.trecho.primeira.id, "--ate-mensagem", unico.trecho.ultima.id];
+    const cartao = await json<CartaoVisto>(["escrita", "propor", "registrar_atendimento", "--dados", dadosDoCartao, ...origem]);
+    expect(cartao).toMatchObject({ codigo: 0, ok: true, dados: { origem: { conversa: unico.conversa, primeira: { id: unico.trecho.primeira.id } } } });
+    const outro = await json<CartaoVisto>(["escrita", "propor", "registrar_atendimento", "--dados", dadosDoCartao, ...origem]);
+    expect(outro).toMatchObject({ codigo: 1, ok: false, erro: { codigo: "trecho_com_cartao" } });
+
+    const marcada = await rodar(dir, ["revisao", "marcar", suspeito.conversa, "--de-mensagem", suspeito.trecho.primeira.id, "--ate-mensagem", suspeito.trecho.ultima.id, "--desfecho", "nada_a_registrar"]);
+    expect(marcada.stdout).toContain("Revisão gravada");
+    const depois = await json<Pendentes>(["revisao", "pendentes"]);
+    expect(depois.ok && depois.dados.conversas.map((c) => c.telefone)).toEqual([`+${TEL.confirmacao}`]);
+
+    expect((await rodar(dir, ["revisao", "marcar", suspeito.conversa, "--de-mensagem", "x1", "--ate-mensagem", "x2", "--desfecho", "cartao"])).codigo).toBe(2);
+    expect((await rodar(dir, ["revisao", "marcar", suspeito.conversa, "--de-mensagem", "x1"])).codigo).toBe(2);
+    expect((await rodar(dir, ["revisao", "pendentes", "--de", "2026-11-12"])).codigo).toBe(2);
+    expect((await rodar(dir, ["escrita", "propor", "registrar_atendimento", "--dados", dadosDoCartao, "--conversa", unico.conversa])).codigo).toBe(2);
   });
 });
