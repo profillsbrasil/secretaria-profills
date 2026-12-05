@@ -3,6 +3,7 @@ import { SINAIS, textoExterno, type IdContaEmail, type Instante, type ItemDeEspe
 import {
   AVISO_DE_DESFEITO,
   AVISO_DE_NAO_CLIENTE_DESFEITO,
+  avisoDoNaoClienteDesfeito,
   NOMES_DOS_SINAIS,
   apoioDeEsperando,
   apoioDeResponder,
@@ -162,9 +163,15 @@ describe("gaveta de escolher o cliente", () => {
 
   test("o aviso depois de escolher, de marcar como não cliente e de desfazer", () => {
     const cliente = { id: 9203, nome: "CANARIO Cliente 9203", cidade: "Curitiba" };
-    expect(textoDaEscolha({ estado: "confirmado", cliente })).toEqual({ texto: "Vinculado a CANARIO Cliente 9203, de Curitiba.", detalhe: "A conversa segue em Responder, com o nome do cliente." });
-    expect(textoDaEscolha({ estado: "confirmado", cliente: { ...cliente, cidade: null } }).texto).toBe("Vinculado a CANARIO Cliente 9203.");
-    expect(textoDaEscolha({ estado: "nao_cliente", cliente: null })).toEqual({ texto: "Marcado como não cliente.", detalhe: null });
+    expect(textoDaEscolha({ canal: "whatsapp", estado: "confirmado", cliente }, "responder")).toEqual({ texto: "Vinculado a CANARIO Cliente 9203, de Curitiba.", detalhe: "A conversa segue em Responder, com o nome do cliente." });
+    expect(textoDaEscolha({ canal: "whatsapp", estado: "confirmado", cliente: { ...cliente, cidade: null } }, "responder").texto).toBe("Vinculado a CANARIO Cliente 9203.");
+    expect(textoDaEscolha({ canal: "whatsapp", estado: "nao_cliente", cliente: null }, "responder")).toEqual({ texto: "Marcado como não cliente.", detalhe: null });
+    // A conversa de fora dos blocos não segue em Responder: sai de Qual cliente?, e a do WhatsApp entra na próxima revisão.
+    expect(textoDaEscolha({ canal: "whatsapp", estado: "confirmado", cliente }, "esperando_cliente").detalhe).toBe("A conversa segue em Esperando cliente, com o nome do cliente.");
+    expect(textoDaEscolha({ canal: "whatsapp", estado: "confirmado", cliente }, "nada").detalhe).toBe("A conversa sai desta lista e entra na próxima revisão do agente.");
+    expect(textoDaEscolha({ canal: "email", estado: "confirmado", cliente }, "antiga").detalhe).toBe("A conversa sai desta lista.");
+    expect(avisoDoNaoClienteDesfeito("responder")).toEqual(AVISO_DE_NAO_CLIENTE_DESFEITO);
+    expect(avisoDoNaoClienteDesfeito("tratada")).toEqual(AVISO_DE_DESFEITO);
     // Trocar cliente e o Desfazer de vinculado voltam a perguntar na hora, como o não é cliente.
     expect(AVISO_DE_DESFEITO).toEqual({ texto: "Desfeito. A conversa voltou a perguntar \"Qual cliente?\"", detalhe: null });
     expect(AVISO_DE_NAO_CLIENTE_DESFEITO).toEqual({ texto: "Desfeito. A conversa voltou para Responder, com a pergunta \"Qual cliente?\"", detalhe: null });

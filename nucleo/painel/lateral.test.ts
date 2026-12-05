@@ -89,6 +89,17 @@ describe("menu da lateral", () => {
     expect(menu.blocos.filter((bloco) => bloco.atual).map((bloco) => bloco.id)).toEqual(["sem-data"]);
     expect(menu.meuDia).toMatchObject({ atual: false, paiDoAtual: true, grupoAberto: true, contagem: null });
     expect(menu.tarefas).toMatchObject({ atual: false, contagem: { texto: "3", falado: "3 abertas" }, dica: "Tarefas · 3" });
+    // Qual cliente? com zero aparece, apagado e sem destaque.
+    expect(menu.blocos.find((bloco) => bloco.id === "qual-cliente")?.contagem).toEqual({ texto: "0", apagado: true, falado: "0 itens", destaque: false });
+    expect(menu.blocos.filter((bloco) => bloco.contagem?.destaque).map((bloco) => bloco.id)).toEqual([]);
+  });
+
+  test("Qual cliente? com contato sem cliente sai em destaque; nenhum outro bloco tem destaque", () => {
+    const estado = cena("tudo-conectado");
+    const semCliente = { vinculo: "ambiguo", cliente: null, candidatos: [], motivo_da_duvida: "varios_clientes", canal: "whatsapp", telefone: "+5541999990101", conversa: null, nome_no_whatsapp: null, onde: { tipo: "antiga" }, ultima_em: null } as const;
+    const dia = { ...diaDe(estado, [tarefa("a", HOJE)]), qual_cliente: [semCliente] };
+    const menu = modeloDoMenu({ tela: "meu-dia", lista: "fazer-hoje" }, dia, estado, null, agora);
+    expect(menu.blocos.filter((bloco) => bloco.contagem?.destaque).map((bloco) => [bloco.id, bloco.contagem?.texto])).toEqual([["qual-cliente", "1"]]);
   });
 
   test("Conexões quente leva o resumo na dica", () => {

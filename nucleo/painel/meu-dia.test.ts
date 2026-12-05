@@ -160,7 +160,7 @@ const contagens = (d: MeuDia) => montarBlocos(d).map(({ definicao, conteudo }) =
 
 describe("tabela de blocos", () => {
   test("os blocos, nesta ordem, com a Agenda de hoje depois de Fazer hoje e a Fila de aprovação com a dica dela", () => {
-    expect(BLOCOS.map((b) => b.nome)).toEqual(["Fazer hoje", "Agenda de hoje", "Sem data", "Fila de aprovação", "Responder", "Propostas abertas", "Esperando cliente", "Sem atendimento"]);
+    expect(BLOCOS.map((b) => b.nome)).toEqual(["Fazer hoje", "Agenda de hoje", "Sem data", "Fila de aprovação", "Responder", "Propostas abertas", "Esperando cliente", "Qual cliente?", "Sem atendimento"]);
     expect(BLOCOS.find((b) => b.id === "aprovar")?.dica(dia())).toBe("O agente redigiu, você decide");
     expect(BLOCOS.map((b) => b.id)).toEqual([...IDS_DOS_BLOCOS]);
   });
@@ -183,6 +183,7 @@ describe("tabela de blocos", () => {
       ["responder", "–"],
       ["propostas", "2"],
       ["esperando-cliente", "–"],
+      ["qual-cliente", "0"],
       ["sem-atendimento", "1"],
     ]);
   });
@@ -197,6 +198,8 @@ describe("tabela de blocos", () => {
       ["responder", "–"],
       ["propostas", "–"],
       ["esperando-cliente", "–"],
+      // Qual cliente? sai dos vínculos guardados, sem leitura do CRM: é sempre lido.
+      ["qual-cliente", "0"],
       ["sem-atendimento", "–"],
     ]);
     const propostas = montarBlocos(naoLido).find((b) => b.definicao.id === "propostas");
@@ -615,6 +618,7 @@ describe("conversas do WhatsApp no Meu dia", () => {
       ["responder", "3"],
       ["propostas", "2"],
       ["esperando-cliente", "1"],
+      ["qual-cliente", "1"],
       ["sem-atendimento", "1"],
     ]);
   });

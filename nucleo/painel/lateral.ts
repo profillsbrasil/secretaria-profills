@@ -19,6 +19,8 @@ export interface Contagem {
   /** Zero, ou bloco sem leitura: o número sai apagado, e recolhida não vira selo. */
   readonly apagado: boolean;
   readonly falado: string;
+  /** O número sai em destaque: o bloco tem o que só o vendedor decide (Qual cliente?). */
+  readonly destaque: boolean;
 }
 
 export interface LinhaDoMenu {
@@ -62,7 +64,7 @@ function comDica(nome: string, contagem: Contagem | null): string {
 }
 
 function contagemDeTarefas(n: number): Contagem {
-  return { texto: String(n), apagado: n === 0, falado: n === 1 ? "1 aberta" : `${n} abertas` };
+  return { texto: String(n), apagado: n === 0, falado: n === 1 ? "1 aberta" : `${n} abertas`, destaque: false };
 }
 
 function minutosEntre(desde: Instante, ate: Instante): number {
@@ -125,9 +127,9 @@ export function modeloDoMenu(rota: Rota | null, dia: MeuDiaDoPainel | null, esta
   const secao = rota === null ? null : secaoDaRota(rota);
   const blocoAtual = rota?.tela === "meu-dia" && rota.lista !== undefined && rota.lista !== "ignorados" ? rota.lista : null;
   const montados = dia === null ? null : montarBlocos(dia);
-  const blocos = BLOCOS.map(({ id, nome }) => {
+  const blocos = BLOCOS.map(({ id, nome, destaque }) => {
     const conteudo = montados?.find(({ definicao }) => definicao.id === id)?.conteudo;
-    const contagem = conteudo === undefined ? null : contador(conteudo);
+    const contagem = conteudo === undefined ? null : { ...contador(conteudo), destaque: destaque === true && conteudo.leitura === "lido" && conteudo.itens.length > 0 };
     return { id, nome, destino: { tela: "meu-dia", lista: id } as const, atual: blocoAtual === id, contagem, quente: false, dica: comDica(nome, contagem) };
   });
   const cartao = estado === null ? null : conexoesDaLateral(estado, dia, agora);

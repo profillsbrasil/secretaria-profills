@@ -1,6 +1,6 @@
 import { LoaderCircle } from "lucide-react";
 import { useEffect, useState } from "react";
-import type { EmailParaOPainel, ErroOperacao, ItemDeEsperandoDeEmail, ItemDeResponderDeEmail } from "../../dominio";
+import type { DuvidaDeEmail, EmailParaOPainel, ErroOperacao, ItemDeEsperandoDeEmail, ItemDeResponderDeEmail } from "../../dominio";
 import { Button } from "@/components/ui/button";
 import { AlertaDeErro, Selo } from "../cartoes/Cartao";
 import { NOMES_DOS_SINAIS, avisoDasMarcas, avisoDosEmailsSemLugar, emailsDaGaveta, partesDoTexto, tituloDoEmail } from "../conversas";
@@ -78,7 +78,8 @@ export function UmEmail({ email, agora }: { email: EmailParaOPainel; agora: Date
   );
 }
 
-type ItemDaGaveta = ItemDeResponderDeEmail | ItemDeEsperandoDeEmail;
+/** A linha de Responder ou de Esperando cliente, ou o contato de Qual cliente? com a conversa guardada. */
+type ItemDaGaveta = ItemDeResponderDeEmail | ItemDeEsperandoDeEmail | Exclude<DuvidaDeEmail, { readonly id: null }>;
 
 function idsDaGaveta(item: ItemDaGaveta) {
   return emailsDaGaveta("mensagens_em_quarentena" in item ? item : { ultimo_email: item.ultimo_email });
