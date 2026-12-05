@@ -315,7 +315,18 @@ export function iniciarCrmFalso(opcoes: { readonly agora?: () => number } = {}):
   const acessos = new Map<string, { readonly familia: string; readonly expiraEm: number }>();
   const familiasRevogadas = new Set<string>();
 
-  const servidor = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: atender });
+  // Cada resposta fecha a conexão. Sem isso, a conexão guardada de um CRM falso que já parou pode ser reusada
+  // quando o sistema entrega a mesma porta ao CRM falso do teste seguinte, e o pedido cai sem resposta.
+  const servidor = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    async fetch(pedido) {
+      const resposta = await atender(pedido);
+      const cabecalhos = new Headers(resposta.headers);
+      cabecalhos.set("Connection", "close");
+      return new Response(resposta.body, { status: resposta.status, statusText: resposta.statusText, headers: cabecalhos });
+    },
+  });
   const origem = `http://127.0.0.1:${servidor.port}`;
   const recurso = `${origem}/mcp`;
   const clientId = `${origem}/cimd/cliente-oauth.json`;
