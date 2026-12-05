@@ -1142,6 +1142,10 @@ describe("uma gravação no CRM por vez, no servidor inteiro", () => {
         },
       },
       publicador: { tarefasMudaram: () => void avisos.push("tarefas") } as unknown as Publicador,
+      // Aprovar não lê trecho de conversa: só propor com origem lê.
+      lerTrecho: async () => {
+        throw new Error("aprovar não lê trecho");
+      },
       agora: b.ambiente.agora,
     });
     const rota = rotas.find((r) => r.metodo === "POST" && r.caminho === "/api/escritas/:id/:acao");

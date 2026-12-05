@@ -45,7 +45,7 @@ import { criarContasDeEmail } from "./email/contas";
 import { criarPortao } from "./email/portao";
 import { criarSincronizador, esperaPedidaNaRodada, type AndamentoDaSincronizacao, type OpcoesDaSincronizacao, type ResultadoDaFonte, type Sincronizacao } from "./sincronizacao";
 import { temporizadorPadrao, type Temporizador } from "./motor";
-import { criarCascaWhatsapp, type MensagensLidas, type OpcoesDasConversas } from "./whatsapp/casca";
+import { criarCascaWhatsapp, type JanelaDeMensagens, type MensagensLidas, type OpcoesDasConversas } from "./whatsapp/casca";
 
 export { CAMINHO_DE_RETORNO } from "./crm/oauth";
 export { FERRAMENTAS_DE_LEITURA, type ArgumentosDe, type FerramentaDeLeitura, type LeitorDoCrm, type RespostaDe } from "./crm/leitura";
@@ -60,7 +60,7 @@ export type {
   Sincronizacao,
 } from "./sincronizacao";
 export { LEITURAS_PERMITIDAS } from "./whatsapp/wacli";
-export { LIMITE_DAS_LEITURAS, type MensagensLidas, type OpcoesDasConversas } from "./whatsapp/casca";
+export { LIMITE_DAS_LEITURAS, type JanelaDeMensagens, type MensagensLidas, type OpcoesDasConversas } from "./whatsapp/casca";
 export type { Temporizador } from "./motor";
 
 export interface RespostaDaAcao<C extends IdConectorUnico = IdConectorUnico> {
@@ -162,6 +162,8 @@ export interface Conectores {
    * devolveu fora da regra. `conversa` é o JID. O texto vem sem limpeza: só o painel o lê.
    */
   ultimasMensagens(conversa: string, limite?: number): Promise<Resultado<MensagensLidas>>;
+  /** As mensagens de uma conversa entre dois instantes, os dois de fora, da mais antiga para a mais nova. O texto vem sem limpeza: só ids, instantes e sinais saem ao agente. */
+  mensagensEntre(conversa: string, janela: JanelaDeMensagens): Promise<Resultado<MensagensLidas>>;
   /** Telefone e `@lid` de cada entrada (telefone `+55...`, número só com dígitos ou JID), de 1 a 50, no mesmo número e ordem. */
   resolverIdentidades(entradas: readonly string[]): Promise<Resultado<readonly ParDeIdentidade[]>>;
   /** Uma mensagem pelo JID da conversa e pelo id. `nao_encontrado` quando o wacli não a tem. O texto vem sem limpeza: só o painel o lê. */
@@ -497,6 +499,7 @@ export function criarConectores(ambiente: Ambiente, banco: BancoAberto, cofre: C
     lerWhatsapp: (args) => seguro("whatsapp.ler", () => whatsapp.ler(args)),
     listarConversas: (opcoes = {}) => seguro("whatsapp.conversas", () => whatsapp.conversas(opcoes)),
     ultimasMensagens: (conversa, limite = 20) => seguro("whatsapp.ultimas_mensagens", () => whatsapp.ultimasMensagens(conversa, limite)),
+    mensagensEntre: (conversa, janela) => seguro("whatsapp.mensagens_entre", () => whatsapp.mensagensEntre(conversa, janela)),
     resolverIdentidades: (entradas) => seguro("whatsapp.identidades", () => whatsapp.identidades(entradas)),
     lerMensagem: (conversa, id) => seguro("whatsapp.mensagem", () => whatsapp.mensagem(conversa, id)),
     parar() {

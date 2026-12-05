@@ -134,6 +134,20 @@
       "when": 1796328109267,
       "tag": "0018_servidor_do_email_da_profills",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1796467749001,
+      "tag": "0019_revisao_de_conversa",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1796467752159,
+      "tag": "0020_revisao_so_insercao",
+      "breakpoints": true
     }
   ]
 }

@@ -209,9 +209,14 @@ function lerDoRoteiro(leitura: string, args: readonly string[], dados: LeiturasD
   const { valores, ligadas, posicionais } = lerFlags(args);
   const limite = inteiro(valores.get("limit"), 50);
   const mensagens = dados.mensagens ?? [];
+  // Como o wacli 0.26.0 (`messageFilter`, internal/store/messages.go): `ts > after` e `ts < before`, em segundos, os dois extremos de fora.
+  const segundos = (iso: string) => Math.floor(Date.parse(iso) / 1000);
+  const depois = valores.get("after");
+  const antesDe = valores.get("before");
   const mensagensEmOrdem = (conversa: string | undefined) =>
     mensagens
       .filter((m) => conversa === undefined || m.ChatJID === conversa)
+      .filter((m) => (depois === undefined || segundos(m.Timestamp) > segundos(depois)) && (antesDe === undefined || segundos(m.Timestamp) < segundos(antesDe)))
       .toSorted((a, b) => (ligadas.has("asc") ? 1 : -1) * (Date.parse(a.Timestamp) - Date.parse(b.Timestamp)));
   const fonte = { last_sync_at: null, scope: "local_archive" };
 

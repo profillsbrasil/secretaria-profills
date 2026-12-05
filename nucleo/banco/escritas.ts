@@ -1,5 +1,5 @@
 import { and, asc, eq, sql } from "drizzle-orm";
-import { falha, ok, type Instante, type Resultado, type TextoExterno } from "../dominio";
+import { falha, ok, type Instante, type Resultado, type TextoExterno, type Trecho } from "../dominio";
 import {
   decidirEscrita,
   maisAntigoPrimeiro,
@@ -15,8 +15,10 @@ import {
   dadosCanonicos,
   ehCodigoDeErroDaEscrita,
 } from "../escritas";
+import type { Revisao } from "../revisao";
 import type { BancoAberto, Drizzle } from "./abrir";
-import { decisao, escritaCrm } from "./esquema";
+import { decisao, escritaCrm, revisaoDeConversa } from "./esquema";
+import { lerRevisoes, linhaDoTrecho, origensDosCartoes } from "./revisoes";
 
 type Transacao = Parameters<Parameters<Drizzle["transaction"]>[0]>[0];
 type Leitor = Drizzle | Transacao;
@@ -30,7 +32,7 @@ function clienteDeLinha(linha: Linha): ClienteDoCartao {
   return { id: linha.clienteId, conferido: true, nome: linha.clienteNome as TextoExterno, cidade: linha.clienteCidade as TextoExterno | null };
 }
 
-function deLinha(linha: Linha): CartaoDaEscrita {
+function deLinha(linha: Linha, origem: Trecho | null): CartaoDaEscrita {
   const corpo = {
     id: linha.id,
     escrita: { tool: linha.tool, dados: JSON.parse(linha.payload) } as Escrita,
@@ -38,6 +40,7 @@ function deLinha(linha: Linha): CartaoDaEscrita {
     cliente: clienteDeLinha(linha),
     sinais: JSON.parse(linha.sinais) as SinaisDaEscrita,
     confiraOCliente: linha.confiraCliente,
+    origem,
     versao: linha.versao,
     criadaEm: linha.criadaEm as Instante,
     atualizadaEm: linha.atualizadaEm as Instante,
@@ -78,7 +81,7 @@ function paraLinha(cartao: CartaoDaEscrita): LinhaDoCartao {
 
 function ler(db: Leitor, id: string): CartaoDaEscrita | null {
   const linha = db.select().from(escritaCrm).where(eq(escritaCrm.id, id)).get();
-  return linha === undefined ? null : deLinha(linha);
+  return linha === undefined ? null : deLinha(linha, origensDosCartoes(db, id).get(id) ?? null);
 }
 
 function decisoes(db: Leitor, escritaId: string): DecisaoRegistrada[] {
@@ -91,16 +94,25 @@ function decisoes(db: Leitor, escritaId: string): DecisaoRegistrada[] {
     .map((linha) => ({ acao: linha.acao, hash: linha.hash, em: linha.em as Instante }));
 }
 
+export type CartaoInserido = { readonly inserido: boolean; readonly cartao: CartaoDaEscrita } | { readonly recusa: Resultado<never> };
+
 /**
  * Grava o cartão novo. Quando o id já existe, não grava nada e devolve o cartão que existe: o pedido
- * de propor repetido (prazo vencido, rede que caiu depois do commit) não duplica.
+ * de propor repetido (prazo vencido, rede que caiu depois do commit) não duplica. O cartão com origem grava
+ * o trecho em `revisao_de_conversa` na mesma transação, e `recusar` lê, dentro dela, as revisões da conversa
+ * como estão: uma queda nunca deixa cartão sem trecho nem trecho sem cartão, e dois pedidos ao mesmo tempo não
+ * passam os dois pela regra.
  */
-export function inserirCartao(banco: BancoAberto, cartao: CartaoDaEscrita): { readonly inserido: boolean; readonly cartao: CartaoDaEscrita } {
+export function inserirCartao(banco: BancoAberto, cartao: CartaoDaEscrita, recusar: (revisoes: readonly Revisao[]) => Resultado<never> | null = () => null): CartaoInserido {
   return banco.db.transaction((tx) => {
     const existente = ler(tx, cartao.id);
     if (existente !== null) return { inserido: false, cartao: existente };
+    const { origem } = cartao;
+    const recusa = origem === null ? null : recusar(lerRevisoes(tx, origem.canal, origem.conversa));
+    if (recusa !== null) return { recusa };
     const ultima = tx.select({ ordem: sql<number | null>`max(${escritaCrm.ordem})` }).from(escritaCrm).get();
     tx.insert(escritaCrm).values({ ...paraLinha(cartao), ordem: (ultima?.ordem ?? 0) + 1 }).run();
+    if (origem !== null) tx.insert(revisaoDeConversa).values({ ...linhaDoTrecho(origem), desfecho: "cartao", escritaId: cartao.id, revisadaEm: cartao.criadaEm }).run();
     return { inserido: true, cartao };
   });
 }
@@ -114,7 +126,8 @@ export function listarCartoes(banco: BancoAberto, estado?: EstadoDaEscrita): Car
   const consulta = banco.db.select().from(escritaCrm);
   const filtrada = estado === undefined ? consulta : consulta.where(eq(escritaCrm.estado, estado));
   const linhas = filtrada.orderBy(asc(escritaCrm.ordem)).all();
-  return linhas.map(deLinha).sort(maisAntigoPrimeiro);
+  const origens = origensDosCartoes(banco.db);
+  return linhas.map((linha) => deLinha(linha, origens.get(linha.id) ?? null)).sort(maisAntigoPrimeiro);
 }
 
 /** As decisões do cartão, da mais antiga para a mais nova. */

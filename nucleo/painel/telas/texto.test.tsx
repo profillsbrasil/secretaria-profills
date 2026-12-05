@@ -264,7 +264,7 @@ describe("texto de tarefa e nota sai como texto", () => {
         chave: "conversa:+5541999990005",
         titulo: "CANARIO Cliente 9205",
         apoio: "Você falou por último há 5 dias úteis",
-        conversa: { canal: "whatsapp", conversa: "198765432109876@lid", telefone: "+5541999990005", nome_no_whatsapp: null, vinculo: "auto", cliente: { id: 9205, nome: textoExterno("CANARIO Cliente 9205"), cidade: null }, desde: ISO as InstanteDoCrm, dias_uteis: 5 },
+        conversa: { canal: "whatsapp", conversa: "198765432109876@lid", telefone: "+5541999990005", revisao: null, nome_no_whatsapp: null, vinculo: "auto", cliente: { id: 9205, nome: textoExterno("CANARIO Cliente 9205"), cidade: null }, desde: ISO as InstanteDoCrm, dias_uteis: 5 },
       });
       expect(html).toContain("Você falou por último há 5 dias úteis");
       expect(acoesDe(html)).toEqual(["Ver conversa (outline)", "Ignorar por 7 dias (outline)", "Criar tarefa (default)"]);
@@ -554,7 +554,7 @@ describe("texto de tarefa e nota sai como texto", () => {
         chave: "conversa:whatsapp:+5541999990001",
         titulo: "CANARIO Cliente 9201",
         apoio: "1 mensagem nova, de 5 horas atrás",
-        conversa: { canal: "whatsapp", conversa: "5541999990001@s.whatsapp.net", telefone: "+5541999990001", desde: ISO as InstanteDoCrm, novas: 1, em_quarentena: false, mensagens_em_quarentena: [], tem_ilegiveis: false, mais_que_o_lido: false, vinculo: "auto", cliente: { id: 9201, nome: textoExterno("CANARIO Cliente 9201"), cidade: null }, nome_no_whatsapp: null } as ItemDeResponder,
+        conversa: { canal: "whatsapp", conversa: "5541999990001@s.whatsapp.net", telefone: "+5541999990001", revisao: null, desde: ISO as InstanteDoCrm, novas: 1, em_quarentena: false, mensagens_em_quarentena: [], tem_ilegiveis: false, mais_que_o_lido: false, vinculo: "auto", cliente: { id: 9201, nome: textoExterno("CANARIO Cliente 9201"), cidade: null }, nome_no_whatsapp: null } as ItemDeResponder,
       };
       expect(selosDe(desenhar(whatsapp, true))).toEqual(["WhatsApp"]);
       expect(selosDe(desenhar(whatsapp, false))).toEqual([]);

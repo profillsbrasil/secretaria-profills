@@ -9,6 +9,7 @@ import {
   type Instante,
   type Resultado,
   type TextoExterno,
+  type Trecho,
   type VinculoDeContato,
 } from "../dominio";
 import { lerEscrita } from "./entrada";
@@ -112,6 +113,7 @@ export interface NovoCartao {
   readonly cliente: ClienteDoCartao;
   readonly confiraOCliente: boolean;
   readonly agora: Instante;
+  readonly origem?: Trecho | null;
 }
 
 /** O cartão que o agente propôs: rascunho, versão 1, hash e sinais calculados do texto como veio. */
@@ -123,6 +125,7 @@ export function novoCartao(entrada: NovoCartao): CartaoDaEscrita {
     cliente: entrada.cliente,
     sinais: sinaisDaEscrita(entrada.escrita),
     confiraOCliente: entrada.confiraOCliente,
+    origem: entrada.origem ?? null,
     estado: "rascunho",
     recibo: null,
     erro: null,
@@ -384,6 +387,8 @@ export interface CartaoVisto extends ResumoDaEscrita {
   readonly decisoes?: readonly DecisaoRegistrada[];
   /** Só o agente, e só com texto em quarentena. */
   readonly quarentena?: { readonly sinais: SinaisDaEscrita; readonly aviso: string };
+  /** O trecho de conversa de onde o cartão saiu, ou `null`. Só ids e instantes. */
+  readonly origem: Trecho | null;
 }
 
 function erroVisto(cartao: CartaoDaEscrita, leitor: LeitorDaEscrita): ResumoDaEscrita["erro"] {
@@ -426,6 +431,7 @@ export function cartaoVisto(cartao: CartaoDaEscrita, decisoes: readonly DecisaoR
     hash: cartao.hash,
     sinais: cartao.sinais,
     compromisso: cartao.escrita.tool === "criar_compromisso" ? compromissoDaEscrita(cartao.escrita.dados) : null,
+    origem: cartao.origem,
   };
   if (leitor === "painel") return { ...base, dados: cartao.escrita.dados, decisoes };
   if (!resumo.confiraOTexto) return { ...base, dados: cartao.escrita.dados };
