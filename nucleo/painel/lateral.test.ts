@@ -75,7 +75,7 @@ describe("cartão das conexões", () => {
 });
 
 describe("menu da lateral", () => {
-  test("os sete blocos na ordem do Meu dia, com a contagem; o bloco da rota é o atual, e a linha Meu dia não conta", () => {
+  test("os blocos na ordem do Meu dia, com a contagem; o bloco da rota é o atual, e a linha Meu dia não conta", () => {
     const estado = cena("tudo-conectado");
     const dia = diaDe(estado, [tarefa("a", HOJE), tarefa("b", null), tarefa("c", "2026-11-20" as Dia)]);
     const menu = modeloDoMenu({ tela: "meu-dia", lista: "sem-data" }, dia, estado, "sem-data", agora);

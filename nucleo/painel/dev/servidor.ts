@@ -18,6 +18,8 @@
  * `&conversas=cheio` traz uma conversa de cada tipo em Responder e uma em Esperando cliente; `&conversas=vazio`,
  * a leitura sem nenhuma. Escolher o cliente, ignorar, criar tarefa e abrir a mensagem em quarentena respondem
  * às rotas de verdade, sobre as conversas de mentira de `conversas.ts`.
+ * `&fila=cheio` põe três cartões na fila de aprovação, e `&email=cheio`, uma conversa de e-mail em Responder,
+ * para ver as gavetas deles (`extras.ts`). Decidir um cartão responde erro: as rotas de escrita não existem aqui.
  */
 import {
   TIPOS_DE_IGNORADO,
@@ -47,6 +49,7 @@ import type { ResultadoDaFonte } from "../../conectores";
 import painel from "../index.html";
 import { CENA_PADRAO, GAVETAS_DE_EXEMPLO, MEU_DIA_DE_EXEMPLO, NOMES_DAS_CENAS, montarCena, qrDaRodada } from "./cenas";
 import * as emailDev from "./email";
+import { cartaoDeMentira, comExtras, emailDeMentira } from "./extras";
 import { FIXTURES_DE_CONVERSAS, criarConversasDeMentira, type ConversasDeMentira } from "./conversas";
 import { FIXTURES_DO_CRM, criarCrmDeMentira, type CrmDeMentira } from "./crm";
 import { FIXTURES_DE_TAREFAS, criarLoja, type FixtureDeTarefas, type Loja } from "./tarefas";
@@ -205,7 +208,16 @@ const servidor = Bun.serve({
     "/api/meu-dia": (req) => {
       const palco = palcoDoPedido(req);
       const agora = instante(new Date());
-      return responder(ok(lojaDoPedido(req).meuDia(palco.retrato, palco.crm.leituras(agora), palco.crm.ignorados(diaEm(agora)), palco.conversas.dados(agora) ?? SEM_CONVERSAS)));
+      const dia = lojaDoPedido(req).meuDia(palco.retrato, palco.crm.leituras(agora), palco.crm.ignorados(diaEm(agora)), palco.conversas.dados(agora) ?? SEM_CONVERSAS);
+      return responder(ok(comExtras(dia, parametrosDaPagina(req), agora)));
+    },
+    "/api/escritas/:id": (req) => {
+      const visto = cartaoDeMentira(req.params.id, instante(new Date()));
+      return responder(visto === null ? falha("nao_encontrado") : ok(visto));
+    },
+    "/api/email/corpo": (req) => {
+      const lido = emailDeMentira(new URL(req.url).searchParams.get("id") ?? "", instante(new Date()));
+      return responder(lido === null ? falha("nao_encontrado") : ok(lido));
     },
     "/api/sincronizar": {
       POST: async (req) => {

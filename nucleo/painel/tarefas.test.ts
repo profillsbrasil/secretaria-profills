@@ -12,9 +12,11 @@ import {
   idadeEmTexto,
   lerNota,
   lerNovaTarefa,
+  pedidoDeAdiar,
   pedidoDoPasso,
   reduzirPasso,
   rodapeDasFontes,
+  rotuloDeAdiar,
   rotuloDoPrazo,
   somarDias,
   type Passo,
@@ -253,5 +255,25 @@ describe("API de tarefas", () => {
     expect(await caida.api.meuDia()).toMatchObject({ ok: false, erro: { codigo: "servidor_fora_do_ar" } });
     const html = gravando(async () => new Response("<html>"));
     expect(await html.api.ver("x")).toMatchObject({ ok: false, erro: { codigo: "interno" } });
+  });
+});
+
+describe("adiar em um clique", () => {
+  test("o botão diz quantos dias", () => {
+    expect([1, 3, 7].map(rotuloDeAdiar)).toEqual(["Adiar 1 dia", "Adiar 3 dias", "Adiar 7 dias"]);
+  });
+
+  test.each<[string, Dia | null, number, string]>([
+    ["atrasada conta de hoje", "2026-11-01" as Dia, 1, "2026-11-12"],
+    ["de hoje conta de hoje", HOJE, 3, "2026-11-14"],
+    ["sem data conta de hoje", null, 7, "2026-11-18"],
+    ["futura conta do prazo, para não trazer a tarefa para mais perto", "2026-11-20" as Dia, 1, "2026-11-21"],
+  ])("%s", (_nome, venceEm, dias, para) => {
+    expect(pedidoDeAdiar(tarefa("a", { venceEm, versao: 4 }), HOJE, dias)).toEqual({ acao: "adiar", corpo: { versao: 4, para } });
+  });
+
+  test("o aviso diz a data nova", () => {
+    const pedido = pedidoDeAdiar(tarefa("a", { venceEm: HOJE }), HOJE, 1);
+    expect(avisoDoFeito(pedido, { tarefa: tarefa("a", { venceEm: "2026-11-12" as Dia }), seguinte: null, notas: [] } as never, HOJE).texto).toBe("Tarefa adiada para amanhã.");
   });
 });

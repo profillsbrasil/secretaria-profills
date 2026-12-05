@@ -123,7 +123,8 @@ describe("POST /api/sincronizar e os blocos do Meu dia", () => {
     // O painel lê o mesmo Meu dia: contadores de cada bloco, sem tarefa nenhuma.
     const doPainel = await dados<MeuDia>(p.painel("/api/meu-dia"));
     expect(montarBlocos(doPainel).map(({ definicao, conteudo }) => [definicao.id, contador(conteudo).texto])).toEqual([
-      ["fazer-hoje", "2"],
+      ["fazer-hoje", "0"],
+      ["agenda", "2"],
       ["sem-data", "0"],
       // A fila é local: sem cartão proposto, o bloco está lido e vazio.
       ["aprovar", "0"],

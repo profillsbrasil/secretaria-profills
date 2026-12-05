@@ -1,12 +1,12 @@
 import { LoaderCircle } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { EmailParaOPainel, ErroOperacao, ItemDeEsperandoDeEmail, ItemDeResponderDeEmail } from "../../dominio";
 import { Button } from "@/components/ui/button";
 import { AlertaDeErro, Selo } from "../cartoes/Cartao";
-import { Cabecalho, Corpo, Rodape } from "../cartoes/GavetaDoEmail";
 import { NOMES_DOS_SINAIS, avisoDasMarcas, avisoDosEmailsSemLugar, emailsDaGaveta, partesDoTexto, tituloDoEmail } from "../conversas";
 import { momento } from "../tempo";
 import { api } from "./comum";
+import { CabecalhoDaGaveta, CorpoDaGaveta, RodapeDaGaveta, type PassoDaLista } from "./Gaveta";
 import { TextoDaMensagem, TextoMarcado } from "./TextoMarcado";
 
 export type Lido = { readonly tipo: "ok"; readonly email: EmailParaOPainel } | { readonly tipo: "erro"; readonly erro: ErroOperacao };
@@ -89,14 +89,14 @@ function idsDaGaveta(item: ItemDaGaveta) {
 }
 
 /** A gaveta "Ver e-mail": cada e-mail é lido na hora, do mais antigo para o mais novo. O vendedor lê, e nada libera o texto ao agente. */
-export function LerEmail({ item, fechar }: { item: ItemDaGaveta; fechar: () => void }) {
+export function LerEmail({ item, passo, acoes }: { item: ItemDaGaveta; passo: PassoDaLista | null; acoes: ReactNode }) {
   const [tentativa, setTentativa] = useState(0);
   const lidos = useEmails(item.conta.id, idsDaGaveta(item).ids, tentativa);
-  return <ConteudoDoLerEmail item={item} lidos={lidos} tentarDeNovo={() => setTentativa((n) => n + 1)} fechar={fechar} />;
+  return <ConteudoDoLerEmail item={item} lidos={lidos} tentarDeNovo={() => setTentativa((n) => n + 1)} passo={passo} acoes={acoes} />;
 }
 
-/** O que a gaveta mostra com os e-mails já lidos. Com erro, "Tentar de novo" lê todos outra vez. */
-export function ConteudoDoLerEmail({ item, lidos, tentarDeNovo, fechar }: { item: ItemDaGaveta; lidos: ReadonlyMap<string, Lido>; tentarDeNovo: () => void; fechar: () => void }) {
+/** O que a gaveta mostra com os e-mails já lidos. Com erro, "Tentar de novo" lê todos outra vez; as ações da conversa vêm depois. */
+export function ConteudoDoLerEmail({ item, lidos, tentarDeNovo, passo = null, acoes }: { item: ItemDaGaveta; lidos: ReadonlyMap<string, Lido>; tentarDeNovo: () => void; passo?: PassoDaLista | null; acoes: ReactNode }) {
   const { ids, semLugar } = idsDaGaveta(item);
   const agora = new Date();
   const faltam = ids.some((id) => !lidos.has(id));
@@ -105,12 +105,8 @@ export function ConteudoDoLerEmail({ item, lidos, tentarDeNovo, fechar }: { item
   const semLugarNaGaveta = avisoDosEmailsSemLugar(semLugar);
   return (
     <>
-      <Cabecalho titulo={tituloDoEmail(item)}>
-        <p className="min-w-0 truncate text-sm text-muted-foreground" title={assunto}>
-          {assunto}
-        </p>
-      </Cabecalho>
-      <Corpo>
+      <CabecalhoDaGaveta tipo="E-mail" titulo={tituloDoEmail(item)} apoio={assunto} passo={passo} />
+      <CorpoDaGaveta>
         {ids.map((id) => {
           const lido = lidos.get(id);
           if (lido === undefined) return null;
@@ -124,15 +120,18 @@ export function ConteudoDoLerEmail({ item, lidos, tentarDeNovo, fechar }: { item
         )}
         {semLugarNaGaveta !== null && <p className="text-xs leading-snug text-muted-foreground">{semLugarNaGaveta}</p>}
         <p className="text-xs leading-snug text-muted-foreground">O texto é lido na hora e não fica guardado na Secretária. Links e imagens não abrem aqui.</p>
-      </Corpo>
-      <Rodape>
-        {comErro && (
-          <Button variant="outline" disabled={faltam} onClick={tentarDeNovo}>
-            Tentar de novo
-          </Button>
-        )}
-        <Button onClick={fechar}>Fechar</Button>
-      </Rodape>
+      </CorpoDaGaveta>
+      <RodapeDaGaveta
+        esquerda={
+          comErro && (
+            <Button variant="outline" disabled={faltam} onClick={tentarDeNovo}>
+              Tentar de novo
+            </Button>
+          )
+        }
+      >
+        {acoes}
+      </RodapeDaGaveta>
     </>
   );
 }

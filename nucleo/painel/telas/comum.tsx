@@ -2,7 +2,7 @@ import { Bot, CircleCheck, ExternalLink, PlugZap, RefreshCw, TriangleAlert, X } 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { ErroOperacao } from "../../dominio";
 import type { RespostaDaTarefa } from "../../servidor";
-import type { EstadoDaTarefa, Tarefa } from "../../tarefas";
+import type { EstadoDaTarefa } from "../../tarefas";
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
 import { criarApiDeTarefas, type Resposta } from "../api";
@@ -228,19 +228,6 @@ const NOMES_DOS_ESTADOS: { readonly [E in EstadoDaTarefa]: string } = { aberta: 
 
 export function SeloDoEstado({ estado }: { estado: EstadoDaTarefa }) {
   return <span className={cn(SELO, estado === "concluida" ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground")}>{NOMES_DOS_ESTADOS[estado]}</span>;
-}
-
-/** Prazo, cliente e origem, numa linha que quebra. Tudo é texto: nada vira link nem HTML. */
-export function MetaDaTarefa({ tarefa, hoje, comEstado = false, comSemData = true }: { tarefa: Tarefa; hoje: Dia; comEstado?: boolean; comSemData?: boolean }) {
-  return (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm text-muted-foreground">
-      {comEstado && <SeloDoEstado estado={tarefa.estado} />}
-      {tarefa.estado === "aberta" && (tarefa.venceEm !== null || comSemData) && <SeloDoPrazo venceEm={tarefa.venceEm} hoje={hoje} />}
-      {tarefa.origem === "agente" && <SeloDoAgente />}
-      {tarefa.clienteNome !== null && <span className="min-w-0 truncate">{tarefa.clienteNome}</span>}
-      {tarefa.propostaCodigo !== null && <span className="whitespace-nowrap">Proposta {tarefa.propostaCodigo}</span>}
-    </div>
-  );
 }
 
 export const CLASSE_DO_CAMPO_DE_TEXTO =

@@ -11,9 +11,9 @@ import type { ListaDoDia } from "./meu-dia";
 import { hashDaRota, lerRota, rotaInicial, secaoDaRota, type Rota } from "./rota";
 import { api, useCarga, type Carga } from "./telas/comum";
 import { Conexoes } from "./telas/Conexoes";
-import { DetalheDaTarefa } from "./telas/DetalheDaTarefa";
 import { MeuDia } from "./telas/MeuDia";
 import { Tarefas } from "./telas/Tarefas";
+import { usePainelAberto } from "./telas/usePainelAberto";
 import { useEstado } from "./useEstado";
 
 function AvisoDeConexao({ canal, temEstado }: { canal: "conectando" | "aberto" | "sem_conexao"; temEstado: boolean }) {
@@ -80,12 +80,11 @@ function Tela({ rota, conexao, dia }: { rota: Rota; conexao: Conexao; dia: Carga
   const mudancas = conexao.mudancasDeTarefas;
   switch (rota.tela) {
     case "meu-dia":
-      return <MeuDia carga={dia} mudancas={mudancas} lista={rota.lista} sincronizacao={conexao.sincronizacao} crm={conexao.estado?.conectores.crm.estado ?? null} />;
+      return <MeuDia carga={dia} mudancas={mudancas} lista={rota.lista} sincronizacao={conexao.sincronizacao} estado={conexao.estado} />;
     case "tarefas":
     case "nova":
-      return <Tarefas mudancas={mudancas} nova={rota.tela === "nova"} />;
     case "tarefa":
-      return <DetalheDaTarefa key={rota.id} id={rota.id} mudancas={mudancas} />;
+      return <Tarefas mudancas={mudancas} nova={rota.tela === "nova"} aberta={rota.tela === "tarefa" ? rota.id : null} />;
     case "conexoes":
       return <Conexoes conexao={conexao} gaveta={rota.gaveta} />;
   }
@@ -104,10 +103,8 @@ export function App() {
   const quem = useQuemUsa(`${conexao.rodadasTerminadas}:${conexao.estado?.conectores.crm.estado.fase ?? ""}`);
   const atualizacao = useAtualizacao(conexao);
 
-  // Carregar a página é o vendedor abrindo o painel. A reconexão do SSE não conta: ela não é ação dele.
-  useEffect(() => {
-    void api.painelAberto();
-  }, []);
+  // O painel na frente é o vendedor olhando. A reconexão do SSE não conta: ela não é ação dele.
+  usePainelAberto();
 
   useEffect(() => {
     if (lida === null && rota !== null) window.location.replace(hashDaRota(rota));

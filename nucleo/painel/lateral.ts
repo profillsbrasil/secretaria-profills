@@ -7,7 +7,7 @@ import { secaoDaRota, type Rota, type Secao } from "./rota";
 import { idadeEmTexto } from "./tarefas";
 
 /**
- * A lateral do painel, igual no computador e na gaveta do celular: o grupo Meu dia com os sete blocos,
+ * A lateral do painel, igual no computador e na gaveta do celular: o grupo Meu dia com os blocos,
  * Tarefas, Conexões e o cartão do pé. Tudo sai do snapshot do SSE e da leitura de `/api/meu-dia` que a
  * tela Meu dia também mostra: a lateral não lê nada por conta própria.
  */

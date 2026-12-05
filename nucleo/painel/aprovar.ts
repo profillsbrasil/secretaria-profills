@@ -139,15 +139,19 @@ export function hashParaDecidir(resumo: Pick<ResumoDaEscrita, "id" | "hash" | "v
 
 export const MOTIVO_DE_ABRIR_O_TEXTO = "Abra o texto antes de aprovar";
 
-/** Por que Aprovar da linha está desabilitado, ou `null`. O CRM barrado vem antes: abrir o texto não resolve. */
+/**
+ * Por que Aprovar da linha está desabilitado, ou `null`, escrito ao lado do botão. O CRM barrado vem antes:
+ * abrir o texto não resolve. Do portão vai só a mensagem: a frase inteira, com Abrir Conexões, está no alto da lista.
+ */
 export function motivoDoAprovar(resumo: Pick<ResumoDaEscrita, "id" | "hash" | "versao">, abertos: TextosAbertos, portao: PortaoDoCrm | null): string | null {
-  if (portao !== null) return fraseDoPortao(portao);
+  if (portao !== null) return portao.mensagem;
   return hashParaDecidir(resumo, abertos) === null ? MOTIVO_DE_ABRIR_O_TEXTO : null;
 }
 
 export interface VistaDoBotao {
   readonly desabilitado: boolean;
-  readonly titulo: string | undefined;
+  /** Por que está desabilitado, para escrever ao lado do botão. `null` quando o motivo é só o pedido em curso. */
+  readonly motivo: string | null;
   /** O botão que está esperando o CRM: ícone girando e "Gravando". */
   readonly gravando: boolean;
 }
@@ -161,11 +165,11 @@ export function vistaDoBotao(
   contexto: { readonly id: string; readonly pedido: PedidoEmCurso | null; readonly portao: PortaoDoCrm | null; readonly motivoDoAprovar?: string | null; readonly salvarPode?: boolean },
 ): VistaDoBotao {
   const { id, pedido, portao } = contexto;
-  const motivo = acao === "aprovar" ? (contexto.motivoDoAprovar ?? (portao === null ? null : fraseDoPortao(portao))) : acao === "tentar_de_novo" && portao !== null ? fraseDoPortao(portao) : null;
+  const motivo = acao === "aprovar" ? (contexto.motivoDoAprovar ?? portao?.mensagem ?? null) : acao === "tentar_de_novo" && portao !== null ? portao.mensagem : null;
   const semMudanca = acao === "salvar" && contexto.salvarPode !== true;
   return {
     desabilitado: (DECIDE.has(acao) && pedido !== null) || motivo !== null || semMudanca,
-    titulo: motivo ?? undefined,
+    motivo,
     gravando: GRAVA.has(acao) && pedido?.id === id && pedido.acao === acao,
   };
 }
@@ -210,6 +214,11 @@ export const CAMPOS_DO_CARTAO: { readonly [T in ToolDeEscrita]: { readonly [C in
 };
 
 const TIPOS_DE_COMPROMISSO: { readonly [tipo: string]: string } = { client: "Com cliente", internal: "Interno", operational: "Operacional" };
+
+/** O tipo do compromisso em português; o que a tabela não conhece sai como o CRM mandou. */
+export function nomeDoTipoDeCompromisso(tipo: string): string {
+  return TIPOS_DE_COMPROMISSO[tipo] ?? tipo;
+}
 
 const SEMANA_DIA_MES = new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" });
 const MOMENTO = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})$/;

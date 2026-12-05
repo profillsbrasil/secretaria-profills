@@ -12,7 +12,7 @@ describe("fixtures de tarefas do dev server", () => {
   const contagens = (dia: Parameters<typeof montarBlocos>[0]) => montarBlocos(dia).map(({ definicao, conteudo }) => [definicao.id, contador(conteudo).texto]);
 
   test("vazio tem os blocos de tarefa em zero", () => {
-    expect(contagens(criarLoja("vazio", agora).meuDia(conectores)).slice(0, 2)).toEqual([
+    expect(contagens(criarLoja("vazio", agora).meuDia(conectores)).filter(([id]) => id === "fazer-hoje" || id === "sem-data")).toEqual([
       ["fazer-hoje", "0"],
       ["sem-data", "0"],
     ]);
@@ -21,7 +21,7 @@ describe("fixtures de tarefas do dev server", () => {
   test("atrasadas tem as duas atrasadas antes da de hoje, e o bloco Sem data", () => {
     const dia = criarLoja("atrasadas", agora).meuDia(conectores);
     expect(dia.fazer_hoje.map((t) => t.situacao)).toEqual(["atrasada", "atrasada", "hoje"]);
-    expect(contagens(dia).slice(0, 2)).toEqual([
+    expect(contagens(dia).filter(([id]) => id === "fazer-hoje" || id === "sem-data")).toEqual([
       ["fazer-hoje", "3"],
       ["sem-data", "1"],
     ]);

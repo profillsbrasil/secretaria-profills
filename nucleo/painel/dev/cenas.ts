@@ -236,13 +236,17 @@ export const GAVETAS_DE_EXEMPLO = {
   erroNoConectar: "/?cena=email-sem-conta&falha=1#/conexoes/email/nova/profills",
 } as const;
 
-/** Endereços do Meu dia para cada estado dos ignorados pelo agente e das ações da proposta. */
+/** Endereços do Meu dia para cada estado dos ignorados pelo agente, das ações da proposta, da agenda e das gavetas. */
 export const MEU_DIA_DE_EXEMPLO = {
   umIgnorado: "/?cena=tudo-conectado&crm=cheio#/meu-dia",
   doisIgnorados: "/?cena=tudo-conectado&crm=ignorados#/meu-dia",
   listaDosIgnorados: "/?cena=tudo-conectado&crm=ignorados#/meu-dia/ignorados",
   propostasComESemLink: "/?cena=tudo-conectado&crm=cheio#/meu-dia/propostas",
-  crmNaoLiberado: "/?cena=meu-dia-crm-nao-liberado#/meu-dia/fazer-hoje",
+  crmNaoLiberado: "/?cena=meu-dia-crm-nao-liberado#/meu-dia/agenda",
+  agenda: "/?cena=tudo-conectado&crm=cheio#/meu-dia/agenda",
+  filaDeAprovacao: "/?cena=tudo-conectado&crm=cheio&fila=cheio#/meu-dia/aprovar",
+  emailEmResponder: "/?cena=tudo-conectado&crm=cheio&conversas=cheio&email=cheio#/meu-dia/responder",
+  crmQueFalha: "/?cena=tudo-conectado&crm=cheio&sinc=parcial#/meu-dia/propostas",
   conversas: "/?cena=tudo-conectado&crm=cheio&conversas=cheio#/meu-dia/responder",
   esperandoCliente: "/?cena=tudo-conectado&crm=cheio&conversas=cheio#/meu-dia/esperando-cliente",
   conversasSemLeitura: "/?cena=tudo-conectado#/meu-dia/responder",

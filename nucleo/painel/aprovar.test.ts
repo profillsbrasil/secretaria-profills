@@ -23,7 +23,6 @@ import {
   desfechoDaEdicao,
   duracaoPorExtenso,
   editarNoServidor,
-  fraseDoPortao,
   hashParaDecidir,
   momentoPorExtenso,
   motivoDoAprovar,
@@ -119,7 +118,7 @@ describe("portão do CRM e Aprovar da linha", () => {
     expect(motivoDoAprovar(resumo(), nenhum, null)).toBeNull();
     const portao = portaoDoCrm({ fase: "desconectado" });
     expect(portao).not.toBeNull();
-    expect(motivoDoAprovar(resumo(), nenhum, portao)).toBe(fraseDoPortao(portao!));
+    expect(motivoDoAprovar(resumo(), nenhum, portao)).toBe(portao!.mensagem);
   });
 
   test("com confiraOTexto, só habilita depois de a gaveta mostrar a versão atual", () => {
@@ -140,28 +139,27 @@ describe("portão do CRM e Aprovar da linha", () => {
 
   test("o CRM barrado vem antes de abrir o texto", () => {
     const portao = portaoDoCrm({ fase: "desconectado" })!;
-    expect(motivoDoAprovar(resumo({ confiraOTexto: true, hash: null }), nenhum, portao)).toBe(fraseDoPortao(portao));
+    expect(motivoDoAprovar(resumo({ confiraOTexto: true, hash: null }), nenhum, portao)).toBe(portao.mensagem);
   });
 
   test("com um pedido em curso, todo botão de decisão fica desabilitado e só o clicado diz Gravando", () => {
     const pedido = { id: "a", acao: "aprovar" } as const;
     const contexto = { id: "a", pedido, portao: null };
-    expect(vistaDoBotao("aprovar", contexto)).toEqual({ desabilitado: true, titulo: undefined, gravando: true });
-    expect(vistaDoBotao("descartar", contexto)).toEqual({ desabilitado: true, titulo: undefined, gravando: false });
-    expect(vistaDoBotao("aprovar", { ...contexto, id: "b" })).toEqual({ desabilitado: true, titulo: undefined, gravando: false });
+    expect(vistaDoBotao("aprovar", contexto)).toEqual({ desabilitado: true, motivo: null, gravando: true });
+    expect(vistaDoBotao("descartar", contexto)).toEqual({ desabilitado: true, motivo: null, gravando: false });
+    expect(vistaDoBotao("aprovar", { ...contexto, id: "b" })).toEqual({ desabilitado: true, motivo: null, gravando: false });
     expect(vistaDoBotao("ver", contexto).desabilitado).toBe(false);
     expect(vistaDoBotao("fechar", contexto).desabilitado).toBe(false);
     expect(vistaDoBotao("tentar_de_novo", { id: "a", pedido: { id: "a", acao: "tentar_de_novo" }, portao: null }).gravando).toBe(true);
-    expect(vistaDoBotao("aprovar", { id: "a", pedido: null, portao: null })).toEqual({ desabilitado: false, titulo: undefined, gravando: false });
+    expect(vistaDoBotao("aprovar", { id: "a", pedido: null, portao: null })).toEqual({ desabilitado: false, motivo: null, gravando: false });
   });
 
   test("o portão barra Aprovar e Não gravou, mas não Descartar, Editar nem Já está no CRM", () => {
     const portao = portaoDoCrm({ fase: "desconectado" })!;
-    const frase = fraseDoPortao(portao);
     const contexto = { id: "a", pedido: null, portao };
-    expect(vistaDoBotao("aprovar", contexto)).toMatchObject({ desabilitado: true, titulo: frase });
-    expect(vistaDoBotao("tentar_de_novo", contexto)).toMatchObject({ desabilitado: true, titulo: frase });
-    for (const acao of ["descartar", "editar", "ver", "ja_esta_no_crm"] as const) expect(vistaDoBotao(acao, contexto)).toMatchObject({ desabilitado: false, titulo: undefined });
+    expect(vistaDoBotao("aprovar", contexto)).toMatchObject({ desabilitado: true, motivo: portao.mensagem });
+    expect(vistaDoBotao("tentar_de_novo", contexto)).toMatchObject({ desabilitado: true, motivo: portao.mensagem });
+    for (const acao of ["descartar", "editar", "ver", "ja_esta_no_crm"] as const) expect(vistaDoBotao(acao, contexto)).toMatchObject({ desabilitado: false, motivo: null });
   });
 
   test("Salvar só habilita com mudança", () => {

@@ -1,4 +1,4 @@
-import { chaveDoItem, fraseDoCadastroIncompleto } from "../dominio";
+import { FONTES_DO_CRM, chaveDoItem, fraseDoCadastroIncompleto } from "../dominio";
 import type {
   CanalDeVinculo,
   ClienteSemAtendimento,
@@ -86,12 +86,19 @@ export type ConteudoDoBloco =
     }
   | { readonly leitura: "nao_lido"; readonly fonte: FonteDoBloco; readonly motivo: MotivoSemLeitura };
 
-export const IDS_DOS_BLOCOS = ["fazer-hoje", "sem-data", "aprovar", "responder", "propostas", "esperando-cliente", "sem-atendimento"] as const;
+export const IDS_DOS_BLOCOS = ["fazer-hoje", "agenda", "sem-data", "aprovar", "responder", "propostas", "esperando-cliente", "sem-atendimento"] as const;
 export type IdDoBloco = (typeof IDS_DOS_BLOCOS)[number];
+
+/**
+ * De onde a lista do bloco vem. `local` fica nesta máquina e não depende de sincronizar; `crm` e
+ * `conversas` são a última leitura, e só uma sincronização as muda.
+ */
+export type OrigemDoBloco = "local" | "crm" | "conversas";
 
 export interface DefinicaoDoBloco {
   readonly id: IdDoBloco;
   readonly nome: string;
+  readonly origem: OrigemDoBloco;
   readonly dica: (dia: MeuDia) => string;
   /** Frase curta do bloco lido e vazio. */
   readonly vazio: string;
@@ -204,34 +211,41 @@ export const BLOCOS: readonly DefinicaoDoBloco[] = [
   {
     id: "fazer-hoje",
     nome: "Fazer hoje",
-    dica: () => "Tarefas e compromissos",
+    origem: "local",
+    dica: () => "Tarefas de hoje e atrasadas",
     vazio: "Nada para hoje.",
     montar(dia) {
       const atrasadas = dia.fazer_hoje.filter((t) => t.situacao === "atrasada");
       const deHoje = dia.fazer_hoje.filter((t) => t.situacao === "hoje");
+      const itens = [...atrasadas, ...deHoje].map((tarefa): ItemDoDia => ({ tipo: "tarefa", chave: `tarefa:${tarefa.id}`, tarefa }));
+      return { leitura: "lido", itens, notas: [] };
+    },
+  },
+  {
+    id: "agenda",
+    nome: "Agenda de hoje",
+    origem: "crm",
+    dica: () => "Compromissos de hoje, no CRM",
+    vazio: "Nenhum compromisso hoje no CRM.",
+    montar(dia) {
       const agenda = dia.compromissos_de_hoje;
-      const itens: ItemDoDia[] = [
-        ...atrasadas.map((tarefa) => ({ tipo: "tarefa" as const, chave: `tarefa:${tarefa.id}`, tarefa })),
-        ...deHoje.map((tarefa) => ({ tipo: "tarefa" as const, chave: `tarefa:${tarefa.id}`, tarefa })),
-        ...agenda.itens.map((compromisso) => ({ tipo: "compromisso" as const, chave: `compromisso:${compromisso.id}`, compromisso })),
-      ];
-      // As tarefas são locais e sempre lidas; só a parte da agenda depende do CRM.
-      const notas = ehMotivoSemLeitura(agenda.motivo)
-        ? [`Compromissos do CRM: ${MOTIVOS[agenda.motivo].texto}`]
-        : [...(agenda.cortado ? [NOTA_DO_CORTE] : []), ...notaDoCadastroIncompleto(agenda)];
-      return { leitura: "lido", itens, notas };
+      if (ehMotivoSemLeitura(agenda.motivo)) return { leitura: "nao_lido", fonte: "crm", motivo: agenda.motivo };
+      const itens = agenda.itens.map((compromisso): ItemDoDia => ({ tipo: "compromisso", chave: `compromisso:${compromisso.id}`, compromisso }));
+      return { leitura: "lido", itens, notas: [...(agenda.cortado ? [NOTA_DO_CORTE] : []), ...notaDoCadastroIncompleto(agenda)] };
     },
   },
   {
     id: "sem-data",
     nome: "Sem data",
+    origem: "local",
     dica: () => "Tarefas sem prazo",
     vazio: "Nenhuma tarefa sem data.",
     montar: (dia) => ({ leitura: "lido", itens: dia.sem_data.map((tarefa) => ({ tipo: "tarefa", chave: `tarefa:${tarefa.id}`, tarefa })), notas: [] }),
   },
   {
     id: "aprovar",
-    nome: "Aprovar",
+    nome: "Fila de aprovação",
+    origem: "local",
     dica: () => "O agente redigiu, você decide",
     vazio: "Nada para aprovar. Quando o agente redigir algo para o CRM, aparece aqui.",
     // A fila é local e não depende de sincronização: o bloco é sempre lido.
@@ -246,6 +260,7 @@ export const BLOCOS: readonly DefinicaoDoBloco[] = [
   {
     id: "responder",
     nome: "Responder",
+    origem: "conversas",
     dica: () => "Clientes que falaram por último",
     vazio: "Nenhuma conversa esperando resposta.",
     montar(dia) {
@@ -264,6 +279,7 @@ export const BLOCOS: readonly DefinicaoDoBloco[] = [
   {
     id: "propostas",
     nome: "Propostas abertas",
+    origem: "crm",
     dica: () => "Enviadas e sem retorno registrado",
     vazio: "Nenhuma proposta esperando retorno.",
     montar(dia) {
@@ -276,6 +292,7 @@ export const BLOCOS: readonly DefinicaoDoBloco[] = [
   {
     id: "esperando-cliente",
     nome: "Esperando cliente",
+    origem: "conversas",
     dica: () => "Você falou por último",
     vazio: "Nenhuma conversa parada há 3 dias úteis ou mais.",
     montar(dia) {
@@ -293,6 +310,7 @@ export const BLOCOS: readonly DefinicaoDoBloco[] = [
   {
     id: "sem-atendimento",
     nome: "Sem atendimento",
+    origem: "crm",
     dica: (dia) => `Clientes sem atendimento há ${dia.clientes_sem_atendimento.sem_atendimento_ha_dias} dias ou mais`,
     vazio: "Todos os clientes da carteira foram atendidos.",
     montar(dia) {
@@ -447,14 +465,14 @@ function frasePorExtenso(nomes: readonly string[]): string {
   return lista.charAt(0).toUpperCase() + lista.slice(1);
 }
 
-/** O bloco sem leitura diz o motivo no corpo; Fazer hoje, na nota dos compromissos. */
+/** O bloco sem leitura diz o motivo no corpo. */
 function cartaoDizOMotivo(dia: MeuDia, lista: ListaDoDia, fonte: FonteDoBloco): boolean {
   switch (lista) {
     case "propostas":
       return fonte === "crm" && ehMotivoSemLeitura(dia.propostas_abertas.motivo);
     case "sem-atendimento":
       return fonte === "crm" && ehMotivoSemLeitura(dia.clientes_sem_atendimento.motivo);
-    case "fazer-hoje":
+    case "agenda":
       return fonte === "crm" && ehMotivoSemLeitura(dia.compromissos_de_hoje.motivo);
     case "responder":
       return fonte === "whatsapp" && blocoSemLeitura(dia.responder);
@@ -518,11 +536,15 @@ export function textoSemAtendimento(cliente: ClienteSemAtendimento): string {
   return cliente.ultimo_atendimento_aproximado ? `${base} ou mais` : base;
 }
 
-export function lugarDoCliente(cliente: ClienteSemAtendimento): string | null {
+/** "Curitiba/PR", ou `null` sem cidade nem UF. */
+export function cidadeDoCliente(cliente: ClienteSemAtendimento): string | null {
   const cidade = [cliente.cidade, cliente.uf].filter((parte) => parte !== null).join("/");
-  const partes = [cliente.nome_fantasia !== null && cliente.nome_fantasia !== cliente.nome ? cliente.nome_fantasia : null, cidade === "" ? null : cidade];
-  const texto = partes.filter((parte) => parte !== null).join(" · ");
-  return texto === "" ? null : texto;
+  return cidade === "" ? null : cidade;
+}
+
+/** O nome fantasia, só quando não repete o nome. */
+export function fantasiaDoCliente(cliente: ClienteSemAtendimento): string | null {
+  return cliente.nome_fantasia !== null && cliente.nome_fantasia !== cliente.nome ? cliente.nome_fantasia : null;
 }
 
 /**
@@ -536,6 +558,26 @@ export function linkDoCrm(link: string | null): string | null {
   return url.href;
 }
 
+function minutosAte(desde: Instante, ate: Instante): number {
+  return Math.max(0, Math.floor((Date.parse(ate) - Date.parse(desde)) / 60_000));
+}
+
+/** A idade de uma leitura do CRM, ou por que ela não existe. `lida` diz qual dos dois. */
+export function idadeDaLeituraDoCrm(lidoEm: Instante | null, motivo: MotivoDoBloco | null, agora: Instante | null): { readonly lida: boolean; readonly texto: string } {
+  if (lidoEm !== null && agora !== null) return { lida: true, texto: idadeEmTexto(minutosAte(lidoEm, agora)) };
+  if (motivo === "crm_app_nao_liberado") return { lida: false, texto: "não liberado" };
+  if (motivo === "sem_leitura") return { lida: false, texto: "não sincronizado" };
+  if (motivo === "crm_desconectado") return { lida: false, texto: "não conectado" };
+  return { lida: false, texto: "não lido" };
+}
+
+/** A idade do CRM: a leitura mais velha entre os blocos lidos; sem nenhuma, o motivo das propostas. */
+export function idadeDoCrm(dia: MeuDia): { readonly lida: boolean; readonly texto: string } {
+  const lidos = [dia.compromissos_de_hoje.lido_em, dia.propostas_abertas.lido_em, dia.clientes_sem_atendimento.lido_em].filter((lido): lido is Instante => lido !== null);
+  const maisVelho = lidos.reduce<Instante | null>((velho, lido) => (velho === null || lido < velho ? lido : velho), null);
+  return idadeDaLeituraDoCrm(maisVelho, dia.propostas_abertas.motivo, agoraDoDia(dia));
+}
+
 /**
  * O rodapé: idade de cada fonte. A do CRM é a leitura mais velha entre os blocos lidos. A do WhatsApp
  * e a do e-mail são as das conversas que o Meu dia mostra (a dos cabeçalhos, não a do teste de login):
@@ -544,21 +586,9 @@ export function linkDoCrm(link: string | null): string | null {
 export function rodapeDoDia(dia: MeuDia): { readonly fonte: string; readonly nome: string; readonly idade: string }[] {
   const linhas = rodapeDasFontes(dia.fontes);
   const agora = dia.fontes.find((fonte) => fonte.fonte === "tarefas")?.lidaEm ?? null;
-  const lidos = [dia.compromissos_de_hoje.lido_em, dia.propostas_abertas.lido_em, dia.clientes_sem_atendimento.lido_em].filter(
-    (lido): lido is Instante => lido !== null,
-  );
-  const maisVelho = lidos.reduce<Instante | null>((velho, lido) => (velho === null || lido < velho ? lido : velho), null);
-  const idadeDoCrm = (): string => {
-    if (maisVelho !== null && agora !== null) return idadeEmTexto(Math.max(0, Math.floor((Date.parse(agora) - Date.parse(maisVelho)) / 60_000)));
-    const motivo = dia.propostas_abertas.motivo;
-    if (motivo === "crm_app_nao_liberado") return "não liberado";
-    if (motivo === "sem_leitura") return "não sincronizado";
-    if (motivo === "crm_desconectado") return "não conectado";
-    return "não lido";
-  };
   const idadeDoWhatsapp = (): string => {
     const lido = dia.responder.lido_em;
-    if (lido !== null && agora !== null) return idadeEmTexto(Math.max(0, Math.floor((Date.parse(agora) - Date.parse(lido)) / 60_000)));
+    if (lido !== null && agora !== null) return idadeEmTexto(minutosAte(lido, agora));
     const motivo = dia.responder.motivo;
     if (motivo === "whatsapp_desconectado") return "não conectado";
     if (motivo === "whatsapp_em_atencao") return "pede atenção";
@@ -567,13 +597,13 @@ export function rodapeDoDia(dia: MeuDia): { readonly fonte: string; readonly nom
   const idadeDoEmail = (): string => {
     const { lido_em: lido, motivo, contas_lidas: lidas, contas } = dia.responder.email;
     if (lido !== null && agora !== null) {
-      const idade = idadeEmTexto(Math.max(0, Math.floor((Date.parse(agora) - Date.parse(lido)) / 60_000)));
+      const idade = idadeEmTexto(minutosAte(lido, agora));
       return lidas === contas ? idade : `${idade}, ${lidas} de ${contas} contas`;
     }
     return motivo === "email_sem_conta_conectada" ? "não conectado" : "não sincronizado";
   };
   return linhas.map((linha) => {
-    if (linha.fonte === "crm") return { ...linha, idade: idadeDoCrm() };
+    if (linha.fonte === "crm") return { ...linha, idade: idadeDoCrm(dia).texto };
     if (linha.fonte === "whatsapp") return { ...linha, idade: idadeDoWhatsapp() };
     return linha.fonte === "email" ? { ...linha, idade: idadeDoEmail() } : linha;
   });
@@ -581,12 +611,15 @@ export function rodapeDoDia(dia: MeuDia): { readonly fonte: string; readonly nom
 
 export type EtapaDaFonte = "esperando" | "lendo" | ResultadoDaFonte["situacao"];
 
-/** A rodada vista pelo painel, montada pelos passos que o SSE manda, de qualquer rodada. */
+/**
+ * A rodada vista pelo painel, montada pelos passos que o SSE manda, de qualquer rodada. Parada, guarda
+ * se o CRM falhou na última rodada que terminou: a leitura que a tela mostra ficou para trás.
+ */
 export type EstadoDaSincronizacao =
-  | { readonly tipo: "parada" }
+  | { readonly tipo: "parada"; readonly crmFalhou: boolean }
   | { readonly tipo: "rodando"; readonly id: string; readonly fontes: { readonly [F in FonteDaSincronizacao]: EtapaDaFonte } };
 
-export const SINCRONIZACAO_PARADA: EstadoDaSincronizacao = { tipo: "parada" };
+export const SINCRONIZACAO_PARADA: EstadoDaSincronizacao = { tipo: "parada", crmFalhou: false };
 
 const NENHUMA_LIDA = { agenda: "esperando", propostas: "esperando", carteira: "esperando", conversas: "esperando", email: "esperando" } as const;
 
@@ -594,14 +627,21 @@ const NENHUMA_LIDA = { agenda: "esperando", propostas: "esperando", carteira: "e
 export function reduzirSincronizacao(atual: EstadoDaSincronizacao, andamento: AndamentoDaSincronizacao): EstadoDaSincronizacao {
   if (andamento.etapa === "comecou") return { tipo: "rodando", id: andamento.id, fontes: NENHUMA_LIDA };
   if (atual.tipo === "rodando" && atual.id !== andamento.id) return atual;
-  if (andamento.etapa === "terminou") return SINCRONIZACAO_PARADA;
+  if (andamento.etapa === "terminou") return { tipo: "parada", crmFalhou: atual.tipo === "rodando" && FONTES_DO_CRM.some((fonte) => atual.fontes[fonte] === "falhou") };
   const fontes = atual.tipo === "rodando" ? atual.fontes : NENHUMA_LIDA;
   return { tipo: "rodando", id: andamento.id, fontes: { ...fontes, [andamento.fonte]: andamento.situacao } };
 }
 
 const NOMES_DAS_FONTES_NO_ROTULO: { readonly [F in FonteDaSincronizacao]: string } = { agenda: "agenda", propostas: "propostas", carteira: "carteira", conversas: "conversas", email: "e-mail" };
 
-/** O rótulo do botão Sincronizar. */
+/** A fonte que a rodada lê agora, pelo nome curto ("agenda", "e-mail"), ou `null` entre uma fonte e outra. */
+export function fonteLendo(estado: EstadoDaSincronizacao): string | null {
+  if (estado.tipo === "parada") return null;
+  const lendo = (Object.entries(estado.fontes) as [FonteDaSincronizacao, EtapaDaFonte][]).find(([, etapa]) => etapa === "lendo");
+  return lendo === undefined ? null : NOMES_DAS_FONTES_NO_ROTULO[lendo[0]];
+}
+
+/** O rótulo do botão Sincronizar agora. */
 export function rotuloDaSincronizacao(estado: EstadoDaSincronizacao): string {
   if (estado.tipo === "parada") return "Sincronizar";
   const fontes = Object.entries(estado.fontes) as [FonteDaSincronizacao, EtapaDaFonte][];

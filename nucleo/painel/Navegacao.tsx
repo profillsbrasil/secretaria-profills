@@ -1,6 +1,7 @@
 import {
   Calendar,
   CalendarCheck,
+  CalendarClock,
   ChevronUp,
   CircleCheck,
   FileText,
@@ -33,6 +34,7 @@ import { hashDaRota } from "./rota";
 
 const ICONES_DOS_BLOCOS: { readonly [B in IdDoBloco]: LucideIcon } = {
   "fazer-hoje": CircleCheck,
+  agenda: CalendarClock,
   "sem-data": Calendar,
   aprovar: Inbox,
   responder: MessageCircle,
@@ -159,7 +161,7 @@ function Marca() {
 
 const COR_DO_PONTO: { readonly [T in Tom]: string } = { ok: "bg-fraco", neutro: "bg-fraco", andamento: "bg-fraco", atencao: "bg-destaque" };
 
-function Ponto({ tom, className }: { tom: Tom; className?: string }) {
+export function Ponto({ tom, className }: { tom: Tom; className?: string }) {
   return <span aria-hidden className={cn("size-[7px] shrink-0 rounded-full", COR_DO_PONTO[tom], className)} />;
 }
 
