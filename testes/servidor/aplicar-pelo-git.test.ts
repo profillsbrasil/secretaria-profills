@@ -84,7 +84,7 @@ describe("o que segura o git pull", () => {
     await bloqueado(p, "desenvolvimento_com_mudancas");
     const atual = await estado(p);
     expect(atual.fase === "versao_nova" ? atual.bloqueio?.explicacao : null).toBe(
-      "Esta pasta tem arquivos mudados que ainda não foram guardados, e a atualização não passa por cima deles. Peça ao seu agente para guardar ou desfazer as mudanças.",
+      "Esta pasta tem arquivos mudados que ainda não foram guardados, e a atualização não passa por cima deles.",
     );
     git(r.pasta, "checkout", "--quiet", "--", "package.json");
     expect(await estado(p)).toMatchObject({ fase: "versao_nova", bloqueio: null });

@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { EstadoDaAtualizacao, VersaoPublicada } from "../atualizacao";
+import { bloqueioDe, PEDIDO_AO_AGENTE_DA_FALHA, type EstadoDaAtualizacao, type VersaoPublicada } from "../atualizacao";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AvisoDeAtualizando, AvisoNoCartao, type ControleDaAtualizacao } from "./AvisoDaAtualizacao";
 import { vistaDaAtualizacao } from "./atualizacao";
@@ -19,15 +19,22 @@ const ESTADOS: { readonly [nome: string]: EstadoDaAtualizacao } = {
   em_dia: { fase: "em_dia", instalada: "0.1.0", conferidaEm: EM },
   versao_nova: VERSAO_NOVA,
   bloqueado: { ...VERSAO_NOVA, bloqueio: GRAVANDO },
-  desenvolvimento: {
-    ...VERSAO_NOVA,
-    impedimento: "instalacao_de_desenvolvimento",
-    bloqueio: { motivo: "instalacao_de_desenvolvimento", explicacao: "Esta pasta é de desenvolvimento, e a Secretária não conseguiu conferir se ela está pronta para atualizar. Peça ao seu agente para conferir a pasta." },
-  },
-  bun_antigo: { ...VERSAO_NOVA, impedimento: "bun_antigo", bloqueio: { motivo: "bun_antigo", explicacao: "Esta versão pede uma atualização do instalador. Peça ao seu agente." } },
+  desenvolvimento: { ...VERSAO_NOVA, impedimento: "instalacao_de_desenvolvimento", bloqueio: bloqueioDe("instalacao_de_desenvolvimento", []) },
+  bun_antigo: { ...VERSAO_NOVA, impedimento: "bun_antigo", bloqueio: bloqueioDe("bun_antigo", []) },
   atualizando: { fase: "atualizando", instalada: "0.1.0", para: "0.2.0", passo: "reiniciando" },
   atualizado: { fase: "atualizado", instalada: "0.2.0", de: "0.1.0", nucleoMudado: 2, em: EM },
   falhou: { fase: "falhou", instalada: "0.1.0", para: "0.2.0", motivo: "pacote_recusado", explicacao: "O arquivo baixado não é o que a Profills publicou, e a Secretária o descartou.", em: EM, nova: NOVA, bloqueio: null },
+  falha_interna: {
+    fase: "falhou",
+    instalada: "0.1.0",
+    para: "0.2.0",
+    motivo: "falha_interna",
+    explicacao: "Algo falhou dentro da Secretária.",
+    pedidoAoAgente: PEDIDO_AO_AGENTE_DA_FALHA.falha_interna!,
+    em: EM,
+    nova: NOVA,
+    bloqueio: null,
+  },
   sem_internet: { fase: "sem_internet", instalada: "0.1.0", tentadaEm: EM },
 };
 
@@ -124,13 +131,31 @@ describe("o aviso no cartão do pé", () => {
   });
 
   test.each([
-    ["desenvolvimento", "Esta pasta é de desenvolvimento, e a Secretária não conseguiu conferir se ela está pronta para atualizar. Peça ao seu agente para conferir a pasta."],
-    ["bun_antigo", "Esta versão pede uma atualização do instalador. Peça ao seu agente."],
-  ])("%s: Tem versão nova e a frase, sem botão", (nome, frase) => {
+    ["desenvolvimento", "Esta pasta é de desenvolvimento, e a Secretária não conseguiu conferir se ela está pronta para atualizar.", "A Secretária Profills não conseguiu conferir a pasta dela para se atualizar"],
+    ["bun_antigo", "Esta versão pede uma versão mais nova do instalador.", "Instale de novo a Secretária Profills nesta máquina pelo instalador"],
+  ])("%s: Tem versão nova, a frase e a mensagem pronta para o agente, sem Atualizar", (nome, frase, mensagem) => {
     const html = aviso(nome);
     expect(html).toContain("Tem versão nova");
     expect(html).toContain(frase);
-    expect(botoes(html)).toEqual([]);
+    expect(html).toContain("Mande esta mensagem para o seu agente:");
+    expect(html).toContain(mensagem);
+    expect(posicao(html, frase)).toBeLessThan(posicao(html, mensagem));
+    expect(botoes(html)).toEqual([{ rotulo: "Copiar mensagem", apagado: false }]);
+  });
+
+  test("falha que pede ajuda ao agente: a explicação, a mensagem pronta e Tentar de novo", () => {
+    const html = aviso("falha_interna");
+    expect(html).toContain("Algo falhou dentro da Secretária. A Secretária continua na 0.1.0 e funciona normalmente.");
+    expect(html).toContain("Clique em Tentar de novo. Se continuar, peça ajuda ao seu agente.");
+    expect(html).toContain("A Secretária Profills não conseguiu se atualizar");
+    expect(botoes(html)).toEqual([
+      { rotulo: "Copiar mensagem", apagado: false },
+      { rotulo: "Tentar de novo", apagado: false },
+    ]);
+  });
+
+  test("falha e bloqueio que o vendedor resolve sozinho não trazem mensagem para o agente", () => {
+    for (const nome of ["falhou", "bloqueado", "versao_nova", "sem_internet"]) expect(aviso(nome)).not.toContain("Mande esta mensagem");
   });
 
   test("atualizando: o cartão do pé só diz atualizando na lista, sem repetir o aviso do canto", () => {

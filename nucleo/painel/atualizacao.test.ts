@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { EstadoDaAtualizacao, VersaoPublicada } from "../atualizacao";
+import { PEDIDO_AO_AGENTE_DO_BLOQUEIO, bloqueioDe, type EstadoDaAtualizacao, type VersaoPublicada } from "../atualizacao";
 import { SEM_VOLTA, acompanharAVolta, deveAplicarSozinho, lerNaVolta, sondarAVolta, vistaDaAtualizacao, type PortasDaSonda } from "./atualizacao";
 
 const NOVA: VersaoPublicada = { versao: "0.2.0", data: "2026-11-20", bunMinimo: "1.4.4", oQueMuda: ["O painel avisa quando tem versão nova da Secretária."] };
@@ -49,14 +49,19 @@ describe("o cartão do pé por estado", () => {
   });
 
   test.each([
-    ["instalacao_de_desenvolvimento", "Esta pasta é de desenvolvimento, e a Secretária não conseguiu conferir se ela está pronta para atualizar. Peça ao seu agente para conferir a pasta."],
-    ["desenvolvimento_com_mudancas", "Esta pasta tem arquivos mudados que ainda não foram guardados, e a atualização não passa por cima deles. Peça ao seu agente para guardar ou desfazer as mudanças."],
-    ["desenvolvimento_fora_da_branch_padrao", "Esta pasta está numa versão de teste, fora da linha principal da Secretária. Peça ao seu agente para voltar à linha principal."],
-    ["desenvolvimento_sem_upstream", "Esta pasta não está ligada ao lugar de onde vêm as versões novas. Peça ao seu agente para ligar a pasta ao repositório da Secretária."],
-    ["bun_antigo", "Esta versão pede uma atualização do instalador. Peça ao seu agente."],
-  ] as const)("impedimento %s: mostra que tem versão nova e a frase, sem botão", (motivo, explicacao) => {
-    const aviso = vista({ ...VERSAO_NOVA, impedimento: motivo, bloqueio: { motivo, explicacao } }).aviso;
-    expect(aviso).toMatchObject({ titulo: "Tem versão nova", textos: [explicacao], botao: null, trava: null });
+    "instalacao_de_desenvolvimento",
+    "desenvolvimento_com_mudancas",
+    "desenvolvimento_fora_da_branch_padrao",
+    "desenvolvimento_sem_upstream",
+    "bun_antigo",
+  ] as const)("impedimento %s: mostra que tem versão nova, a frase e o pedido ao agente, sem botão", (motivo) => {
+    const bloqueio = bloqueioDe(motivo, []);
+    const aviso = vista({ ...VERSAO_NOVA, impedimento: motivo, bloqueio }).aviso;
+    expect(aviso).toEqual({ icone: "versao_nova", titulo: "Tem versão nova", textos: [bloqueio?.explicacao ?? ""], botao: null, trava: null, pedido: PEDIDO_AO_AGENTE_DO_BLOQUEIO[motivo]! });
+  });
+
+  test("o que está ocupado não pede nada ao agente", () => {
+    expect(vista({ ...VERSAO_NOVA, bloqueio: bloqueioDe(null, ["sincronizando"]) }).aviso?.pedido).toBeUndefined();
   });
 
   test.each([

@@ -1,12 +1,13 @@
 import { Bot, CircleCheck, ExternalLink, PlugZap, RefreshCw, TriangleAlert, X } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import type { ErroOperacao } from "../../dominio";
+import { pedidoAoAgenteDe, type ErroOperacao } from "../../dominio";
 import type { RespostaDaTarefa } from "../../servidor";
 import type { EstadoDaTarefa } from "../../tarefas";
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
 import { criarApiDeTarefas, type Resposta } from "../api";
 import { linkDoCrm, type AcaoDoMotivo } from "../meu-dia";
+import { PedidoAoAgente } from "../PedidoAoAgente";
 import { hashDaRota } from "../rota";
 import { avisoDoErro, rotuloDoPrazo, type Aviso, type TomDoPrazo } from "../tarefas";
 import type { Dia } from "../../dominio";
@@ -135,7 +136,13 @@ export function AvisoFlutuante({ aviso, fechar }: { aviso: Aviso | null; fechar:
       <Icone aria-hidden className={cn("mt-0.5 size-5 shrink-0", aviso.tom === "feito" ? "text-primary" : aviso.tom === "mudou" ? "text-destaque" : "text-destructive")} />
       <div className="min-w-0 flex-1 text-sm leading-snug">
         <p className="font-medium">{aviso.texto}</p>
-        {aviso.detalhe && <p className="mt-0.5 break-words text-muted-foreground">{aviso.detalhe}</p>}
+        {aviso.pedido ? (
+          <div className="mt-1.5">
+            <PedidoAoAgente pedido={aviso.pedido} />
+          </div>
+        ) : (
+          aviso.detalhe && <p className="mt-0.5 break-words text-muted-foreground">{aviso.detalhe}</p>
+        )}
         {aviso.linhas && (
           <ul className="mt-1 flex flex-col gap-0.5 text-muted-foreground">
             {aviso.linhas.map((linha) => (
@@ -175,11 +182,18 @@ export function AvisoFlutuante({ aviso, fechar }: { aviso: Aviso | null; fechar:
 }
 
 export function ErroDeCarga({ erro, tentar }: { erro: ErroOperacao; tentar: () => void }) {
+  const pedido = pedidoAoAgenteDe(erro.codigo);
   return (
     <div role="alert" className="flex flex-col items-start gap-3 rounded-xl border border-destructive/40 px-4 py-3.5 text-sm sm:flex-row sm:items-center">
       <div className="min-w-0 flex-1">
         <p className="font-medium text-destructive">{erro.mensagem}</p>
-        <p className="text-muted-foreground">{erro.acao}</p>
+        {pedido === null ? (
+          <p className="text-muted-foreground">{erro.acao}</p>
+        ) : (
+          <div className="mt-1.5">
+            <PedidoAoAgente pedido={pedido} />
+          </div>
+        )}
       </div>
       <Button variant="outline" onClick={tentar}>
         <RefreshCw aria-hidden />

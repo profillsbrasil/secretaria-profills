@@ -17,6 +17,7 @@ import {
   type VistaDaAtualizacao,
 } from "./atualizacao";
 import { chaveDosConectores, ehEstadoDaAtualizacao, type Conexao } from "./conexao";
+import { PedidoAoAgente } from "./PedidoAoAgente";
 import { api } from "./telas/comum";
 
 export interface ControleDaAtualizacao {
@@ -172,6 +173,11 @@ export function AvisoNoCartao({ aviso, ocupado, agir }: { aviso: AvisoDaAtualiza
             {texto}
           </p>
         ))}
+        {aviso.pedido && (
+          <div className="mt-1.5">
+            <PedidoAoAgente pedido={aviso.pedido} compacto />
+          </div>
+        )}
       </div>
       {trava !== null && (
         <p id={`${id}-trava`} className="flex basis-full items-start gap-1.5 text-[12.5px] text-muted-foreground">

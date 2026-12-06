@@ -47,6 +47,21 @@ Cada conector tem uma função pura `transicionar(estado, evento, agora)` em `nu
 
 O `CHECK` das tabelas `conector` e `email_conta` recusa fase transitória, então um restart nunca acha um conector ou uma conta presa. No boot, cada casca sonda a fonte de verdade (`wacli auth status`, token do CRM, a senha de cada conta de e-mail no cofre, sem login IMAP) e reconcilia. `PROBLEMAS` dá a cada problema de `atencao` uma ação de saída, e `acoesPossiveis` é a única fonte dos botões. `testes/conferencias/sem-saida.test.ts` explora todos os estados alcançáveis e prova que cada ação chega a `conectado` ou `desconectado` em até três passos.
 
+### Aviso que passa pelo agente
+
+O vendedor não tem prática com computador e fala com a Secretária pelo agente. Todo aviso cujo conserto passa pelo agente ou por instalar algo diz o passo literal e traz uma mensagem pronta para ele mandar ao agente. O tipo é `PedidoAoAgente` (`nucleo/dominio/tipos.ts`): `passo` ("Instale o programa do WhatsApp."), `mensagem` (o texto que ele copia) e `depois` ("Quando o agente terminar, clique em Testar.", ou `null`).
+
+| Tabela | Campo |
+|---|---|
+| `PROBLEMAS` e `ERROS` | `pedidoAoAgente`, obrigatório em toda linha: `null` quando o vendedor resolve sozinho |
+| bloqueio e falha da atualização (`nucleo/atualizacao/aplicacao.ts`) | `PEDIDO_AO_AGENTE_DO_BLOQUEIO` e `PEDIDO_AO_AGENTE_DA_FALHA`, uma linha por motivo; o estado leva `pedidoAoAgente` só quando há |
+
+O compilador cobra a decisão de cada linha. `testes/conferencias/pedido-ao-agente.test.ts` reprova a linha cuja `acao` ou `explicacao` fala de agente, de instalar ou de terminal sem pedido (a isenção, `navegador_nao_abriu`, tem o motivo escrito), a mensagem com crase, caminho, link, e-mail, código cru, número ou marcação, e o texto solto do painel e das páginas do servidor que manda pedir algo ao agente. A mensagem é texto fixo do núcleo e cita "Secretária Profills", para o agente saber do que se trata; nunca leva dado de cliente, texto de fora, caminho, segredo nem código de erro. As respostas do agente a cada mensagem estão na skill `secretaria-conectores`, em "Mensagem pronta do painel".
+
+O painel desenha o pedido num componente só, `PedidoAoAgente` (`nucleo/painel/PedidoAoAgente.tsx`): o passo, "Mande esta mensagem para o seu agente:", a mensagem num bloco que se seleciona inteiro, o botão Copiar mensagem, que vira Copiada, e o depois. Sem a área de transferência, a mensagem fica selecionada e a tela manda copiar com o botão direito do mouse, sem atalho de teclado (`copiarMensagem`, `nucleo/painel/copiar.ts`). O painel acha o pedido pelo código (`pedidoAoAgenteDe`), sem ele vir na resposta: no cartão do conector em `atencao`, em `AlertaDeErro`, em `ErroDeCarga`, no aviso flutuante e no "Sem conexão com a Secretária". As páginas simples do servidor, sem script, mostram o pedido em linhas (`linhasDoPedido`). Para o agente, o problema com `acaoDoAgente` (hoje, `whatsapp_binario_ausente`) sai no CLI com o passo dele em `acao`.
+
+O Testar que esbarra no mesmo problema devolve um erro com o código do problema que o cartão já mostra. `erroQueAcrescenta` (`nucleo/painel/descrever.ts`) o descarta, no cartão e na gaveta da conta de e-mail, para o aviso não aparecer duas vezes.
+
 O WhatsApp pareia, para em `confirmar_conta` até o vendedor confirmar no painel que o número é o do trabalho, e só então liga o espelho (`wacli sync --follow`).
 
 Em `pareando`, a ação `reparear` (o botão Novo QR) para o `wacli auth` da tela e abre outro pareamento, por QR ou por código, numa transição só: `parar` vem antes de `iniciar_pareamento`, porque o processo novo pega o lock da store. O pedido leva a rodada, o `expiraEm` do pareamento que o vendedor viu. Rodada que não é a atual não faz nada, então o clique duplo sobe um processo só. Sem rodada, como no CLI, vale a atual. O agente pede `reparear` como pede `conectar` e também não recebe QR nem código.
@@ -1504,7 +1519,7 @@ Em `versao_nova` e em `falhou`, `bloqueio` diz por que agora não dá, com `moti
 
 | `motivo` | Quando |
 |---|---|
-| `instalacao_de_desenvolvimento`, `desenvolvimento_com_mudancas`, `desenvolvimento_fora_da_branch_padrao`, `desenvolvimento_sem_upstream`, `bun_antigo` | o `impedimento` da descoberta, cada um com a sua explicação. `bun_antigo` explica "Esta versão pede uma atualização do instalador. Peça ao seu agente." |
+| `instalacao_de_desenvolvimento`, `desenvolvimento_com_mudancas`, `desenvolvimento_fora_da_branch_padrao`, `desenvolvimento_sem_upstream`, `bun_antigo` | o `impedimento` da descoberta, cada um com a sua explicação e o seu `pedidoAoAgente`: nos quatro da pasta de desenvolvimento, o agente confere ou arruma a pasta; em `bun_antigo` ("Esta versão pede uma versão mais nova do instalador."), a reinstalação pelo instalador |
 | `gravando_no_crm` | algum cartão em `gravando` |
 | `sincronizando` | uma rodada entre o `comecou` e o `terminou` de `assinarSincronizacao` |
 | `whatsapp_conectando`, `crm_conectando`, `email_testando` | o conector, ou uma conta, numa fase fora de `FASES_DURAVEIS` (`pareando`, `sincronizando`, `confirmar_conta`, `autorizando`, `testando`) |
@@ -1587,6 +1602,8 @@ A atualização mora em dois lugares, um por função. O cartão do pé da later
 | `sem_internet` | "Não deu para ver se tem versão nova" e "Sem internet agora. A Secretária confere de novo quando você abrir o painel." | "· sem internet para conferir" | Tentar agora, com contorno; "Conferindo" enquanto confere |
 
 O "O que muda" sai como texto, numa lista: o React escapa a marcação, e nada vira link. Com a lateral recolhida, toda fase com aviso no cartão ganha um ícone acima de quem usa, com ponto, e o clique abre a lateral. No celular, o botão Menu ganha o ponto em `versao_nova`, `falhou` e `atualizado`, e a gaveta mostra o mesmo cartão. O botão fica apagado também enquanto o pedido anda ou com o SSE caído.
+
+Com `bloqueio.pedidoAoAgente`, ou `pedidoAoAgente` em `falhou` (hoje, `falha_interna` e `desenvolvimento_divergiu`), o aviso do cartão ganha, embaixo dos textos, o `PedidoAoAgente` compacto, com Copiar mensagem; o bloqueio e a falha que o vendedor resolve sozinho não ganham nada.
 
 ### O aviso de Atualizando
 

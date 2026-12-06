@@ -4,6 +4,8 @@ import {
   finalDoTelefone,
   type Acao,
   type ContaWhatsapp,
+  type ErroOperacao,
+  type EstadoConector,
   type EstadoCrm,
   type EstadoEmail,
   type EstadoPainel,
@@ -12,6 +14,7 @@ import {
   type Fase,
   type IdConector,
   type Instante,
+  type PedidoAoAgente,
 } from "../dominio";
 import { data, momento, numero } from "./tempo";
 
@@ -51,6 +54,8 @@ export interface Descricao {
   readonly detalhes: readonly string[];
   /** O próximo passo de um problema, da tabela `PROBLEMAS`. */
   readonly proximoPasso: string | null;
+  /** O problema que o vendedor resolve pelo agente: o cartão mostra o pedido no lugar de `proximoPasso`. */
+  readonly pedido: PedidoAoAgente | null;
   /** Fim da fase transitória, para o cartão mostrar quanto falta. */
   readonly prazo: Instante | null;
 }
@@ -58,12 +63,22 @@ export interface Descricao {
 type SemTom = Omit<Descricao, "tom">;
 
 function descricao(frase: string, resto: Partial<Omit<Descricao, "tom" | "frase">> = {}): SemTom {
-  return { frase, identidade: null, detalhes: [], proximoPasso: null, prazo: null, ...resto };
+  return { frase, identidade: null, detalhes: [], proximoPasso: null, pedido: null, prazo: null, ...resto };
 }
 
 function doProblema(codigo: keyof typeof PROBLEMAS, identidade: string | null): SemTom {
-  const { mensagem, acao } = PROBLEMAS[codigo];
-  return descricao(mensagem, { identidade, proximoPasso: acao });
+  const { mensagem, acao, pedidoAoAgente } = PROBLEMAS[codigo];
+  return descricao(mensagem, { identidade, proximoPasso: acao, pedido: pedidoAoAgente });
+}
+
+/**
+ * O erro da última ação que o cartão mostra, ou `null`. O Testar que esbarra no mesmo problema
+ * devolve o erro com o código do problema que o cartão já mostra no corpo: repetir seria o mesmo
+ * texto duas vezes.
+ */
+export function erroQueAcrescenta(erro: ErroOperacao | null, estado: EstadoConector): ErroOperacao | null {
+  if (erro === null) return null;
+  return estado.fase === "atencao" && estado.problema.codigo === erro.codigo ? null : erro;
 }
 
 const telefone = (conta: ContaWhatsapp | null) => (conta === null ? null : `Telefone terminado em ${finalDoTelefone(conta.telefone)}`);

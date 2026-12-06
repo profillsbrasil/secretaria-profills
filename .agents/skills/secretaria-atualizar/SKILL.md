@@ -37,11 +37,14 @@ A Secretária confere se há versão nova quando o vendedor abre o painel, no m�
 - Com `bloqueio: null`, a atualização começa sozinha na próxima vez que o painel abrir (o `bun secretaria abrir` abre o painel). Diga isso ao vendedor e que a Secretária fica uns minutos fora do ar enquanto troca de versão, sem perder nada dele. Se o painel já estava aberto e ela não começou, o botão Atualizar, no cartão do pé da lateral (no celular, dentro do Menu), é a reserva.
 - Com um `bloqueio` de algo ocupado agora, a atualização espera: quando a coisa termina, com o painel aberto, ela começa sozinha.
 - Com o `bloqueio` de um impedimento, o painel mostra a frase no lugar do botão, e nada começa sozinho.
+- `bloqueio.pedidoAoAgente`, e `pedidoAoAgente` em `falhou`, vêm quando o conserto passa por você: o painel mostra ao vendedor o passo e a mensagem pronta que ele cola aqui. Quando ela chegar, faça o que ela pede.
 
 ### Impedimento da máquina
 
-- Pasta de desenvolvimento (com `.git`): ela se atualiza sozinha pelo Git quando está limpa, na branch padrão e com upstream. Fora disso, o `impedimento` diz o porquê: `desenvolvimento_com_mudancas` (há arquivo mudado que não foi guardado), `desenvolvimento_fora_da_branch_padrao` (outra branch, ou HEAD solto), `desenvolvimento_sem_upstream` (a branch não segue o remoto) e `instalacao_de_desenvolvimento` (o Git não leu a pasta). Diga a `bloqueio.explicacao`. Resolver é do dono da pasta, a pedido dele: você não descarta mudança nem troca de branch por conta própria.
-- Com `bun_antigo`, a versão pede um Bun mais novo. A saída é o vendedor reinstalar uma vez pela linha de instalação do `README.md`, que ele cola no terminal dele, nesta pasta: o script guarda a pasta antiga ao lado e mantém o `meu/` e os dados. Só a pedido dele.
+- Pasta de desenvolvimento (com `.git`): ela se atualiza sozinha pelo Git quando está limpa, na branch padrão e com upstream. Fora disso, o `impedimento` diz o porquê: `desenvolvimento_com_mudancas` (há arquivo mudado que não foi guardado), `desenvolvimento_fora_da_branch_padrao` (outra branch, ou HEAD solto), `desenvolvimento_sem_upstream` (a branch não segue o remoto) e `instalacao_de_desenvolvimento` (o Git não leu a pasta). Diga a `bloqueio.explicacao`. A mensagem pronta do painel ("A pasta da Secretária Profills tem arquivos mudados...", "...está fora da linha principal...", "...não está ligada ao repositório...", "A Secretária Profills não conseguiu conferir a pasta dela...") é o pedido do dono da pasta: mostre o estado do Git e o que você faria, e só descarte mudança, guarde em commit ou troque de branch depois de ele confirmar.
+- Com `bun_antigo`, a versão pede um Bun mais novo. A saída é o vendedor reinstalar uma vez pela linha de instalação do `README.md`, que ele cola no terminal dele, nesta pasta: o script guarda a pasta antiga ao lado e mantém o `meu/` e os dados. Só a pedido dele. A mensagem pronta do painel ("Instale de novo a Secretária Profills nesta máquina pelo instalador...") é esse pedido: guie-o pela linha, um passo por vez.
+
+Em `falhou` com `motivo` `falha_interna`, a mensagem pronta pede ajuda: siga a skill `pedir-ajuda`. Com `desenvolvimento_divergiu` ("...tem mudanças guardadas que a versão publicada não tem..."), mostre os commits locais que o remoto não tem e junte só depois de ele confirmar.
 
 ## Durante a atualização
 

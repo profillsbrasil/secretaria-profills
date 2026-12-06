@@ -52,7 +52,9 @@ describe("guarda HTTP", () => {
     expect((await erro(await palco.cru("/api/eventos"))).status).toBe(401);
     const pagina = await palco.cru("/");
     expect(pagina.status).toBe(401);
-    expect(await pagina.text()).toContain("bun secretaria abrir");
+    const texto = await pagina.text();
+    expect(texto).toContain("Mande esta mensagem para o seu agente:");
+    expect(texto).toContain("Abra de novo o painel da Secretária Profills");
     const cookieFalso = await palco.cru("/api/estado", { headers: { Cookie: "secretaria_sessao=inventado" } });
     expect((await erro(cookieFalso)).status).toBe(401);
   });

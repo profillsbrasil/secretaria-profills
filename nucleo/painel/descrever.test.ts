@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { CONECTORES_UNICOS, FASES, PROBLEMAS, acoesPossiveis, instante, type EstadoPainel } from "../dominio";
-import { controleDaAcao, descrever, progresso, textoDoAnel } from "./descrever";
+import { controleDaAcao, descrever, erroQueAcrescenta, progresso, textoDoAnel } from "./descrever";
 import { NOMES_DAS_CENAS, montarCena } from "./dev/cenas";
 import { hora, momento, restante } from "./tempo";
 
@@ -20,7 +20,10 @@ describe("todas as cenas do painel", () => {
       expect(acoes.length).toBeGreaterThan(0);
       expect(acoes).toEqual([...acoesPossiveis(doConector)]);
       for (const acao of acoes) expect(controleDaAcao(id, acao)).toBeString();
-      if (doConector.fase === "atencao") expect(descricao.proximoPasso).toBe(PROBLEMAS[doConector.problema.codigo].acao);
+      if (doConector.fase === "atencao") {
+        expect(descricao.proximoPasso).toBe(PROBLEMAS[doConector.problema.codigo].acao);
+        expect(descricao.pedido).toBe(PROBLEMAS[doConector.problema.codigo].pedidoAoAgente);
+      } else expect(descricao.pedido).toBeNull();
     }
   });
 
@@ -118,5 +121,21 @@ describe("textoDoAnel", () => {
     expect(textoDoAnel(0)).toEqual({ numero: "0", unidade: "mensagens", rotuloAcessivel: "0 mensagens copiadas" });
     expect(textoDoAnel(1)).toEqual({ numero: "1", unidade: "mensagem", rotuloAcessivel: "1 mensagem copiada" });
     expect(textoDoAnel(1250)).toEqual({ numero: "1.250", unidade: "mensagens", rotuloAcessivel: "1.250 mensagens copiadas" });
+  });
+});
+
+describe("o erro da última ação no cartão", () => {
+  const semBinario = { fase: "atencao", problema: { codigo: "whatsapp_binario_ausente", desde: instante(agora) }, conta: null } as const;
+  const erroDoTestar = { codigo: "whatsapp_binario_ausente", mensagem: PROBLEMAS.whatsapp_binario_ausente.mensagem, acao: PROBLEMAS.whatsapp_binario_ausente.acao } as const;
+
+  test("o Testar que esbarra no mesmo problema não repete o aviso que o cartão já mostra", () => {
+    expect(erroQueAcrescenta(erroDoTestar, semBinario)).toBeNull();
+  });
+
+  test("outro erro, ou o mesmo código fora da atenção, aparece", () => {
+    const outro = { codigo: "interno", mensagem: "Algo falhou dentro da Secretária.", acao: "Tente de novo." } as const;
+    expect(erroQueAcrescenta(outro, semBinario)).toBe(outro);
+    expect(erroQueAcrescenta(erroDoTestar, { fase: "desconectado" })).toBe(erroDoTestar);
+    expect(erroQueAcrescenta(null, semBinario)).toBeNull();
   });
 });

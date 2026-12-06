@@ -119,7 +119,8 @@ describe("o que segura o botão", () => {
   test("versão que pede um Bun mais novo: bloqueada, pedindo o instalador", async () => {
     const { p } = await subir({ publicar: { bunMinimo: "99.0.0" } });
     const atual = await estado(p);
-    expect(atual.fase === "versao_nova" ? atual.bloqueio?.explicacao : null).toBe("Esta versão pede uma atualização do instalador. Peça ao seu agente.");
+    expect(atual.fase === "versao_nova" ? atual.bloqueio?.explicacao : null).toBe("Esta versão pede uma versão mais nova do instalador.");
+    expect(atual.fase === "versao_nova" ? atual.bloqueio?.pedidoAoAgente?.passo : null).toBe("Instale a Secretária de novo pelo instalador.");
     await bloqueado(p, "bun_antigo");
   });
 

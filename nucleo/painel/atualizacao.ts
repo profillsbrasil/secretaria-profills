@@ -1,4 +1,5 @@
 import type { Bloqueio, EstadoDaAtualizacao, MotivoDoBloqueio, PassoDaAplicacao } from "../atualizacao";
+import type { PedidoAoAgente } from "../dominio";
 import type { Conexao } from "./conexao";
 
 export type IconeDaAtualizacao = "versao_nova" | "feito" | "alerta" | "sem_rede";
@@ -17,6 +18,8 @@ export interface AvisoDaAtualizacao {
   readonly botao: BotaoDaAtualizacao | null;
   /** Por que o botão está apagado agora. O botão continua lá. */
   readonly trava: string | null;
+  /** O bloqueio ou a falha que o vendedor resolve pelo agente: o passo e a mensagem pronta, embaixo dos textos. */
+  readonly pedido?: PedidoAoAgente;
 }
 
 /** O aviso de Atualizando, no canto inferior esquerdo da tela, por cima de tudo. Só em `atualizando`. */
@@ -56,10 +59,16 @@ const IMPEDIMENTOS: readonly MotivoDoBloqueio[] = [
   "bun_antigo",
 ];
 
-function comBotao(botao: BotaoDaAtualizacao, bloqueio: Bloqueio | null): Pick<AvisoDaAtualizacao, "textos" | "botao" | "trava"> {
+function comBotao(botao: BotaoDaAtualizacao, bloqueio: Bloqueio | null): Pick<AvisoDaAtualizacao, "textos" | "botao" | "trava" | "pedido"> {
   if (bloqueio === null) return { textos: [], botao, trava: null };
-  if (IMPEDIMENTOS.includes(bloqueio.motivo)) return { textos: [bloqueio.explicacao], botao: null, trava: null };
-  return { textos: [], botao, trava: bloqueio.explicacao };
+  const pedido = comPedido(bloqueio.pedidoAoAgente);
+  if (IMPEDIMENTOS.includes(bloqueio.motivo)) return { textos: [bloqueio.explicacao], botao: null, trava: null, ...pedido };
+  return { textos: [], botao, trava: bloqueio.explicacao, ...pedido };
+}
+
+/** O estado que veio de um servidor anterior a este campo não o traz: sem pedido. */
+function comPedido(pedido: PedidoAoAgente | null | undefined): Pick<AvisoDaAtualizacao, "pedido"> {
+  return pedido === null || pedido === undefined ? {} : { pedido };
 }
 
 function arquivosMudados(n: number | null): string[] {
@@ -103,13 +112,19 @@ const POR_FASE: { readonly [F in Fase]: Montar<F> } = {
       trava: null,
     },
   }),
-  falhou: ({ instalada, explicacao, nova, bloqueio }) => {
+  falhou: ({ instalada, explicacao, pedidoAoAgente, nova, bloqueio }) => {
     const partes = comBotao({ rotulo: "Tentar de novo", acao: "aplicar", principal: true }, bloqueio);
     return {
       situacao: "não deu para atualizar",
       rotulo: "Não deu para atualizar a Secretária",
       oQueMuda: nova.oQueMuda,
-      aviso: { icone: "alerta", titulo: "Não deu para atualizar", ...partes, textos: [`${explicacao} A Secretária continua na ${instalada} e funciona normalmente.`, ...partes.textos] },
+      aviso: {
+        icone: "alerta",
+        titulo: "Não deu para atualizar",
+        ...partes,
+        ...comPedido(pedidoAoAgente ?? partes.pedido),
+        textos: [`${explicacao} A Secretária continua na ${instalada} e funciona normalmente.`, ...partes.textos],
+      },
     };
   },
   sem_internet: (_estado, conferindo) => ({

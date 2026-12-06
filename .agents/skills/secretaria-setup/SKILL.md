@@ -129,4 +129,4 @@ Conte ao vendedor, em até seis frases curtas e com as suas palavras:
 
 Depois pergunte: "Quer ver o seu dia agora?" Se ele quiser, siga a skill `bom-dia`. Com o CRM em `crm_app_nao_liberado`, avise antes que a agenda e as propostas chegam quando o CRM liberar a Secretária.
 
-Fases e problemas: skill `secretaria-conectores`.
+Fases e problemas: skill `secretaria-conectores`. A mensagem pronta que o vendedor cola do painel, como "Instale de novo a Secretária Profills nesta máquina: o programa do WhatsApp está faltando.", também está lá, em "Mensagem pronta do painel": para ela, rode `bun secretaria instalar --json`, confira o `diagnostico` e diga a ele para clicar em Testar.

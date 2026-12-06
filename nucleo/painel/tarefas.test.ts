@@ -195,7 +195,16 @@ describe("aviso do erro", () => {
   });
 
   test("outro erro mostra a mensagem e a ação da tabela", () => {
-    expect(avisoDoErro(erro("servidor_fora_do_ar"))).toEqual({ tom: "erro", texto: ERROS.servidor_fora_do_ar.mensagem, detalhe: ERROS.servidor_fora_do_ar.acao });
+    expect(avisoDoErro(erro("entrada_invalida"))).toEqual({ tom: "erro", texto: ERROS.entrada_invalida.mensagem, detalhe: ERROS.entrada_invalida.acao });
+  });
+
+  test("o erro que se conserta pelo agente leva o pedido pronto", () => {
+    expect(avisoDoErro(erro("servidor_fora_do_ar"))).toEqual({
+      tom: "erro",
+      texto: ERROS.servidor_fora_do_ar.mensagem,
+      detalhe: ERROS.servidor_fora_do_ar.acao,
+      pedido: ERROS.servidor_fora_do_ar.pedidoAoAgente,
+    });
   });
 });
 
