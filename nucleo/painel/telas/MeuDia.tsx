@@ -44,7 +44,7 @@ import {
 import { gavetasDaLista, mesmaGaveta, passoNaLista, type GavetaDoDia } from "../gaveta";
 import { seloDaLeitura } from "../leitura";
 import { hashDaRota } from "../rota";
-import { diaPorExtenso } from "../tarefas";
+import { avisoDeFalha, diaPorExtenso } from "../tarefas";
 import {
   AVISO_DE_DESFEITO,
   alvoDaDuvida,
@@ -682,7 +682,7 @@ function useSincronizacao(rodada: EstadoDaSincronizacao, recarregar: () => void,
     setPedindo(false);
     recarregar();
     if (!resposta.ok) {
-      executor.avisar({ tom: "erro", texto: resposta.erro.mensagem, detalhe: resposta.erro.acao });
+      executor.avisar(avisoDeFalha(resposta.erro));
       return;
     }
     setFechada(resposta.dados.id);
@@ -717,21 +717,21 @@ function useAcoesDoDia(hoje: Dia | null, recarregar: () => void, executor: Execu
   const desfazer = (alvo: AlvoDoDia, nome: string | null) =>
     void rodar(async () => {
       const desfeito = await api.desfazerIgnorado(alvo);
-      if (!desfeito.ok) executor.avisar({ tom: "erro", texto: desfeito.erro.mensagem, detalhe: desfeito.erro.acao });
+      if (!desfeito.ok) executor.avisar(avisoDeFalha(desfeito.erro));
       else if (nome !== null) executor.avisar({ tom: "feito", texto: `${nome} de volta ao Meu dia.`, detalhe: null });
     });
 
   const desfazerEscolha = (alvo: AlvoDeVinculo) =>
     void rodar(async () => {
       const desfeito = await api.desfazerEscolha(alvo);
-      executor.avisar(desfeito.ok ? { tom: "feito", ...AVISO_DE_DESFEITO } : { tom: "erro", texto: desfeito.erro.mensagem, detalhe: desfeito.erro.acao });
+      executor.avisar(desfeito.ok ? { tom: "feito", ...AVISO_DE_DESFEITO } : avisoDeFalha(desfeito.erro));
     });
 
   /** `onde` é onde a conversa estava quando o vendedor a marcou; sem ele (a lista dos não clientes), a frase de sempre. */
   const desfazerNaoCliente = (alvo: AlvoDeVinculo, onde: OndeEstaADuvida["tipo"] | null = null) =>
     void rodar(async () => {
       const desfeito = await api.desfazerEscolha(alvo);
-      executor.avisar(desfeito.ok ? { tom: "feito", ...avisoDoNaoClienteDesfeito(onde), noTopo: true } : { tom: "erro", texto: desfeito.erro.mensagem, detalhe: desfeito.erro.acao });
+      executor.avisar(desfeito.ok ? { tom: "feito", ...avisoDoNaoClienteDesfeito(onde), noTopo: true } : avisoDeFalha(desfeito.erro));
     });
 
   const acoes: AcoesDoDia = {
@@ -746,7 +746,7 @@ function useAcoesDoDia(hoje: Dia | null, recarregar: () => void, executor: Execu
       void rodar(async () => {
         const resposta = await api.criarDoMeuDia(alvo, tarefaId);
         if (!resposta.ok) {
-          executor.avisar({ tom: "erro", texto: resposta.erro.mensagem, detalhe: resposta.erro.acao });
+          executor.avisar(avisoDeFalha(resposta.erro));
           return;
         }
         rascunhos.current.delete(chave);
@@ -758,7 +758,7 @@ function useAcoesDoDia(hoje: Dia | null, recarregar: () => void, executor: Execu
       void rodar(async () => {
         const resposta = await api.ignorar(alvo);
         if (!resposta.ok) {
-          executor.avisar({ tom: "erro", texto: resposta.erro.mensagem, detalhe: resposta.erro.acao });
+          executor.avisar(avisoDeFalha(resposta.erro));
           return;
         }
         executor.avisar({
@@ -776,7 +776,7 @@ function useAcoesDoDia(hoje: Dia | null, recarregar: () => void, executor: Execu
     naoCliente: (alvo) =>
       void rodar(async () => {
         const resposta = await api.escolherCliente(alvo, { naoCliente: true });
-        if (!resposta.ok) executor.avisar({ tom: "erro", texto: resposta.erro.mensagem, detalhe: resposta.erro.acao });
+        if (!resposta.ok) executor.avisar(avisoDeFalha(resposta.erro));
         else escolheu(alvo, resposta.dados);
       }),
     verEmail: (id) => abrir({ tipo: "email", canal: "email", chave: id }),

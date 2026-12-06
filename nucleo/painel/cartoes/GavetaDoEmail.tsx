@@ -20,7 +20,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "cn";
 import { criarApiDoEmail, type CorpoDeAdicionarEmail, type PedidoDoEmail } from "../api";
-import { descrever, ordemNoRodape } from "../descrever";
+import { descrever, erroQueAcrescenta, ordemNoRodape } from "../descrever";
 import {
   ENVIO_INICIAL,
   SELO_DA_CONTA,
@@ -345,6 +345,7 @@ export function DetalheDaConta(props: { conta: VisaoDaContaEmail; contas: readon
   };
 
   const textos = TEXTOS_DO_PROVEDOR[conta.provedor];
+  const erroAMostrar = erroQueAcrescenta(erro, conta.estado);
 
   return (
     <>
@@ -381,7 +382,7 @@ export function DetalheDaConta(props: { conta: VisaoDaContaEmail; contas: readon
           salvar={(rotulo) => agir({ acao: "mudar", corpo: { rotulo } })}
         />
         <SecaoDaJanela key={conta.janelaDias} conta={conta} livre={livre} salvar={(janelaDias) => agir({ acao: "mudar", corpo: { janelaDias } })} />
-        {erro && <AlertaDeErro erro={erro} />}
+        {erroAMostrar && <AlertaDeErro erro={erroAMostrar} />}
       </CorpoDaGaveta>
       {confirmarRemocao ? (
         <RodapeDaGaveta

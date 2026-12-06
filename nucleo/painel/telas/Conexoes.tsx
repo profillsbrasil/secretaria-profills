@@ -8,7 +8,7 @@ import { CartaoEmail, GavetaDoEmail } from "../cartoes/CartaoEmail";
 import { Selo } from "../cartoes/Cartao";
 import { CartaoWhatsapp } from "../cartoes/CartaoWhatsapp";
 import { podeAgir, type Conexao } from "../conexao";
-import { NOMES_DOS_CONECTORES, progresso } from "../descrever";
+import { erroQueAcrescenta, NOMES_DOS_CONECTORES, progresso } from "../descrever";
 import { hashDaRota, type GavetaDoEmail as GavetaDaRota } from "../rota";
 import { CabecalhoDaTela } from "./comum";
 import { useQrAoAbrir } from "./useQrAoAbrir";
@@ -134,7 +134,7 @@ export function Conexoes({ conexao, gaveta }: { conexao: Conexao; gaveta: Gaveta
       acoes: visao.acoes,
       agora,
       livre,
-      erro: erro !== undefined && erro.fase === visao.estado.fase ? erro.erro : null,
+      erro: erro !== undefined && erro.fase === visao.estado.fase ? erroQueAcrescenta(erro.erro, visao.estado) : null,
       agir,
     };
   };

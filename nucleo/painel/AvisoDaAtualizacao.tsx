@@ -15,6 +15,7 @@ import {
   type VistaDaAtualizacao,
 } from "./atualizacao";
 import { chaveDosConectores, ehEstadoDaAtualizacao, type Conexao } from "./conexao";
+import { PedidoAoAgente } from "./PedidoAoAgente";
 import { api } from "./telas/comum";
 
 export interface ControleDaAtualizacao {
@@ -155,6 +156,11 @@ export function AvisoNoCartao({ aviso, ocupado, agir }: { aviso: AvisoDaAtualiza
             {texto}
           </p>
         ))}
+        {aviso.pedido && (
+          <div className="mt-1.5">
+            <PedidoAoAgente pedido={aviso.pedido} compacto />
+          </div>
+        )}
       </div>
       {progresso !== null && (
         <div role="progressbar" aria-label="Progresso da atualização" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progresso} className="h-1 basis-full overflow-hidden rounded-sm bg-accent">

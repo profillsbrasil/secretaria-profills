@@ -1292,7 +1292,9 @@ describe("a fila de aprovação na tela", () => {
         test("com erro: o erro e Tentar de novo, sem perder Voltar ao cartão", () => {
           const html = trecho({ tipo: "erro", erro: { codigo: "whatsapp_resposta_inesperada", mensagem: "O WhatsApp respondeu num formato que a Secretária não conhece.", acao: "Tente de novo." } });
           expect(html).toContain("O WhatsApp respondeu num formato que a Secretária não conhece.");
-          expect(ordem(html)).toEqual(["Voltar ao cartão (outline)", "Tentar de novo (outline)", "Fechar (outline)"]);
+          // O erro que se conserta pelo agente traz, no corpo, a mensagem pronta com Copiar mensagem.
+          expect(ordem(html)).toEqual(["Copiar mensagem (outline)", "Voltar ao cartão (outline)", "Tentar de novo (outline)", "Fechar (outline)"]);
+          expect(html).toContain("Mande esta mensagem para o seu agente:");
         });
       });
     });

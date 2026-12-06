@@ -1,9 +1,11 @@
 import { LoaderCircle, WifiOff } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { ERROS } from "../dominio";
 import type { MeuDiaDoPainel as DadosDoDia } from "../tarefas";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useAtualizacao } from "./AvisoDaAtualizacao";
 import { Lateral, MenuDoCelular } from "./Navegacao";
+import { PedidoAoAgente } from "./PedidoAoAgente";
 import { useQuemUsa } from "./QuemUsa";
 import { chaveDosConectores, type Conexao } from "./conexao";
 import { NOMES_DAS_SECOES, listaLembrada, modeloDoMenu } from "./lateral";
@@ -21,9 +23,10 @@ function AvisoDeConexao({ canal, temEstado }: { canal: "conectando" | "aberto" |
     return (
       <div role="alert" className="flex items-start gap-3 rounded-xl border border-destaque/40 bg-destaque/10 px-4 py-3.5">
         <WifiOff aria-hidden className="mt-0.5 size-5 shrink-0 text-destaque" />
-        <div>
+        <div className="flex min-w-0 flex-col gap-1.5">
           <p className="font-semibold">Sem conexão com a Secretária.</p>
-          <p className="text-sm text-muted-foreground">Tentando de novo sozinho. Se continuar assim, peça ao seu agente para iniciar a Secretária.</p>
+          <p className="text-sm text-muted-foreground">Tentando de novo sozinho.</p>
+          <PedidoAoAgente pedido={ERROS.servidor_fora_do_ar.pedidoAoAgente} prefixo="Se continuar assim:" />
         </div>
       </div>
     );
