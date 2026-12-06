@@ -59,6 +59,8 @@ export function criarRepositorio(arquivos: Readonly<Record<string, string>>): Re
   git(outro, "commit", "--quiet", "-m", "primeira");
   git(outro, "push", "--quiet", "-u", "origin", "main");
   git(raiz, "clone", "--quiet", origem, pasta);
+  // O Git do servidor lê a configuração da máquina: no Windows, o `core.autocrlf` dela trocaria o fim de linha do arquivo puxado.
+  git(pasta, "config", "core.autocrlf", "false");
   return {
     pasta,
     publicar(novos, mensagem = "publicada") {
