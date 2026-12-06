@@ -72,7 +72,7 @@ Para escrever no CRM, siga a skill `registrar-no-crm`: aprovar, editar e descart
 
 Se `tarefa criar` ou `escrita propor` falhar sem resposta, repita o mesmo comando com o `--id` que o erro traz: o que já existe volta igual, sem duplicar.
 
-A versão nova se aplica sozinha quando o painel abre e nada a segura; o botão Atualizar fica no painel como reserva. Você não aplica (`so_no_painel` para você): conte que ela está atualizando e espere. A pasta de desenvolvimento (com `.git`) se atualiza pelo `git pull` só quando está limpa, na branch padrão e com upstream. Com `atualizacao_em_andamento`, espere a atualização terminar, sem `parar --forcar` e sem mexer na pasta. Em `atualizado`, esta conversa ainda usa as regras e as skills de antes: diga ao vendedor para abrir uma conversa nova. Para versão nova, falha ou atualização parada no meio, siga a skill `secretaria-atualizar`.
+A versão nova se aplica sozinha quando o painel abre. Você não aplica (`so_no_painel`): conte que ela está atualizando e espere, sem `parar --forcar` nem mexer na pasta. Em `atualizado`, esta conversa ainda usa as regras e as skills de antes: diga ao vendedor para abrir uma conversa nova. Para versão nova, falha ou atualização parada, siga a skill `secretaria-atualizar`.
 
 O e-mail é opcional. O onboarding fica completo com o WhatsApp conectado e o CRM conectado ou em `crm_app_nao_liberado`. Ofereça o e-mail uma vez e aceite "agora não" com `email pular`. Conta de e-mail se acha pelo rótulo; adicionar, conectar, desconectar e remover conta são do vendedor, no painel (cartão E-mail, em Conexões). Não repita `email testar` em laço (`testar_cedo_demais`, `email_servidor_em_espera`).
 

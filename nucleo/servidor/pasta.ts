@@ -9,8 +9,12 @@ const PRAZO_DA_LEITURA_MS = 15_000;
 const PRAZO_DO_FETCH_MS = 3 * 60_000;
 const PRAZO_DO_MERGE_MS = 60_000;
 
-/** O Git nunca pergunta nada: sem terminal, uma pergunta de senha seguraria o processo até o prazo. */
-const AMBIENTE_DO_GIT = { GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never", LC_ALL: "C" } as const;
+/**
+ * O Git nunca pergunta nada: sem terminal, uma pergunta de senha seguraria o processo até o prazo. E a leitura
+ * não toma o `index.lock` (`GIT_OPTIONAL_LOCKS=0`): um `git status` encerrado no meio, quando o servidor para,
+ * deixaria a trava para trás e barraria o Git de quem desenvolve na pasta.
+ */
+const AMBIENTE_DO_GIT = { GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never", GIT_OPTIONAL_LOCKS: "0", LC_ALL: "C" } as const;
 
 export type Puxado = { readonly ok: true } | { readonly ok: false; readonly motivo: "sem_internet" | "desenvolvimento_divergiu"; readonly detalhe: string };
 
