@@ -57,6 +57,9 @@ async function subir(): Promise<{ p: Palco; crm: CrmFalso }> {
   crm = falso;
   p = await subirPalco({ crmRecurso: falso.recurso, crmClientId: falso.clientId, caExtra: certificado.certificado }, { sincronizacaoAutomatica: true });
   palco = p;
+  // O relógio do palco parte da hora de verdade, e os testes o adiantam até uma hora: perto da meia-noite de Brasília, o dia viraria no meio do teste e a agenda seria relida por `virou_o_dia`.
+  const ateAVirada = ateUmMinutoAntesDaMeiaNoite(p) + MINUTO;
+  if (ateAVirada < 3 * 60 * MINUTO) p.bancada.avancar(ateAVirada + MINUTO);
   return { p, crm: falso };
 }
 
