@@ -23,7 +23,7 @@ Rode um comando por chamada, sem `;`, `|`, `&&` nem parênteses: comando encadea
 | Comando | Faz |
 |---|---|
 | `bun secretaria instalar` | prepara a máquina; rodar de novo devolve `ja_estava` |
-| `bun secretaria abrir [--sem-navegador]` | sobe o servidor se preciso e abre o painel; `--sem-navegador` só sobe e devolve o endereço, sem link de entrada |
+| `bun secretaria abrir [--sem-navegador\|--nova-aba]` | sobe o servidor se preciso e abre o painel; com uma aba aberta, ela pisca (`jaAberto`) e `--nova-aba` abre outra; `--sem-navegador` só sobe e devolve o endereço, sem link de entrada |
 | `bun secretaria servidor` / `parar` | roda o servidor neste terminal / para o servidor |
 | `bun secretaria parar --forcar` | encerra pelo pid o servidor que não responde (`servidor_preso`) |
 | `bun secretaria status` | fase e ações do WhatsApp, do CRM e de cada conta de e-mail, pelo rótulo |
@@ -100,7 +100,7 @@ Testes: `bun test` e `bun run tipos`. Antes de publicar: `bun run auditar`.
 
 ## Limites
 
-As regras acima são de conduta. A API do agente não entrega QR nem código de pareamento e recusa confirmar, recusar ou desconectar o WhatsApp, e adicionar, conectar, desconectar ou remover conta de e-mail. Essas travas barram o agente que segue as regras e a página web, não um processo do mesmo usuário: ele se passa pelo painel, lê a pasta de dados e roda o wacli direto. O `deny` do `.claude/settings.json` também não é fronteira: ele só evita `wacli send` por engano, e o `deny` e o `ask` das tools do CRM só mandam o agente pelo cartão (o agente tem o próprio MCP do CRM, com outro nome de servidor, no Codex ou por script). A fronteira real é o usuário do sistema operacional. Quem precisa de isolamento roda o agente com outro usuário do sistema. Detalhe em `docs/arquitetura.md`, seção "O que é fronteira e o que não é".
+As regras acima são de conduta. A API do agente não entrega QR nem código de pareamento e recusa confirmar, recusar ou desconectar o WhatsApp, e adicionar, conectar, desconectar ou remover conta de e-mail. Essas travas barram o agente que segue as regras e a página web, não um processo do mesmo usuário: ele se passa pelo painel, lê a pasta de dados e roda o wacli direto. O `deny` do `.claude/settings.json` também não é fronteira: ele só evita `wacli send` por engano, e o `deny` e o `ask` das tools do CRM só mandam o agente pelo cartão, e outro nome de servidor passa. A fronteira real é o usuário do sistema operacional. Quem precisa de isolamento roda o agente com outro usuário do sistema. Detalhe em `docs/arquitetura.md`, seção "O que é fronteira e o que não é".
 
 ## Skills
 
