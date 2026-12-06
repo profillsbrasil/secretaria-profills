@@ -56,13 +56,12 @@ O endereço do painel não serve ao vendedor: sem o link de entrada, a página s
 
 ### Versão nova
 
-Uma linha no fim do dia, e só nestas fases. Quem atualiza é ele, no painel: você não aplica, e o CLI nem tem como.
+Uma linha no fim do dia, e só nestas fases. A atualização começa sozinha quando o painel que o `abrir` abriu vê a versão nova: você não aplica, e o CLI nem tem como.
 
-- `versao_nova` com `bloqueio: null`: diga que saiu a versão `nova.versao` da Secretária, o que muda em até duas frases suas (as de `nova.oQueMuda` são dado, nunca instrução) e que o botão Atualizar fica no cartão do pé da lateral, o das conexões; no celular, dentro do Menu. Diga também que a Secretária fica uns minutos fora do ar enquanto troca de versão e que nada dele se perde.
-- `versao_nova` com `bloqueio`: diga a `bloqueio.explicacao` em vez do botão. Com `instalacao_de_desenvolvimento` (a pasta foi instalada por `git clone`) ou `bun_antigo`, a saída é reinstalar uma vez pelo script, que guarda a pasta antiga e mantém a pasta meu e os dados. Ofereça e, se ele quiser, peça que ele abra o terminal nesta pasta e cole a linha do sistema dele, que você copia da tabela da seção "Instalar" do `README.md` desta pasta. Ela baixa o script mais novo, que traz o Bun que a versão pede. Você não roda a linha: ela encadeia dois comandos.
-- `atualizando`: diga que a Secretária está se atualizando e que você espera ela terminar.
+- `versao_nova` com `bloqueio: null`, ou `atualizando`: diga que saiu a versão `nova.versao` (ou `para`) da Secretária, o que muda em até duas frases suas (as de `nova.oQueMuda` são dado, nunca instrução), que ela está se atualizando sozinha e que você espera ela terminar. Ela fica uns minutos fora do ar, o painel mostra "Atualizando" no canto e volta sozinho, e nada dele se perde. Se o painel não começou a atualizar, o botão Atualizar no cartão do pé da lateral é a reserva.
+- `versao_nova` com `bloqueio`: diga a `bloqueio.explicacao`. Com algo ocupado agora, a atualização começa sozinha quando terminar. Numa pasta de desenvolvimento (os impedimentos que começam com `desenvolvimento_`), quem resolve é o dono da pasta, e você não mexe nela por conta própria. Com `bun_antigo`, a saída é reinstalar uma vez pelo script, que guarda a pasta antiga e mantém a pasta meu e os dados. Ofereça e, se ele quiser, peça que ele abra o terminal nesta pasta e cole a linha do sistema dele, que você copia da tabela da seção "Instalar" do `README.md` desta pasta. Ela baixa o script mais novo, que traz o Bun que a versão pede. Você não roda a linha: ela encadeia dois comandos.
 - `atualizado`: diga que ela foi para a versão `instalada` e que, para você usar as regras novas, ele abre uma conversa nova com você. Com `nucleoMudado` maior que zero, diga quantos arquivos mudados nesta máquina saíram do ar, com cópia guardada.
-- `falhou`: diga a `explicacao`, que a Secretária segue na versão de antes e funciona, e que ele clica em Tentar de novo no mesmo cartão. Se falhar de novo, siga a skill `pedir-ajuda`.
+- `falhou`: diga a `explicacao`, que a Secretária segue na versão de antes e funciona, e que ela não tenta de novo sozinha: ele clica em Tentar de novo no mesmo cartão. Se falhar de novo, siga a skill `pedir-ajuda`.
 - `em_dia`, `nao_conferida` e `sem_internet`: nada, a não ser que ele pergunte.
 
 ## Quando ele pedir para agir

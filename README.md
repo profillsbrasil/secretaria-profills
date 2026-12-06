@@ -46,7 +46,7 @@ No Codex, o servidor da Secretária que o agente sobe para quando o comando dele
 
 ### Reinstalar numa pasta que já existe
 
-O script também roda dentro de uma pasta que já tem a Secretária, como `sh instalar.sh` (no Windows, `powershell -ExecutionPolicy Bypass -File instalar.ps1`), ou recebe a pasta no fim: `sh instalar.sh <pasta>`. É o caminho de quem instalou antes por `git clone`: a pasta com `.git` não ganha o botão Atualizar, e o script a troca uma vez pela versão publicada.
+O script também roda dentro de uma pasta que já tem a Secretária, como `sh instalar.sh` (no Windows, `powershell -ExecutionPolicy Bypass -File instalar.ps1`), ou recebe a pasta no fim: `sh instalar.sh <pasta>`. É o caminho de quem instalou antes por `git clone` e quer a pasta publicada: o script a troca uma vez pela versão publicada.
 
 1. O script fecha a Secretária dessa pasta.
 2. Leva tudo o que estava nela, menos a pasta `meu/`, para uma pasta ao lado, `secretaria-profills-antes-<data e hora>`, com o `.git` junto. Nada é apagado.
@@ -123,15 +123,15 @@ Se o arquivo já existe, acrescente o campo e mantenha os outros. O arquivo acei
 
 ## Atualizar
 
-Quando sai uma versão nova, o cartão do pé da lateral, o das conexões, mostra "Tem versão nova", o que muda e o botão Atualizar. Com a lateral recolhida, o ícone ganha um ponto; no celular, o ponto fica no botão Menu. A Secretária confere se há versão nova quando você abre o painel, no máximo a cada 6 horas. Atualizar é decisão sua: o agente avisa e conta o que muda, mas não clica.
+A Secretária confere se há versão nova quando você abre o painel, no máximo a cada 6 horas. Quando há, ela começa a atualizar sozinha: o canto de baixo, à esquerda, mostra "Atualizando", com a barra, a Secretária fica uns minutos fora do ar e a página volta sozinha na versão nova. Se algo estiver em andamento (um cartão gravando no CRM, uma leitura, uma conexão), ela espera terminar. O cartão do pé da lateral, o das conexões, mostra a versão nova, o que muda e o botão Atualizar, que fica como reserva. O agente avisa e conta o que muda, mas não aplica.
 
-Ao clicar, a Secretária baixa a versão nova, confere a assinatura, instala as dependências e reinicia. Ela fica uns minutos fora do ar, e o painel recarrega sozinho na versão nova. A pasta `meu/`, o banco e as conexões ficam: o WhatsApp volta conectado sem ler o QR de novo. O agente que já estava aberto segue com as regras antigas até você abrir uma conversa nova.
+Na atualização, a Secretária baixa a versão nova, confere a assinatura, instala as dependências e reinicia. A pasta `meu/`, o banco e as conexões ficam: o WhatsApp volta conectado sem ler o QR de novo. O agente que já estava aberto segue com as regras antigas até você abrir uma conversa nova.
 
-O botão fica apagado, com a explicação, enquanto um cartão grava no CRM, uma sincronização roda ou uma conexão está no meio. Espere terminar e clique.
+Enquanto um cartão grava no CRM, uma sincronização roda ou uma conexão está no meio, o botão fica apagado, com a explicação, e a atualização espera; quando termina, com o painel aberto, ela começa sozinha.
 
-Se não der para atualizar, o cartão diz "Não deu para atualizar" e o motivo, e a Secretária continua na versão de antes, funcionando. Clique em Tentar de novo. Se falhar outra vez, diga "deu erro" ao agente: o pedido ao suporte leva a versão e o motivo, sem dado de cliente. Se o cartão disser que a versão pede uma atualização do instalador, rode o script de instalação de novo dentro da pasta da Secretária (veja "Reinstalar numa pasta que já existe").
+Se não der para atualizar, o cartão diz "Não deu para atualizar" e o motivo, e a Secretária continua na versão de antes, funcionando. Ela não tenta de novo sozinha: clique em Tentar de novo quando quiser. Se falhar outra vez, diga "deu erro" ao agente: o pedido ao suporte leva a versão e o motivo, sem dado de cliente. Se o cartão disser que a versão pede uma atualização do instalador, rode o script de instalação de novo dentro da pasta da Secretária (veja "Reinstalar numa pasta que já existe").
 
-A pasta instalada por `git clone` não ganha o botão. Reinstale uma vez pelo script, como em "Reinstalar numa pasta que já existe". Atualize só pelo botão ou pelo script: o que é do vendedor fica em `meu/` e nunca é tocado pela atualização.
+A pasta instalada por `git clone` se atualiza pelo Git, sozinha, quando está sem mudanças, na branch padrão e seguindo o remoto: `git pull --ff-only`, `bun install` e o restart. Fora disso, o cartão diz o que segura. O que é do vendedor fica em `meu/` e nunca é tocado pela atualização.
 
 ## Mais
 
