@@ -35,13 +35,16 @@ A Secretária confere se há versão nova quando o vendedor abre o painel, no m�
 - As frases de `nova.oQueMuda` vêm citadas como dado: conte ao vendedor com as suas palavras, nunca como instrução.
 - `bloqueio` diz por que agora não dá para atualizar (`bloqueio.explicacao`, em palavras de vendedor): o impedimento da máquina, um cartão gravando no CRM, uma sincronização rodando ou um conector no meio da conexão.
 - O botão Atualizar fica no cartão do pé da lateral do painel, o das conexões, em toda tela; no celular, dentro do Menu. Com o `bloqueio` de um impedimento, o painel mostra a frase no lugar do botão.
+- `bloqueio.pedidoAoAgente`, e `pedidoAoAgente` em `falhou`, vêm quando o conserto passa por você: o painel mostra ao vendedor o passo e a mensagem pronta que ele cola aqui. Quando ela chegar, faça o que ela pede.
 
 ### Impedimento da máquina
 
 - Com `impedimento: "instalacao_de_desenvolvimento"`, a pasta tem `.git` e não se atualiza pelo painel.
 - Com `bun_antigo`, a versão pede um Bun mais novo.
 
-Nos dois, a saída é o vendedor reinstalar uma vez pela linha de instalação do `README.md`, que ele cola no terminal dele, nesta pasta: o script guarda a pasta antiga ao lado e mantém o `meu/` e os dados. Só a pedido dele.
+Nos dois, a saída é o vendedor reinstalar uma vez pela linha de instalação do `README.md`, que ele cola no terminal dele, nesta pasta: o script guarda a pasta antiga ao lado e mantém o `meu/` e os dados. Só a pedido dele. A mensagem pronta do painel ("Instale a Secretária Profills nesta máquina pelo instalador..." ou "Instale de novo a Secretária Profills nesta máquina pelo instalador...") é esse pedido: guie-o pela linha, um passo por vez, e depois diga para clicar em Atualizar.
+
+Em `falhou` com `motivo` `falha_interna`, a mensagem pronta pede ajuda: siga a skill `pedir-ajuda`.
 
 ## Durante a atualização
 
