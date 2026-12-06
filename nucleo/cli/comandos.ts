@@ -1076,7 +1076,10 @@ function linhaDaAtualizacao(a: AtualizacaoNoDiagnostico): string {
 }
 
 const FRASE_DO_IMPEDIMENTO: { readonly [I in Impedimento]: (nova: VersaoPublicada) => string } = {
-  instalacao_de_desenvolvimento: () => "Esta pasta é de desenvolvimento (tem .git) e não se atualiza pelo painel.",
+  instalacao_de_desenvolvimento: () => "Esta pasta é de desenvolvimento (tem .git), e o git não respondeu: ela não se atualiza até o git ler a pasta.",
+  desenvolvimento_com_mudancas: () => "Esta pasta é de desenvolvimento e tem mudanças (git status não está limpo): o git pull só roda com a árvore limpa.",
+  desenvolvimento_fora_da_branch_padrao: () => "Esta pasta é de desenvolvimento e não está na branch padrão do remoto: o git pull só roda nela.",
+  desenvolvimento_sem_upstream: () => "Esta pasta é de desenvolvimento e a branch não tem upstream: o git pull não tem de onde puxar.",
   bun_antigo: (nova) => `Esta versão pede o Bun ${nova.bunMinimo} ou mais novo, e esta máquina tem o ${Bun.version}.`,
 };
 
@@ -1118,7 +1121,7 @@ function descreverAtualizacao(estado: EstadoDaAtualizacao): string {
           ? FRASE_DO_IMPEDIMENTO[estado.impedimento](estado.nova)
           : estado.bloqueio !== null
             ? `Agora não dá para atualizar: ${estado.bloqueio.explicacao}`
-            : "Atualizar pelo painel ainda não existe nesta versão da Secretária.",
+            : "A atualização começa sozinha quando o vendedor abrir o painel; o botão Atualizar, no cartão do pé da lateral, fica como reserva.",
       ].join("\n");
   }
 }

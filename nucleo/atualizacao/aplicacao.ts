@@ -2,11 +2,14 @@ import type { EstadoDaDescoberta, Impedimento, VersaoPublicada } from "./descobe
 
 type Instante = string;
 
-/** O que o servidor faz antes de parar: baixa e confere, instala as dependências em `nova/`, sobe o atualizador. */
+/**
+ * O que o servidor faz antes de parar. Pelo pacote: baixa e confere, instala as dependências em `nova/`, sobe o
+ * atualizador. Na pasta de desenvolvimento: `git fetch` e `git merge --ff-only`, `bun install` e o restart.
+ */
 export type PassoDaAplicacao = "baixando" | "instalando" | "reiniciando";
 
 /**
- * Por que a atualização não foi feita. Os sete primeiros são do servidor, antes de parar; os outros
+ * Por que a atualização não foi feita. Os nove primeiros são do servidor, antes de parar; os outros
  * são os do atualizador, lidos do `andamento.json` pelo servidor que sobe depois.
  */
 export const MOTIVOS_DA_FALHA = [
@@ -17,6 +20,10 @@ export const MOTIVOS_DA_FALHA = [
   "ficou_ocupada",
   "atualizador_nao_comecou",
   "falha_interna",
+  /** Pasta de desenvolvimento: o `git merge --ff-only` recusou, porque a branch local tem commit que o remoto não tem. */
+  "desenvolvimento_divergiu",
+  /** Pasta de desenvolvimento: depois do `git pull`, o `package.json` ainda é de uma versão menor que a publicada. */
+  "desenvolvimento_sem_a_versao",
   "banco_em_uso",
   "versao_nova_invalida",
   "copia_falhou",
@@ -38,7 +45,10 @@ export interface Bloqueio {
 }
 
 const EXPLICACAO_DO_BLOQUEIO: { readonly [M in MotivoDoBloqueio]: string } = {
-  instalacao_de_desenvolvimento: "Esta pasta é de desenvolvimento e não se atualiza pelo painel. Peça ao seu agente para instalar a Secretária de novo pelo instalador.",
+  instalacao_de_desenvolvimento: "Esta pasta é de desenvolvimento, e a Secretária não conseguiu conferir se ela está pronta para atualizar. Peça ao seu agente para conferir a pasta.",
+  desenvolvimento_com_mudancas: "Esta pasta tem arquivos mudados que ainda não foram guardados, e a atualização não passa por cima deles. Peça ao seu agente para guardar ou desfazer as mudanças.",
+  desenvolvimento_fora_da_branch_padrao: "Esta pasta está numa versão de teste, fora da linha principal da Secretária. Peça ao seu agente para voltar à linha principal.",
+  desenvolvimento_sem_upstream: "Esta pasta não está ligada ao lugar de onde vêm as versões novas. Peça ao seu agente para ligar a pasta ao repositório da Secretária.",
   bun_antigo: "Esta versão pede uma atualização do instalador. Peça ao seu agente.",
   gravando_no_crm: "A Secretária está gravando um cartão no CRM. Atualize depois que a gravação terminar.",
   sincronizando: "A Secretária está lendo o CRM, o WhatsApp e o e-mail. Atualize depois que a leitura terminar.",
@@ -56,6 +66,8 @@ export const EXPLICACAO_DA_FALHA: { readonly [M in MotivoDaFalha]: string } = {
   ficou_ocupada: "Algo começou na Secretária durante o download. Tente de novo quando terminar.",
   atualizador_nao_comecou: "A troca de versão não começou. Tente de novo.",
   falha_interna: "Algo falhou dentro da Secretária. Tente de novo e, se continuar, peça ajuda ao seu agente.",
+  desenvolvimento_divergiu: "Esta pasta tem mudanças guardadas que a versão publicada não tem, e a atualização não passa por cima delas. Peça ao seu agente para juntar as mudanças.",
+  desenvolvimento_sem_a_versao: "A versão nova ainda não chegou ao repositório desta pasta. Tente de novo mais tarde.",
   banco_em_uso: "Outro programa estava usando os dados da Secretária. Feche o que estiver aberto e tente de novo.",
   versao_nova_invalida: "A versão nova veio incompleta.",
   copia_falhou: "Não deu para guardar a cópia dos seus dados antes da troca. Confira se o disco tem espaço livre.",

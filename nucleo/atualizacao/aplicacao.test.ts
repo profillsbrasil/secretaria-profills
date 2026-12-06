@@ -29,7 +29,7 @@ describe("bloqueioDe: o que segura o botão", () => {
   test("toda explicação é uma frase de vendedor, sem crase nem travessão", () => {
     const textos = [
       ...MOTIVOS_DA_FALHA.map((motivo) => EXPLICACAO_DA_FALHA[motivo]),
-      ...(["instalacao_de_desenvolvimento", "bun_antigo"] as const).map((motivo) => bloqueioDe(motivo, [])?.explicacao ?? ""),
+      ...(["instalacao_de_desenvolvimento", "desenvolvimento_com_mudancas", "desenvolvimento_fora_da_branch_padrao", "desenvolvimento_sem_upstream", "bun_antigo"] as const).map((motivo) => bloqueioDe(motivo, [])?.explicacao ?? ""),
     ];
     for (const texto of textos) expect(texto).toMatch(/^[A-ZÀ-Ú][^`—]*\.$/);
   });

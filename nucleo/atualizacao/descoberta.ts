@@ -67,8 +67,24 @@ export function deveBuscar(ultima: Conferencia | null, agora: Instante): boolean
   return passou < 0 || passou >= INTERVALO_DAS_CONFERENCIAS_MS;
 }
 
-/** Por que a versão nova não se aplica nesta máquina, mesmo com o botão um dia no painel. */
-export type Impedimento = "instalacao_de_desenvolvimento" | "bun_antigo";
+/**
+ * Por que a pasta de desenvolvimento (com `.git`) não se atualiza pelo `git pull`. `instalacao_de_desenvolvimento`:
+ * o Git não respondeu (não está instalado, ou a pasta não é um repositório que ele lê).
+ */
+export type ImpedimentoDoGit =
+  | "instalacao_de_desenvolvimento"
+  | "desenvolvimento_com_mudancas"
+  | "desenvolvimento_fora_da_branch_padrao"
+  | "desenvolvimento_sem_upstream";
+
+/** Por que a versão nova não se aplica nesta máquina agora. */
+export type Impedimento = ImpedimentoDoGit | "bun_antigo";
+
+/**
+ * Como a pasta se atualiza. `pacote`: a instalação do vendedor, pelo pacote assinado e pelo atualizador.
+ * `git`: a pasta de desenvolvimento, pelo `git pull` e um restart, quando o Git dela está pronto.
+ */
+export type ModoDaPasta = { readonly tipo: "pacote" } | { readonly tipo: "git"; readonly impedimento: ImpedimentoDoGit | null };
 
 /** O que a última conferência diz. O estado que a API entrega junta a ele a atualização em curso (`juntarEstado`). */
 export type EstadoDaDescoberta =
@@ -86,8 +102,8 @@ export type EstadoDaDescoberta =
 export interface InstalacaoAtual {
   readonly instalada: string;
   readonly bun: string;
-  /** A pasta tem `.git`: é de desenvolvimento e nunca se atualiza pelo painel. */
-  readonly desenvolvimento: boolean;
+  /** Com `.git`, a pasta é de desenvolvimento e se atualiza pelo `git pull` só quando o Git dela está pronto. */
+  readonly pasta: ModoDaPasta;
 }
 
 /**
@@ -107,7 +123,8 @@ export function estadoDaAtualizacao(ultima: Conferencia | null, instalacao: Inst
     case "versao_nova": {
       const nova = resultado.publicada;
       if (!versaoMaior(nova.versao, instalada)) return { fase: "em_dia", instalada, conferidaEm: em };
-      const impedimento = instalacao.desenvolvimento ? "instalacao_de_desenvolvimento" : versaoMaior(nova.bunMinimo, instalacao.bun) ? "bun_antigo" : null;
+      const doGit = instalacao.pasta.tipo === "git" ? instalacao.pasta.impedimento : null;
+      const impedimento = doGit ?? (versaoMaior(nova.bunMinimo, instalacao.bun) ? "bun_antigo" : null);
       return { fase: "versao_nova", instalada, conferidaEm: em, nova, impedimento };
     }
   }

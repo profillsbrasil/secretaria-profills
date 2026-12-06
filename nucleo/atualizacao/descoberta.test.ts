@@ -15,7 +15,7 @@ import {
 } from "./index";
 
 const AGORA = "2026-11-14T12:00:00.000Z" as Instante;
-const INSTALACAO = { instalada: "0.1.0", bun: "1.4.4", desenvolvimento: false } as const;
+const INSTALACAO = { instalada: "0.1.0", bun: "1.4.4", pasta: { tipo: "pacote" } } as const;
 const NOVA: VersaoPublicada = { versao: "0.2.0", data: "2026-11-20", bunMinimo: "1.4.4", oQueMuda: ["O painel avisa quando tem versão nova da Secretária."] };
 
 function depois(ms: number): Instante {
@@ -132,9 +132,17 @@ describe("estadoDaAtualizacao: o que a API entrega", () => {
     });
   });
 
-  test("pasta com .git: versao_nova, mas a instalação é de desenvolvimento", () => {
-    const estado = estadoDaAtualizacao({ em: AGORA, resultado: { tipo: "versao_nova", publicada: NOVA } }, { ...INSTALACAO, desenvolvimento: true });
-    expect(estado).toMatchObject({ fase: "versao_nova", impedimento: "instalacao_de_desenvolvimento" });
+  test("pasta com .git pronta para o git pull: versao_nova sem impedimento", () => {
+    const estado = estadoDaAtualizacao({ em: AGORA, resultado: { tipo: "versao_nova", publicada: NOVA } }, { ...INSTALACAO, pasta: { tipo: "git", impedimento: null } });
+    expect(estado).toMatchObject({ fase: "versao_nova", impedimento: null });
+  });
+
+  test("pasta com .git fora das condições: versao_nova com o impedimento do Git, antes do Bun", () => {
+    for (const impedimento of ["instalacao_de_desenvolvimento", "desenvolvimento_com_mudancas", "desenvolvimento_fora_da_branch_padrao", "desenvolvimento_sem_upstream"] as const) {
+      const publicada = { ...NOVA, bunMinimo: "9.0.0" };
+      const estado = estadoDaAtualizacao({ em: AGORA, resultado: { tipo: "versao_nova", publicada } }, { ...INSTALACAO, pasta: { tipo: "git", impedimento } });
+      expect(estado).toMatchObject({ fase: "versao_nova", impedimento });
+    }
   });
 
   test("versão que pede Bun mais novo: versao_nova com bun_antigo", () => {

@@ -1,5 +1,3 @@
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 import {
   INTERVALO_DO_AGENTE_MS,
   buscarVersao,
@@ -19,6 +17,7 @@ import { detalheComoDado, falha, ok, textoExterno, type Instante, type Resultado
 import type { Registro } from "../registro";
 import type { Aplicador } from "./aplicacao";
 import type { Chamador } from "./guarda";
+import type { PastaDaInstalacao } from "./pasta";
 import { respostaJson, type Rota } from "./rotas";
 
 export interface Descoberta {
@@ -30,6 +29,8 @@ export interface Descoberta {
   conferir(): Promise<EstadoDaDescoberta>;
   /** Segundos que o agente ainda espera para pedir outra conferência; 0 quando pode. */
   esperaDoAgenteS(): number;
+  /** Relê o Git da pasta de desenvolvimento, que decide o impedimento. Sem `.git`, não roda nada. */
+  conferirPasta(): Promise<void>;
 }
 
 /** O que o `diagnostico` mostra da atualização: sem o O que muda, que é texto de fora. */
@@ -45,15 +46,15 @@ export function criarDescoberta(deps: {
   readonly registro: Registro;
   readonly fonte: FonteDasVersoes;
   readonly instalada: string;
-  readonly dirRepo: string;
+  readonly pasta: PastaDaInstalacao;
   agora(): Instante;
 }): Descoberta {
-  const instalacao = { instalada: deps.instalada, bun: Bun.version, desenvolvimento: existsSync(join(deps.dirRepo, ".git")) };
+  const instalacao = () => ({ instalada: deps.instalada, bun: Bun.version, pasta: deps.pasta.modo() });
   const ultima = (): Conferencia | null => {
     const linha = lerConferenciaDeVersao(deps.banco);
     return linha === null ? null : lerConferenciaGuardada(linha.em, linha.resultado);
   };
-  const estado = () => estadoDaAtualizacao(ultima(), instalacao);
+  const estado = () => estadoDaAtualizacao(ultima(), instalacao());
 
   let emCurso: Promise<EstadoDaDescoberta> | null = null;
   const conferir = (): Promise<EstadoDaDescoberta> => {
@@ -82,6 +83,9 @@ export function criarDescoberta(deps: {
       const passou = Date.parse(deps.agora()) - Date.parse(anterior.em);
       return passou >= 0 && passou < INTERVALO_DO_AGENTE_MS ? Math.ceil((INTERVALO_DO_AGENTE_MS - passou) / 1000) : 0;
     },
+    async conferirPasta() {
+      await deps.pasta.conferir();
+    },
   };
 }
 
@@ -109,7 +113,7 @@ function cedoDemais(esperaS: number): Resultado<never> {
 }
 
 const SO_O_VENDEDOR_ATUALIZA =
-  "Atualizar a Secretária é decisão do vendedor, no painel. Conte a ele o que muda e que a Secretária fica uns minutos fora do ar enquanto troca de versão.";
+  "A atualização começa sozinha quando o vendedor abre o painel, e o botão Atualizar fica lá como reserva. Conte a ele o que muda e que a Secretária fica uns minutos fora do ar enquanto troca de versão.";
 
 /** O erro do aplicar leva o estado em `atual`; ao agente, com o O que muda citado como dado. */
 function recusaPara(resultado: Resultado<EstadoDaAtualizacao>, chamador: Chamador): Resultado<EstadoDaAtualizacao> {
@@ -127,6 +131,8 @@ export function montarRotasDeAtualizacao(descoberta: Descoberta, aplicador: Apli
       quem: ["painel", "agente"],
       async tratar({ chamador, url }) {
         // A releitura é o painel já aberto atrás de outro bloqueio: abrir o painel é só o carregamento da página.
+        // O Git da pasta de desenvolvimento é lido em toda leitura: ele é local e muda sem o servidor saber.
+        await descoberta.conferirPasta();
         if (chamador === "painel" && url.searchParams.get("releitura") !== "1") await descoberta.aoAbrirOPainel();
         return respostaJson(ok(estadoPara(aplicador.estado(), chamador)), chamador);
       },
@@ -146,8 +152,10 @@ export function montarRotasDeAtualizacao(descoberta: Descoberta, aplicador: Apli
       metodo: "POST",
       caminho: "/api/atualizacao/aplicar",
       quem: ["painel", "agente"],
-      tratar({ req, chamador }) {
+      async tratar({ req, chamador }) {
         if (chamador !== "painel") return respostaJson(falha("so_no_painel", SO_O_VENDEDOR_ATUALIZA), chamador);
+        // O Git é relido antes; o `aplicar` em si não espera nada, e o segundo pedido acha a atualização em curso.
+        await descoberta.conferirPasta();
         return respostaJson(recusaPara(aplicador.aplicar(req.headers.get("cookie")), chamador), chamador);
       },
     },

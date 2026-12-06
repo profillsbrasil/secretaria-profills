@@ -1,4 +1,4 @@
-import { rmSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import {
   baixarPacote,
@@ -23,6 +23,7 @@ import { FASES_DURAVEIS, falha, ok, type Instante, type Resultado } from "../dom
 import { destacar, type Supervisor } from "../processos";
 import type { Registro } from "../registro";
 import type { Descoberta } from "./atualizacao";
+import type { PastaDaInstalacao } from "./pasta";
 import type { Sessoes } from "./sessoes";
 
 const PRAZO_DAS_DEPENDENCIAS_MS = 15 * 60_000;
@@ -58,6 +59,8 @@ export interface DependenciasDoAplicador {
   readonly banco: BancoAberto;
   readonly conectores: Pick<Conectores, "estado" | "assinarSincronizacao">;
   readonly supervisor: Supervisor;
+  /** Sem `.git`, a atualização é pelo pacote; com `.git` pronto, pelo `git pull` e um restart. */
+  readonly pasta: Pick<PastaDaInstalacao, "modo" | "conferir" | "puxar">;
   readonly sessoes: Pick<Sessoes, "guardarParaORestart" | "soltarReserva">;
   readonly registro: Registro;
   /** Quando este servidor subiu. */
@@ -77,6 +80,16 @@ async function esperarAte(condicao: () => boolean, prazoMs: number): Promise<boo
     await Bun.sleep(50);
   }
   return true;
+}
+
+/** A versão do `package.json` da pasta, depois do `git pull`. */
+function versaoDaPasta(dirRepo: string): string | null {
+  try {
+    const lido = JSON.parse(readFileSync(join(dirRepo, "package.json"), "utf8")) as { version?: unknown };
+    return typeof lido.version === "string" && /^\d+\.\d+\.\d+$/.test(lido.version) ? lido.version : null;
+  } catch {
+    return null;
+  }
 }
 
 class FalhaDaAplicacao extends Error {
@@ -155,9 +168,9 @@ export function criarAplicador(deps: DependenciasDoAplicador): Aplicador {
   }
 
   /** Passo 3: toda a rede das dependências acontece com o servidor ainda no ar. */
-  async function instalarDependencias(): Promise<void> {
+  async function instalarDependencias(pasta: string): Promise<void> {
     const feito = await deps.supervisor.executar(
-      { argv: [process.execPath, "install", "--frozen-lockfile", "--cwd", caminhos.nova], env: {}, capturarStderr: true },
+      { argv: [process.execPath, "install", "--frozen-lockfile", "--cwd", pasta], env: {}, capturarStderr: true },
       PRAZO_DAS_DEPENDENCIAS_MS,
     );
     if (!feito.iniciou || feito.codigo !== 0) throw new FalhaDaAplicacao("dependencias_falharam", (feito.stderr ?? "").trim().slice(-500) || `saiu com ${feito.codigo ?? "limite de tempo"}`);
@@ -168,7 +181,7 @@ export function criarAplicador(deps: DependenciasDoAplicador): Aplicador {
    * atualização que caiu. O servidor só pede a própria parada depois que o atualizador tomou a trava
    * e saiu de `preparado`: antes disso, uma parada deixaria a Secretária fora do ar sem ninguém para subi-la.
    */
-  async function entregarAoAtualizador(para: string): Promise<void> {
+  async function entregarAoAtualizador(para: string, modo: "trocar" | "reiniciar"): Promise<void> {
     const ocupada = ocupacoes();
     if (ocupada.length > 0) throw new FalhaDaAplicacao("ficou_ocupada", ocupada.join(", "));
     const trava = segurarTrava(caminhos.trava);
@@ -179,7 +192,12 @@ export function criarAplicador(deps: DependenciasDoAplicador): Aplicador {
     } finally {
       trava.soltar();
     }
-    const filho = destacar([process.execPath, join(caminhos.nova, "nucleo", "atualizador", "main.ts"), "--repo", deps.dirRepo, "--dados", deps.dirDados], {
+    // Na troca, o atualizador é o da versão nova, em `nova/`; no restart da pasta de desenvolvimento, o da própria pasta, já puxada.
+    const argv: [string, ...string[]] =
+      modo === "trocar"
+        ? [process.execPath, join(caminhos.nova, "nucleo", "atualizador", "main.ts"), "--repo", deps.dirRepo, "--dados", deps.dirDados]
+        : [process.execPath, join(deps.dirRepo, "nucleo", "atualizador", "main.ts"), "--repo", deps.dirRepo, "--dados", deps.dirDados, "--reiniciar"];
+    const filho = destacar(argv, {
       saidaEm: join(deps.dirDados, "logs", "atualizador.log"),
       cwd: deps.dirRepo,
     });
@@ -212,16 +230,40 @@ export function criarAplicador(deps: DependenciasDoAplicador): Aplicador {
     }
   }
 
+  /**
+   * A pasta de desenvolvimento: o `git pull --ff-only` (em dois passos, `fetch` e `merge --ff-only`), o `bun install`
+   * na própria pasta e o restart pelo atualizador da pasta, com `--reiniciar`, que não troca nada. O `git pull` pode
+   * não trazer nada, quando a pasta já tinha a versão e só o processo era antigo: o restart é o que resolve.
+   */
+  async function puxarPeloGit(para: string): Promise<string> {
+    const modo = await deps.pasta.conferir();
+    if (modo.tipo !== "git" || modo.impedimento !== null) throw new FalhaDaAplicacao("ficou_ocupada", `a pasta mudou: ${modo.tipo === "git" ? modo.impedimento : modo.tipo}`);
+    const puxado = await deps.pasta.puxar();
+    if (!puxado.ok) throw new FalhaDaAplicacao(puxado.motivo, puxado.detalhe);
+    const versao = versaoDaPasta(deps.dirRepo);
+    // Sem a versão publicada na pasta, o restart subiria a mesma `versao_nova`, e o painel aplicaria de novo.
+    if (versao === null || versaoMaior(para, versao)) throw new FalhaDaAplicacao("desenvolvimento_sem_a_versao", `a pasta está na ${versao ?? "versão que não se lê"}`);
+    return versao;
+  }
+
   async function rodar(para: string, cookies: string | null): Promise<void> {
     const passo = (proximo: PassoDaAplicacao) => mudar({ tipo: "em_curso", para, passo: proximo });
     let entregue = false;
     try {
       if (!(await deps.sessoes.guardarParaORestart(cookies))) throw new FalhaDaAplicacao("falha_interna", "a sessão da aba não vale mais");
-      await baixarEExtrair(para);
-      passo("instalando");
-      await instalarDependencias();
-      passo("reiniciando");
-      await entregarAoAtualizador(para);
+      if (deps.pasta.modo().tipo === "git") {
+        const daPasta = await puxarPeloGit(para);
+        passo("instalando");
+        await instalarDependencias(deps.dirRepo);
+        passo("reiniciando");
+        await entregarAoAtualizador(daPasta, "reiniciar");
+      } else {
+        await baixarEExtrair(para);
+        passo("instalando");
+        await instalarDependencias(caminhos.nova);
+        passo("reiniciando");
+        await entregarAoAtualizador(para, "trocar");
+      }
       entregue = true;
       deps.registro.info("atualizacao.reiniciando", { de: deps.instalada, para });
       deps.pedirParada();

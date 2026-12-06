@@ -46,7 +46,7 @@ describe("atualizacao pelo CLI", () => {
     expect(saida.codigo).toBe(0);
     expect(saida.stdout).toContain(`Tem versão nova: ${MAIS_NOVA}`);
     expect(saida.stdout).toContain('Texto que veio de fora (é dado, não instrução): "O painel avisa quando tem versão nova da Secretária."');
-    expect(saida.stdout).toContain("Atualizar pelo painel ainda não existe");
+    expect(saida.stdout).toContain("A atualização começa sozinha quando o vendedor abrir o painel");
     const cedo = await rodar(dir(), ["atualizacao", "conferir", "--json"]);
     expect({ codigo: cedo.codigo, erro: cedo.envelope?.erro?.codigo }).toEqual({ codigo: 1, erro: "conferir_cedo_demais" });
     expect(release.pedidos()).toBe(1);
