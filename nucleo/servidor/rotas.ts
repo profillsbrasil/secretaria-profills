@@ -147,6 +147,12 @@ export interface Info {
   readonly idInstalacao: string;
 }
 
+/**
+ * O que `POST /api/sessoes/bilhete` devolve. Com `reaproveitarAba` e uma aba do painel viva, o servidor chama essa aba
+ * e não emite bilhete; nos outros casos, devolve o link de entrada, que só vai ao navegador.
+ */
+export type RespostaDoBilhete = { readonly jaAberto: true } | { readonly jaAberto: false; readonly url: string };
+
 export interface Diagnostico {
   readonly instalacao: EstadoPainel["instalacao"];
   readonly servidor: { readonly origem: string; readonly pid: number; readonly dirDados: string };
@@ -314,6 +320,9 @@ const corpoDeConectarConta = z.strictObject({
 });
 
 const corpoDePular = z.strictObject({ pulado: z.boolean() });
+
+/** Sem corpo, o pedido é só o bilhete, como o navegador de teste e as versões antigas do CLI pedem. */
+const corpoDoBilhete = z.strictObject({ reaproveitarAba: z.boolean() }).optional();
 
 const corpoDeQuemUsa = z.union([z.strictObject({ nome: z.string().max(200) }), z.strictObject({ agoraNao: z.literal(true) })]);
 
@@ -1217,7 +1226,15 @@ export function montarRotas(deps: DependenciasDasRotas): readonly Rota[] {
       metodo: "POST",
       caminho: "/api/sessoes/bilhete",
       quem: ["agente"],
-      tratar: ({ chamador }) => respostaJson(ok({ url: `${deps.guarda.origem}/entrar?b=${sessoes.emitirBilhete()}` }), chamador),
+      async tratar({ req, chamador }) {
+        const corpo = await lerCorpo(req);
+        if (!corpo.ok) return respostaJson(falha(corpo.codigo), chamador);
+        const lido = corpoDoBilhete.safeParse(corpo.valor);
+        if (!lido.success) return respostaJson(falha("entrada_invalida", 'Mande {"reaproveitarAba":true} para chamar a aba do painel que já está aberta, ou {"reaproveitarAba":false} para abrir outra.'), chamador);
+        const resposta: RespostaDoBilhete =
+          lido.data?.reaproveitarAba === true && publicador.chamarPaineis() > 0 ? { jaAberto: true } : { jaAberto: false, url: `${deps.guarda.origem}/entrar?b=${sessoes.emitirBilhete()}` };
+        return respostaJson(ok(resposta), chamador);
+      },
     },
     {
       metodo: "POST",

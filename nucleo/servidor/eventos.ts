@@ -30,6 +30,11 @@ export interface Publicador {
   atualizacao(porVisao: { readonly [V in Visao]: unknown }): void;
   /** Corpo do SSE. O primeiro evento é o retrato atual. */
   assinar(visao: Visao): ReadableStream<Uint8Array>;
+  /**
+   * Manda `event: chamar`, sem dado, a cada aba do painel com o canal aberto e devolve quantas o receberam.
+   * O canal do agente não conta. A aba fechada já saiu do conjunto: o Bun cancela o fluxo quando o socket fecha.
+   */
+  chamarPaineis(): number;
   /** Fecha todos os fluxos abertos. Assinatura depois disso já nasce fechada. */
   fechar(): void;
 }
@@ -116,6 +121,16 @@ export function criarPublicador(retrato: () => EstadoPainel, relogio: Relogio = 
           if (meu !== null) fluxos.delete(meu);
         },
       });
+    },
+    chamarPaineis() {
+      if (fechado) return 0;
+      let chamados = 0;
+      for (const fluxo of fluxos) {
+        if (fluxo.visao !== "painel") continue;
+        if (escrever(fluxo.controle, "event: chamar\ndata: {}\n\n")) chamados += 1;
+        else fluxos.delete(fluxo);
+      }
+      return chamados;
     },
     fechar() {
       fechado = true;

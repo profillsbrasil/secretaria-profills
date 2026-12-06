@@ -42,7 +42,7 @@ import { haAtualizacaoPendente, recuperar } from "../atualizador";
 import type { ResultadoDaFonte, Sincronizacao } from "../conectores";
 import { ESTADOS_DA_ESCRITA, TOOLS_DE_ESCRITA, type CartaoVisto, type ResumoDaEscrita, type ToolDeEscrita } from "../escritas";
 import type { ConversaPendente, RevisaoPendente } from "../revisao";
-import { LIMITE_DO_CORPO, VERSAO_DO_NUCLEO, lerPidDoServidor, lerSistema, type AtualizacaoNoDiagnostico, type ContaNoDiagnostico, type Diagnostico, type Info, type ItemIgnorado, type RespostaDaTarefa } from "../servidor";
+import { LIMITE_DO_CORPO, VERSAO_DO_NUCLEO, lerPidDoServidor, lerSistema, type AtualizacaoNoDiagnostico, type ContaNoDiagnostico, type Diagnostico, type Info, type ItemIgnorado, type RespostaDaTarefa, type RespostaDoBilhete } from "../servidor";
 import { ESTADOS_DA_TAREFA, NOMES_DOS_TITULOS_FIXOS, type IdadeDaFonte, type MeuDia, type Tarefa } from "../tarefas";
 import { acharServidor, type ClienteDoServidor } from "./cliente";
 import { destacar, encerrarPid, vivo } from "../processos";
@@ -264,10 +264,20 @@ async function terminarAtualizacaoInterrompida(
 }
 
 /**
+ * `reaproveitar` chama a aba do painel que já está aberta e só abre outra sem aba viva; `nova_aba` abre outra sempre;
+ * `sem_navegador` só sobe o servidor.
+ */
+type ModoDoAbrir = "reaproveitar" | "nova_aba" | "sem_navegador";
+
+/**
  * O link com bilhete vai só para o navegador. Sem navegador, sai só a origem: quem lê a saída do CLI não entra no painel.
+ * `jaAberto` diz que uma aba do painel estava viva: o navegador não foi chamado, e a aba pisca o título.
  * `atualizacaoDesfeita` só vem quando este `abrir` desfez uma atualização que tinha parado no meio.
  */
-type DadosDoAbrir = ({ readonly navegador: true; readonly subiu: boolean } | { readonly navegador: false; readonly subiu: boolean; readonly endereco: string }) & {
+type DadosDoAbrir = (
+  | { readonly navegador: true; readonly subiu: boolean; readonly jaAberto: boolean }
+  | { readonly navegador: false; readonly subiu: boolean; readonly endereco: string }
+) & {
   readonly atualizacaoDesfeita?: AtualizacaoDesfeita;
 };
 
@@ -1160,14 +1170,21 @@ export const COMANDOS: readonly Comando[] = [
     },
     descrever: (dados) => `Servidor no ar em ${dados.origem} (pid ${dados.pid}). Ctrl+C para parar.`,
   }),
-  definir<{ semNavegador: boolean }, DadosDoAbrir>({
+  definir<{ modo: ModoDoAbrir }, DadosDoAbrir>({
     nome: "abrir",
-    uso: "abrir [--sem-navegador]",
-    resumo: "Sobe o servidor se faltar e abre o painel. `--sem-navegador` só sobe o servidor e devolve o endereço, sem link de entrada.",
+    uso: "abrir [--sem-navegador | --nova-aba]",
+    resumo:
+      "Sobe o servidor se faltar e abre o painel. Com uma aba do painel já aberta, não abre outra: a aba pisca o título. `--nova-aba` abre outra mesmo assim. `--sem-navegador` só sobe o servidor e devolve o endereço, sem link de entrada.",
     semServidor: true,
-    interruptores: ["sem-navegador"],
-    interpretar: (args) => (args.posicionais.length === 0 ? certo({ semNavegador: args.opcoes["sem-navegador"] === true }) : errado("`abrir` não leva argumentos.")),
-    async executar({ semNavegador }, ctx) {
+    interruptores: ["sem-navegador", "nova-aba"],
+    interpretar(args) {
+      if (args.posicionais.length > 0) return errado("`abrir` não leva argumentos.");
+      const semNavegador = args.opcoes["sem-navegador"] === true;
+      const novaAba = args.opcoes["nova-aba"] === true;
+      if (semNavegador && novaAba) return errado("Use `--sem-navegador` ou `--nova-aba`, não os dois.");
+      return certo({ modo: semNavegador ? "sem_navegador" : novaAba ? "nova_aba" : "reaproveitar" });
+    },
+    async executar({ modo }, ctx) {
       const ambiente = ctx.ambiente();
       const achado = await acharServidor(ambiente);
       const volta = await terminarAtualizacaoInterrompida(ctx, ambiente, achado);
@@ -1176,21 +1193,23 @@ export const COMANDOS: readonly Comando[] = [
       const servidor = achado.ok ? ok({ cliente: achado.dados, subiu: false }) : await subirServidor(ctx, ambiente);
       if (!servidor.ok) return servidor;
       const { cliente, subiu } = servidor.dados;
-      if (semNavegador) return ok({ navegador: false, subiu, endereco: `${cliente.arquivo.origem}/`, ...desfeita });
-      const bilhete = await cliente.pedir<{ url: string }>("POST", "/api/sessoes/bilhete");
+      if (modo === "sem_navegador") return ok({ navegador: false, subiu, endereco: `${cliente.arquivo.origem}/`, ...desfeita });
+      const bilhete = await cliente.pedir<RespostaDoBilhete>("POST", "/api/sessoes/bilhete", { reaproveitarAba: modo === "reaproveitar" });
       if (!bilhete.ok) return bilhete;
+      if (bilhete.dados.jaAberto) return ok({ navegador: true, subiu, jaAberto: true, ...desfeita });
       const aberto = await abrirNoNavegador(bilhete.dados.url, ambiente.navegador);
       if (!aberto.abriu) return falha("navegador_nao_abriu", `O navegador não abriu: ${aberto.motivo}.`);
-      return ok({ navegador: true, subiu, ...desfeita });
+      return ok({ navegador: true, subiu, jaAberto: false, ...desfeita });
     },
     descrever(dados) {
       const desfeita =
         dados.atualizacaoDesfeita === undefined
           ? ""
           : `Uma atualização da Secretária parou no meio e foi desfeita: ela segue na versão ${dados.atualizacaoDesfeita.de ?? "anterior"}. Avise o vendedor.\n`;
-      return dados.navegador
-        ? `${desfeita}Abri o painel no navegador do vendedor. Se a janela não abriu, peça a ele que rode \`bun secretaria abrir\` no terminal dele.`
-        : `${desfeita}O servidor está de pé em ${dados.endereco}. O vendedor entra no painel rodando \`bun secretaria abrir\` no terminal dele.`;
+      if (!dados.navegador) return `${desfeita}O servidor está de pé em ${dados.endereco}. O vendedor entra no painel rodando \`bun secretaria abrir\` no terminal dele.`;
+      return dados.jaAberto
+        ? `${desfeita}O painel já estava aberto no navegador do vendedor: não abri outra aba, e o título da aba dele pisca para ele achar. Se ele quiser outra aba, rode \`bun secretaria abrir --nova-aba\`.`
+        : `${desfeita}Abri o painel no navegador do vendedor. Se a janela não abriu, peça a ele que rode \`bun secretaria abrir\` no terminal dele.`;
     },
   }),
   definir<{ forcar: boolean }, { parado: true; forcado: boolean }>({

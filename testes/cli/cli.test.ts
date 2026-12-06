@@ -411,7 +411,7 @@ describe("CLI cuida da vida do servidor", () => {
     try {
       const emJson = await rodar(dir, ["abrir", "--json"]);
       expect(emJson.codigo).toBe(0);
-      expect(emJson.envelope?.dados).toEqual({ navegador: true, subiu: true });
+      expect(emJson.envelope?.dados).toEqual({ navegador: true, subiu: true, jaAberto: false });
       const origem = lerArquivoDoServidor(caminhosDosDados(pasta.ambiente()).servidor)?.origem ?? "sem servidor";
       expect(await chegou).toMatch(new RegExp(`^${origem}/entrar\\?b=[A-Za-z0-9_-]{43}$`));
       const emTexto = await rodar(dir, ["abrir"]);
@@ -595,7 +595,7 @@ describe("CLI com o servidor preso", () => {
     pasta = prepararPasta();
     const pid = await prender(pasta.bancada.dirDados);
     const jaRodando: ErroOperacao = { codigo: "servidor_ja_rodando", mensagem: "Já existe um servidor.", acao: "Rode `bun secretaria abrir`." };
-    const resultado = await abrir?.executar({ semNavegador: true }, contexto({ argv: saiCom(jaRodando), prazoMs: 4_000 }), null);
+    const resultado = await abrir?.executar({ modo: "sem_navegador" }, contexto({ argv: saiCom(jaRodando), prazoMs: 4_000 }), null);
     expect(resultado).toMatchObject({ ok: false, erro: { codigo: "servidor_preso" } });
     expect(resultado?.ok === false && paraOLeitor(resultado.erro, "agente").acao).toContain("bun secretaria parar --forcar");
     expect(vivo(pid)).toBe(true);
@@ -605,7 +605,7 @@ describe("CLI com o servidor preso", () => {
     pasta = prepararPasta();
     const dir = pasta.bancada.dirDados;
     const jaRodando: ErroOperacao = { codigo: "servidor_ja_rodando", mensagem: "Já existe um servidor.", acao: "Rode `bun secretaria abrir`." };
-    const abrindo = abrir?.executar({ semNavegador: true }, contexto({ argv: saiCom(jaRodando), prazoMs: 15_000 }), null);
+    const abrindo = abrir?.executar({ modo: "sem_navegador" }, contexto({ argv: saiCom(jaRodando), prazoMs: 15_000 }), null);
     const ganhou = await subirEmProcesso(dir);
     try {
       expect(await abrindo).toEqual({ ok: true, dados: { navegador: false, subiu: false, endereco: `${ganhou.origem}/` } });
@@ -619,7 +619,7 @@ describe("CLI com o servidor preso", () => {
     pasta = prepararPasta();
     const anotado = join(pasta.bancada.dirFalso, "pid-do-mudo");
     const mudo = `require("node:fs").writeFileSync(${JSON.stringify(anotado)}, String(process.pid)); setInterval(() => {}, 1000);`;
-    const resultado = await abrir?.executar({ semNavegador: true }, contexto({ argv: [process.execPath, "-e", mudo], prazoMs: 4_000 }), null);
+    const resultado = await abrir?.executar({ modo: "sem_navegador" }, contexto({ argv: [process.execPath, "-e", mudo], prazoMs: 4_000 }), null);
     try {
       expect(resultado).toMatchObject({ ok: false, erro: { codigo: "interno" } });
       expect(resultado?.ok === false && resultado.erro.mensagem).toContain("foi encerrado");
@@ -632,7 +632,7 @@ describe("CLI com o servidor preso", () => {
   test("abrir repassa o erro com que o servidor saiu no boot", async () => {
     pasta = prepararPasta();
     const erro: ErroOperacao = { codigo: "cofre_indisponivel", mensagem: "O cofre de senhas do sistema não respondeu.", acao: "Desbloqueie o chaveiro." };
-    const resultado = await abrir?.executar({ semNavegador: true }, contexto({ argv: saiCom(erro), prazoMs: 5_000 }), null);
+    const resultado = await abrir?.executar({ modo: "sem_navegador" }, contexto({ argv: saiCom(erro), prazoMs: 5_000 }), null);
     expect(resultado).toEqual({ ok: false, erro });
   });
 });

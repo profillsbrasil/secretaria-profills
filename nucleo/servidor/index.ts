@@ -30,7 +30,7 @@ export type { FonteDasVersoes } from "../atualizacao";
 export type { AtualizacaoNoDiagnostico } from "./atualizacao";
 export { LIMITE_DO_CORPO } from "./guarda";
 export { INTERVALO_MINIMO_MS, criarPublicador, type Relogio } from "./eventos";
-export type { ContaNoDiagnostico, Diagnostico, EstadoDoBackup, Info, ItemIgnorado, RespostaDaTarefa } from "./rotas";
+export type { ContaNoDiagnostico, Diagnostico, EstadoDoBackup, Info, ItemIgnorado, RespostaDaTarefa, RespostaDoBilhete } from "./rotas";
 
 export const VERSAO_DO_NUCLEO: string = pacote.version;
 

@@ -98,6 +98,53 @@ describe("SSE", () => {
   });
 });
 
+describe("chamar as abas do painel", () => {
+  const retrato = (): EstadoPainel =>
+    montarEstadoPainel({ id: "i", versaoNucleo: "0", criadaEm: instante(new Date(0)) }, { whatsapp: { fase: "desconectado" }, crm: { fase: "desconectado" }, email: { pulado: false, contas: [] } });
+
+  function ler(fluxo: ReadableStream<Uint8Array>) {
+    const leitor = fluxo.getReader();
+    const lidos: string[] = [];
+    void (async () => {
+      for (;;) {
+        const { value, done } = await leitor.read().catch(() => ({ value: undefined, done: true as const }));
+        if (done) return;
+        lidos.push(new TextDecoder().decode(value));
+      }
+    })();
+    return { leitor, chamadas: async () => (await Bun.sleep(0), lidos.filter((texto) => texto.startsWith("event: chamar"))) };
+  }
+
+  test("conta e chama só as abas do painel: o canal do agente não é aba", async () => {
+    const publicador = criarPublicador(retrato, relogioDeMentira());
+    const abas = [ler(publicador.assinar("painel")), ler(publicador.assinar("painel"))];
+    const agente = ler(publicador.assinar("agente"));
+    expect(publicador.chamarPaineis()).toBe(2);
+    for (const aba of abas) expect(await aba.chamadas()).toEqual(["event: chamar\ndata: {}\n\n"]);
+    expect(await agente.chamadas()).toEqual([]);
+    publicador.fechar();
+  });
+
+  test("a aba que fechou o canal já não conta na chamada seguinte", async () => {
+    const publicador = criarPublicador(retrato, relogioDeMentira());
+    const [fica, fecha] = [ler(publicador.assinar("painel")), ler(publicador.assinar("painel"))];
+    await fecha.leitor.cancel();
+    expect(publicador.chamarPaineis()).toBe(1);
+    expect(await fica.chamadas()).toHaveLength(1);
+    await fica.leitor.cancel();
+    expect(publicador.chamarPaineis()).toBe(0);
+    publicador.fechar();
+  });
+
+  test("sem aba, ou com o publicador fechado, ninguém é chamado", () => {
+    const publicador = criarPublicador(retrato, relogioDeMentira());
+    expect(publicador.chamarPaineis()).toBe(0);
+    ler(publicador.assinar("painel"));
+    publicador.fechar();
+    expect(publicador.chamarPaineis()).toBe(0);
+  });
+});
+
 describe("vida do servidor", () => {
   test("segunda instância na mesma pasta de dados falha com BancoEmUso e a primeira segue no ar", async () => {
     const p = (palco = await subirPalco());
