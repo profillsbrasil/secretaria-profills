@@ -84,6 +84,31 @@ export const ROTULOS_DAS_ACOES: { readonly [A in Acao]: string } = {
 
 type SaidaDoProblema = readonly [Acao, ...Acao[]];
 
+/**
+ * O conserto que passa pelo agente ou por instalar algo. O vendedor não tem prática com computador:
+ * o painel mostra o passo, "Mande esta mensagem para o seu agente:", a mensagem pronta com o botão
+ * Copiar mensagem, e o que fazer depois. A mensagem é texto fixo do núcleo: nunca leva dado de
+ * cliente, texto de fora, caminho de pasta, segredo nem código de erro.
+ * `testes/conferencias/pedido-ao-agente.test.ts` cobra a regra e reprova aviso que manda falar com
+ * o agente ou instalar algo sem o pedido.
+ */
+export interface PedidoAoAgente {
+  /** O passo, literal, numa frase: "Instale o programa do WhatsApp." */
+  readonly passo: string;
+  /** A mensagem pronta que o vendedor copia e cola na conversa com o agente. */
+  readonly mensagem: string;
+  /** O que o vendedor faz quando o agente terminar, ou `null` quando não sobra nada para ele. */
+  readonly depois: string | null;
+}
+
+/** O rótulo que vem antes da mensagem pronta, no painel e nas páginas simples do servidor. */
+export const ROTULO_DO_PEDIDO_AO_AGENTE = "Mande esta mensagem para o seu agente:";
+
+/** O pedido como linhas de texto, para quem não desenha o bloco com Copiar mensagem (as páginas simples). */
+export function linhasDoPedido(pedido: PedidoAoAgente): string[] {
+  return [pedido.passo, ROTULO_DO_PEDIDO_AO_AGENTE, pedido.mensagem, ...(pedido.depois === null ? [] : [pedido.depois])];
+}
+
 interface DefinicaoDeProblema {
   readonly conector: IdConector;
   /** Nunca vazia: o tipo impede declarar um problema sem saída. */
@@ -91,6 +116,10 @@ interface DefinicaoDeProblema {
   readonly mensagem: string;
   /** Próximo passo em uma frase, para o vendedor ou o agente. */
   readonly acao: string;
+  /** Próximo passo para o agente, que lê no CLI. Sem ele, o agente recebe o texto do vendedor. */
+  readonly acaoDoAgente?: string;
+  /** Obrigatório em toda linha: `null` quando o vendedor resolve sozinho, no painel. */
+  readonly pedidoAoAgente: PedidoAoAgente | null;
 }
 
 /** Tabela única de problemas. Toda situação de atenção tem pelo menos uma ação de saída. */
@@ -100,84 +129,104 @@ export const PROBLEMAS = {
     saida: ["conectar"],
     mensagem: "O WhatsApp desconectou a Secretária do seu celular.",
     acao: "Clique em Conectar e leia o QR de novo.",
+    pedidoAoAgente: null,
   },
   whatsapp_passkey_exigida: {
     conector: "whatsapp",
     saida: ["conectar"],
     mensagem: "O WhatsApp pediu uma chave de acesso que a Secretária não consegue usar.",
     acao: "Clique em Conectar e tente parear pelo código do telefone.",
+    pedidoAoAgente: null,
   },
   whatsapp_binario_ausente: {
     conector: "whatsapp",
     saida: ["testar"],
     mensagem: "O programa do WhatsApp não está instalado nesta máquina.",
-    acao: "Rode a instalação de novo e clique em Testar.",
+    acao: "Peça ao seu agente para instalar o programa do WhatsApp e depois clique em Testar.",
+    acaoDoAgente:
+      "Rode `bun secretaria instalar`, que instala o programa do WhatsApp, e confira em `bun secretaria diagnostico` que o wacli existe. Depois peça ao vendedor para clicar em Testar no cartão do WhatsApp.",
+    pedidoAoAgente: {
+      passo: "Instale o programa do WhatsApp.",
+      mensagem: "Instale de novo a Secretária Profills nesta máquina: o programa do WhatsApp está faltando. Quando terminar, me avise para eu clicar em Testar no painel.",
+      depois: "Quando o agente terminar, clique em Testar.",
+    },
   },
   whatsapp_espelho_caindo: {
     conector: "whatsapp",
     saida: ["testar", "desconectar"],
     mensagem: "A cópia das conversas caiu várias vezes seguidas.",
     acao: "Confira a internet e clique em Testar.",
+    pedidoAoAgente: null,
   },
   whatsapp_limite_do_banco: {
     conector: "whatsapp",
     saida: ["testar", "desconectar"],
     mensagem: "A cópia das conversas chegou ao tamanho máximo.",
-    acao: "Libere espaço e clique em Testar, ou desconecte o WhatsApp.",
+    acao: "Clique em Desconectar e conecte o WhatsApp de novo, lendo o QR. A Secretária apaga a cópia cheia e começa outra.",
+    pedidoAoAgente: null,
   },
   crm_app_nao_liberado: {
     conector: "crm",
     saida: ["conectar"],
     mensagem: "O CRM ainda não liberou a Secretária.",
     acao: "Peça ao administrador do CRM para liberar o aplicativo e clique em Conectar de novo.",
+    pedidoAoAgente: null,
   },
   crm_acesso_negado: {
     conector: "crm",
     saida: ["conectar"],
     mensagem: "O acesso ao CRM foi negado no login.",
     acao: "Clique em Conectar e autorize a Secretária na tela do CRM.",
+    pedidoAoAgente: null,
   },
   crm_retorno_invalido: {
     conector: "crm",
     saida: ["conectar"],
     mensagem: "O retorno do login do CRM não pôde ser conferido.",
     acao: "Clique em Conectar e faça o login de novo.",
+    pedidoAoAgente: null,
   },
   crm_conexao_vencida: {
     conector: "crm",
     saida: ["conectar"],
     mensagem: "A conexão com o CRM venceu.",
     acao: "Clique em Conectar e faça o login de novo.",
+    pedidoAoAgente: null,
   },
   crm_inacessivel: {
     conector: "crm",
     saida: ["conectar", "desconectar"],
     mensagem: "O CRM não respondeu.",
     acao: "Confira a internet e clique em Conectar de novo.",
+    pedidoAoAgente: null,
   },
   email_senha_recusada: {
     conector: "email",
     saida: ["conectar"],
     mensagem: "O servidor de e-mail recusou a senha.",
     acao: "Clique em Conectar e digite a senha de novo.",
+    pedidoAoAgente: null,
   },
   email_servidor_inacessivel: {
     conector: "email",
     saida: ["conectar"],
     mensagem: "A Secretária não conseguiu falar com o servidor deste e-mail.",
     acao: "Confira a internet desta máquina. Não clique em Conectar várias vezes seguidas: o provedor pode bloquear o endereço de internet do escritório. Quando a conta mostra a hora da próxima tentativa, Conectar volta nessa hora.",
+    pedidoAoAgente: null,
   },
   email_certificado_invalido: {
     conector: "email",
     saida: ["conectar"],
     mensagem: "O certificado do servidor de e-mail não é válido.",
     acao: "Confira o endereço do servidor e clique em Conectar.",
+    pedidoAoAgente: null,
   },
   email_gmail_senha_de_app: {
     conector: "email",
     saida: ["conectar"],
     mensagem: "O Gmail recusou a senha. Ele só aceita uma senha de app, não a senha da conta Google.",
     acao: "Ative a verificação em duas etapas, crie uma senha de app em https://myaccount.google.com/apppasswords e clique em Conectar com ela.",
+    pedidoAoAgente: null,
   },
 } as const satisfies Record<string, DefinicaoDeProblema>;
 

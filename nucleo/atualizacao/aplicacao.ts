@@ -32,14 +32,27 @@ export type Ocupacao = "gravando_no_crm" | "sincronizando" | "whatsapp_conectand
 
 export type MotivoDoBloqueio = Impedimento | Ocupacao;
 
+/**
+ * O mesmo `PedidoAoAgente` de `nucleo/dominio`, repetido aqui porque este módulo vai no instalador
+ * embutido e não importa o resto do núcleo. `testes/conferencias/pedido-ao-agente.test.ts` cobra que
+ * os dois sejam o mesmo tipo.
+ */
+export interface PedidoAoAgente {
+  readonly passo: string;
+  readonly mensagem: string;
+  readonly depois: string | null;
+}
+
 export interface Bloqueio {
   readonly motivo: MotivoDoBloqueio;
   readonly explicacao: string;
+  /** O conserto pelo agente, de `PEDIDO_AO_AGENTE_DO_BLOQUEIO`. Só vem quando o motivo tem pedido. */
+  readonly pedidoAoAgente?: PedidoAoAgente;
 }
 
 const EXPLICACAO_DO_BLOQUEIO: { readonly [M in MotivoDoBloqueio]: string } = {
-  instalacao_de_desenvolvimento: "Esta pasta é de desenvolvimento e não se atualiza pelo painel. Peça ao seu agente para instalar a Secretária de novo pelo instalador.",
-  bun_antigo: "Esta versão pede uma atualização do instalador. Peça ao seu agente.",
+  instalacao_de_desenvolvimento: "Esta pasta é de desenvolvimento e não se atualiza pelo painel.",
+  bun_antigo: "Esta versão pede uma versão mais nova do instalador.",
   gravando_no_crm: "A Secretária está gravando um cartão no CRM. Atualize depois que a gravação terminar.",
   sincronizando: "A Secretária está lendo o CRM, o WhatsApp e o e-mail. Atualize depois que a leitura terminar.",
   whatsapp_conectando: "O WhatsApp está no meio da conexão. Termine ou cancele a conexão e depois atualize.",
@@ -55,7 +68,7 @@ export const EXPLICACAO_DA_FALHA: { readonly [M in MotivoDaFalha]: string } = {
   dependencias_falharam: "Não deu para preparar a versão nova. Confira a internet e tente de novo.",
   ficou_ocupada: "Algo começou na Secretária durante o download. Tente de novo quando terminar.",
   atualizador_nao_comecou: "A troca de versão não começou. Tente de novo.",
-  falha_interna: "Algo falhou dentro da Secretária. Tente de novo e, se continuar, peça ajuda ao seu agente.",
+  falha_interna: "Algo falhou dentro da Secretária.",
   banco_em_uso: "Outro programa estava usando os dados da Secretária. Feche o que estiver aberto e tente de novo.",
   versao_nova_invalida: "A versão nova veio incompleta.",
   copia_falhou: "Não deu para guardar a cópia dos seus dados antes da troca. Confira se o disco tem espaço livre.",
@@ -63,6 +76,49 @@ export const EXPLICACAO_DA_FALHA: { readonly [M in MotivoDaFalha]: string } = {
   instalar_falhou: "A preparação da versão nova falhou.",
   servidor_nao_subiu: "A versão nova não abriu.",
   interrompida: "A atualização parou no meio, e a Secretária voltou para a versão de antes.",
+};
+
+/**
+ * O pedido ao agente de cada bloqueio e de cada falha, ou `null` quando o vendedor resolve sozinho
+ * (Tentar de novo, esperar, fechar o que está aberto). O painel acha o pedido pelo `motivo`.
+ */
+export const PEDIDO_AO_AGENTE_DO_BLOQUEIO: { readonly [M in MotivoDoBloqueio]: PedidoAoAgente | null } = {
+  instalacao_de_desenvolvimento: {
+    passo: "Instale a Secretária pelo instalador.",
+    mensagem: "Instale a Secretária Profills nesta máquina pelo instalador: a pasta de agora é de desenvolvimento e não se atualiza pelo painel.",
+    depois: "Quando o agente terminar, abra o painel que ele abrir e clique em Atualizar.",
+  },
+  bun_antigo: {
+    passo: "Instale a Secretária de novo pelo instalador.",
+    mensagem: "Instale de novo a Secretária Profills nesta máquina pelo instalador: a versão nova pede uma versão mais nova do instalador.",
+    depois: "Quando o agente terminar, clique em Atualizar.",
+  },
+  gravando_no_crm: null,
+  sincronizando: null,
+  whatsapp_conectando: null,
+  crm_conectando: null,
+  email_testando: null,
+};
+
+export const PEDIDO_AO_AGENTE_DA_FALHA: { readonly [M in MotivoDaFalha]: PedidoAoAgente | null } = {
+  versao_mudou: null,
+  sem_internet: null,
+  pacote_recusado: null,
+  dependencias_falharam: null,
+  ficou_ocupada: null,
+  atualizador_nao_comecou: null,
+  falha_interna: {
+    passo: "Clique em Tentar de novo. Se continuar, peça ajuda ao seu agente.",
+    mensagem: "A Secretária Profills não conseguiu se atualizar: algo falhou dentro dela. Veja o diagnóstico da Secretária e me ajude a pedir ajuda.",
+    depois: null,
+  },
+  banco_em_uso: null,
+  versao_nova_invalida: null,
+  copia_falhou: null,
+  troca_falhou: null,
+  instalar_falhou: null,
+  servidor_nao_subiu: null,
+  interrompida: null,
 };
 
 /**
@@ -89,15 +145,21 @@ export type EstadoDaAtualizacao =
       readonly para: string | null;
       readonly motivo: MotivoDaFalha;
       readonly explicacao: string;
+      /** O conserto pelo agente, de `PEDIDO_AO_AGENTE_DA_FALHA`. Só vem quando o motivo tem pedido. */
+      readonly pedidoAoAgente?: PedidoAoAgente;
       readonly em: Instante;
       /** A versão que ainda dá para aplicar, para o Tentar de novo. Sem ela, o estado é o da descoberta. */
       readonly nova: VersaoPublicada;
       readonly bloqueio: Bloqueio | null;
     };
 
+function comPedido(pedido: PedidoAoAgente | null): { readonly pedidoAoAgente?: PedidoAoAgente } {
+  return pedido === null ? {} : { pedidoAoAgente: pedido };
+}
+
 export function bloqueioDe(impedimento: Impedimento | null, ocupacoes: readonly Ocupacao[]): Bloqueio | null {
   const motivo = impedimento ?? ocupacoes[0] ?? null;
-  return motivo === null ? null : { motivo, explicacao: EXPLICACAO_DO_BLOQUEIO[motivo] };
+  return motivo === null ? null : { motivo, explicacao: EXPLICACAO_DO_BLOQUEIO[motivo], ...comPedido(PEDIDO_AO_AGENTE_DO_BLOQUEIO[motivo]) };
 }
 
 export function juntarEstado(descoberta: EstadoDaDescoberta, aplicacao: Aplicacao, ocupacoes: readonly Ocupacao[]): EstadoDaAtualizacao {
@@ -111,7 +173,7 @@ export function juntarEstado(descoberta: EstadoDaDescoberta, aplicacao: Aplicaca
       // Uma conferência que deixa de trazer a versão nova apaga o aviso: não há o que tentar de novo.
       if (versaoNova === null) break;
       const { para, motivo, em } = aplicacao;
-      return { fase: "falhou", instalada, para, motivo, explicacao: EXPLICACAO_DA_FALHA[motivo], em, nova: versaoNova.nova, bloqueio };
+      return { fase: "falhou", instalada, para, motivo, explicacao: EXPLICACAO_DA_FALHA[motivo], ...comPedido(PEDIDO_AO_AGENTE_DA_FALHA[motivo]), em, nova: versaoNova.nova, bloqueio };
     }
     case "concluida":
       if (versaoNova === null) return { fase: "atualizado", instalada, de: aplicacao.de, nucleoMudado: aplicacao.nucleoMudado, em: aplicacao.em };
