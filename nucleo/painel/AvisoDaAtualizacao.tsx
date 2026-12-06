@@ -69,6 +69,11 @@ export function useAtualizacao(conexao: Conexao): ControleDaAtualizacao {
     } else if (conexao.canal === "aberto") void ler(true);
   }, [mudou, ler]);
 
+  // O `abrir` que acha esta aba viva não carrega página nenhuma: a chamada vale como a abertura do painel.
+  useEffect(() => {
+    if (conexao.chamadas > 0) void ler(false);
+  }, [conexao.chamadas, ler]);
+
   useEffect(() => {
     if (conexao.atualizacao !== null) receber(conexao.atualizacao);
   }, [conexao.atualizacao, receber]);
