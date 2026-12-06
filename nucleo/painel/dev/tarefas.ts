@@ -92,7 +92,8 @@ export function criarLoja(fixture: FixtureDeTarefas, agora: () => Date = () => n
     meuDia: (conectores, leituras, ignorados, conversas = SEM_CONVERSAS) => {
       const ctx = contexto("painel");
       const todas = [...tarefas.values()];
-      const comTratadas = { ...conversas, tratadas: conversasTratadas(todas, "whatsapp") };
+      // As da cena (a conversa da tarefa concluída de `conversas.ts`) somam às que o painel concluir aqui.
+      const comTratadas = { ...conversas, tratadas: new Map([...(conversas.tratadas ?? []), ...conversasTratadas(todas, "whatsapp")]) };
       return montarMeuDia(todas.filter((t) => t.estado === "aberta"), conectores, ctx.agora, ctx.hoje, leituras, ignorados, comTratadas);
     },
     listar: (estado) => ({ tarefas: ordenar([...tarefas.values()].filter((t) => t.estado === estado)) }),

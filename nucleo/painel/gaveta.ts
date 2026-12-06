@@ -1,4 +1,5 @@
-import type { CanalDeVinculo } from "../dominio";
+import type { CanalDeVinculo, DuvidaDeCliente } from "../dominio";
+import { chaveDaDuvida } from "./conversas";
 import type { ItemDoDia } from "./meu-dia";
 
 /**
@@ -31,9 +32,20 @@ export function gavetaDoItem(item: ItemDoDia): GavetaDoDia | null {
       const { conversa } = item;
       return conversa.canal === "email" ? { tipo: "email", canal: "email", chave: conversa.id } : { tipo: "conversa", canal: "whatsapp", chave: conversa.telefone };
     }
+    case "duvida":
+      return gavetaDaDuvida(item.duvida);
     default:
       return null;
   }
+}
+
+/**
+ * A gaveta de um contato de Qual cliente?: a mesma de Ver conversa e de Ver e-mail, pela chave da conversa. A de
+ * Responder e a de Esperando cliente abrem a gaveta do bloco; a de fora, a da própria linha. Sem conversa
+ * guardada, a do e-mail vai pelo endereço.
+ */
+export function gavetaDaDuvida(duvida: DuvidaDeCliente): GavetaDaConversa {
+  return duvida.canal === "whatsapp" ? { tipo: "conversa", canal: "whatsapp", chave: duvida.telefone } : { tipo: "email", canal: "email", chave: chaveDaDuvida(duvida) };
 }
 
 export function mesmaGaveta(a: GavetaDoDia, b: GavetaDoDia): boolean {

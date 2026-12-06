@@ -3,6 +3,7 @@ import {
   conversaNoMeuDia,
   conversasIgnoradasPeloAgente,
   decidirIgnorar,
+  listarDuvidas,
   listarNaoClientes,
   montarBlocosDeConversas,
   textoExterno,
@@ -366,6 +367,59 @@ describe("blocos com e-mail", () => {
     expect(conversasIgnoradasPeloAgente([ignorada], "email")).toEqual([{ tipo: "conversa", canal: "email", id: ignorada.id, nome: textoExterno("x"), codigo: null, motivo: "pediu para esperar", ate: "2026-11-20" as Dia }]);
   });
 
+  test("Qual cliente? leva o endereço ambíguo pela conversa mais à vista: a de Responder, mesmo mais antiga que outra do mesmo remetente", () => {
+    const outraConversa: ConversaDeEmail = { ...conversa(9, "2026-11-13T09:00:00Z"), situacao: { tipo: "nada", de_fora: { ...(conversa(3, "2026-11-13T09:00:00Z").situacao as Extract<SituacaoDoEmail, { tipo: "responder" }>) } }, id: "e-0000000000000099" };
+    const lista = listarDuvidas(comEmail({ conversas: [conversa(3, "2026-11-13T03:00:00Z"), outraConversa], vinculos: vinculos(vinculoDeEmail(3, "ambiguo"), vinculoDeEmail(1, "auto")) }));
+    expect<unknown>(lista).toEqual([
+      {
+        canal: "email",
+        endereco: endereco(3),
+        nome_do_remetente: "Nome 3",
+        id: conversa(3, "x").id,
+        conta: { id: CONTA, rotulo: "Profills" },
+        ultimo_email: "entrada-1-3",
+        em_quarentena: false,
+        vinculo: "ambiguo",
+        cliente: null,
+        candidatos: [cliente(3)],
+        motivo_da_duvida: "sem_prova_do_email",
+        onde: { tipo: "responder" },
+        ultima_em: "2026-11-13T03:00:00Z",
+      },
+    ]);
+  });
+
+  test("Qual cliente? do e-mail: fora dos blocos diz onde a conversa está; sem conversa numa conta conectada, antiga ou não lida", () => {
+    const nada: ConversaDeEmail = { ...conversa(4, "2026-11-10T10:00:00Z"), situacao: { tipo: "nada", de_fora: conversa(4, "2026-11-10T10:00:00Z").situacao as Extract<SituacaoDoEmail, { tipo: "responder" }> } };
+    const ignorada = conversa(5, "2026-11-12T10:00:00Z");
+    const daDesconectada = conversa(6, "2026-11-13T10:00:00Z", {}, OUTRA);
+    const casos = comEmail({
+      contas: [...contas, { id: OUTRA, rotulo: "Pessoal", conectada: false }],
+      conversas: [nada, ignorada, daDesconectada],
+      vinculos: vinculos(vinculoDeEmail(4, "ambiguo"), vinculoDeEmail(5, "ambiguo"), vinculoDeEmail(6, "ambiguo"), vinculoDeEmail(7, "ambiguo")),
+      ignoradas: [{ tipo: "conversa", id: ignorada.id, nome: textoExterno("x"), quem: "vendedor", motivo: null, ate: "2026-11-20" as Dia }],
+    });
+    const onde = (lista: ReturnType<typeof listarDuvidas>) => lista.map((d) => [d.canal === "email" && d.endereco, d.onde, d.canal === "email" && d.id]);
+    expect<unknown>(onde(listarDuvidas(casos))).toEqual([
+      [endereco(5), { tipo: "ignorada", ate: "2026-11-20" }, ignorada.id],
+      [endereco(4), { tipo: "nada" }, nada.id],
+      [endereco(6), { tipo: "antiga" }, null],
+      [endereco(7), { tipo: "antiga" }, null],
+    ]);
+    // Sem conta conectada já lida, a Secretária não sabe se a conversa é antiga.
+    expect<unknown>(onde(listarDuvidas({ ...casos, email: { ...casos.email!, lidoEm: new Map() } })).map(([, lugar]) => lugar)).toEqual([{ tipo: "ignorada", ate: "2026-11-20" }, { tipo: "nada" }, { tipo: "nao_lida" }, { tipo: "nao_lida" }]);
+  });
+
+  test("Qual cliente? junta os dois canais, da conversa mais recente para a mais antiga, as não guardadas no fim", () => {
+    const lista = listarDuvidas(
+      comEmail(
+        { conversas: [conversa(3, "2026-11-12T10:00:00Z")], vinculos: vinculos(vinculoDeEmail(3, "ambiguo"), vinculoDeEmail(8, "ambiguo")) },
+        { leitura: { lidoEm: LIDO, itens: [responder(1, "2026-11-11T10:00:00Z"), esperando(2, "2026-11-13T10:00:00Z")], cortado: false }, vinculos: vinculos(ambiguo(1), ambiguo(2), ambiguo(9)) },
+      ),
+    );
+    expect(lista.map((d) => (d.canal === "email" ? d.endereco : d.telefone))).toEqual([telefone(2), endereco(3), telefone(1), telefone(9), endereco(8)]);
+  });
+
   test("nao_clientes lista endereços e números juntos, do mais novo para o mais antigo, sem depender das contas nem do WhatsApp", () => {
     const doEmail: VinculoDeContato = { canal: "email", chave: endereco(1), conferidoEm: LIDO, estado: "nao_cliente", decididoEm: "2026-11-13T13:00:00.000Z" as Instante, motivo: "sem_prova_do_email", candidatos: [cliente(1)] };
     const doWhatsapp = naoCliente(3, "2026-11-13T14:00:00.000Z" as Instante);
@@ -374,5 +428,60 @@ describe("blocos com e-mail", () => {
       { canal: "whatsapp", telefone: telefone(3), nome_no_whatsapp: null, decidido_em: "2026-11-13T14:00:00.000Z" },
       { canal: "email", endereco: endereco(1), decidido_em: "2026-11-13T13:00:00.000Z" },
     ]);
+  });
+});
+
+describe("Qual cliente?: as conversas do WhatsApp sem cliente escolhido", () => {
+  const nada = (n: number, ultima: string): ConversaLida => ({ ...responder(n, ultima), situacao: { tipo: "nada" } });
+
+  test("entra todo número ambíguo, no bloco ou fora dele; auto, confirmado, não cliente, sem cliente e conversa sem vínculo, não", () => {
+    const lista = listarDuvidas(dados([responder(1, "2026-11-13T10:00:00Z"), responder(2, "2026-11-13T09:00:00Z"), nada(3, "2026-11-12T10:00:00Z"), nada(4, "2026-11-11T10:00:00Z"), nada(5, "2026-11-10T10:00:00Z"), nada(6, "2026-11-09T10:00:00Z"), nada(7, "2026-11-08T10:00:00Z")], [ambiguo(1), auto(2), ambiguo(3), confirmado(4), naoCliente(5), semCliente(6)]));
+    expect(lista.map((d) => (d.canal === "whatsapp" ? d.telefone : d.endereco))).toEqual([telefone(1), telefone(3)]);
+    expect<unknown>(lista[1]).toEqual({
+      canal: "whatsapp",
+      telefone: telefone(3),
+      conversa: `${telefone(3).slice(1)}@s.whatsapp.net`,
+      nome_no_whatsapp: "Nome 3",
+      vinculo: "ambiguo",
+      cliente: null,
+      candidatos: [cliente(3), cliente(53)],
+      motivo_da_duvida: "variante_do_9",
+      onde: { tipo: "nada" },
+      ultima_em: "2026-11-12T10:00:00Z",
+    });
+  });
+
+  test("onde está: Responder, Esperando cliente, nada, ignorada (a marca vence), tratada por tarefa concluída e antiga", () => {
+    const base = dados(
+      [responder(1, "2026-11-13T10:00:00Z"), esperando(2, "2026-11-13T09:00:00Z"), nada(3, "2026-11-13T08:00:00Z"), responder(4, "2026-11-13T07:00:00Z"), responder(5, "2026-11-13T06:00:00Z"), responder(6, "2026-11-13T05:00:00Z")],
+      [1, 2, 3, 4, 5, 6, 7].map(ambiguo),
+      [marca(4)],
+    );
+    const lista = listarDuvidas({ ...base, tratadas: new Map([[telefone(4), "2026-11-13T07:00:00Z" as Instante], [telefone(5), "2026-11-13T06:00:00Z" as Instante], [telefone(6), "2026-11-13T04:00:00Z" as Instante]]) });
+    expect<unknown>(lista.map((d) => [d.canal === "whatsapp" && d.telefone, d.onde])).toEqual([
+      [telefone(1), { tipo: "responder" }],
+      [telefone(2), { tipo: "esperando_cliente" }],
+      [telefone(3), { tipo: "nada" }],
+      [telefone(4), { tipo: "ignorada", ate: "2026-11-20" }],
+      [telefone(5), { tipo: "tratada" }],
+      // A mensagem chegou depois da tarefa concluída: a conversa voltou a Responder.
+      [telefone(6), { tipo: "responder" }],
+      [telefone(7), { tipo: "antiga" }],
+    ]);
+    expect(lista[6]).toMatchObject({ conversa: null, nome_no_whatsapp: null, ultima_em: null });
+  });
+
+  test("sem leitura do WhatsApp, o número ambíguo continua na lista, como não lido", () => {
+    expect<unknown>(listarDuvidas({ ...SEM_CONVERSAS, vinculos: new Map([[telefone(1), ambiguo(1)]]) }).map((d) => d.onde)).toEqual([{ tipo: "nao_lida" }]);
+    expect(listarDuvidas(SEM_CONVERSAS)).toEqual([]);
+  });
+
+  test("a conversa em Responder aparece também em Qual cliente?, e escolher o cliente a tira de Qual cliente? e a mantém em Responder", () => {
+    const antes = dados([responder(1, "2026-11-13T10:00:00Z")], [ambiguo(1)]);
+    expect(montarBlocosDeConversas(antes, CONECTADO).responder.itens).toHaveLength(1);
+    expect(listarDuvidas(antes)).toHaveLength(1);
+    const depois = dados([responder(1, "2026-11-13T10:00:00Z")], [confirmado(1)]);
+    expect(montarBlocosDeConversas(depois, CONECTADO).responder.itens).toMatchObject([{ vinculo: "confirmado" }]);
+    expect(listarDuvidas(depois)).toEqual([]);
   });
 });

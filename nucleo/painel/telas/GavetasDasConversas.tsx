@@ -1,6 +1,6 @@
 import { LoaderCircle } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import type { ErroOperacao, ItemDeEsperando, ItemDeResponder, MensagemParaLer, Trecho } from "../../dominio";
+import type { DuvidaDeCliente, DuvidaDeEmail, DuvidaDoWhatsapp, ErroOperacao, ItemDeEsperando, ItemDeResponder, MensagemParaLer, Trecho } from "../../dominio";
 import { chaveDoItem } from "../../dominio";
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
@@ -9,6 +9,7 @@ import {
   NOMES_DOS_SINAIS,
   avisoDasMarcas,
   avisoDosIlegiveis,
+  chaveDaDuvida,
   CONVERSA_VAZIA,
   formatarTelefone,
   lugarDoCandidato,
@@ -22,7 +23,9 @@ import {
   partesDoTexto,
   retidaNaConversa,
   retidasQueFaltam,
+  textoSemConversaGuardada,
   tituloDaConversa,
+  tituloDoEmail,
   type AlvoDeVinculo,
   type RespostaDaEscolha,
 } from "../conversas";
@@ -38,7 +41,10 @@ import { TextoDaMensagem } from "./TextoMarcado";
 /** A gaveta aberta numa conversa: ler a conversa do WhatsApp ou ler o e-mail. */
 export type GavetaAberta = GavetaDaConversa | null;
 
-type Ambigua = Extract<ItemDeResponder | ItemDeEsperando, { readonly vinculo: "ambiguo" }>;
+/** Uma linha de Responder ou de Esperando cliente, ou um contato de Qual cliente? que não está nesses blocos. */
+type ItemDaGaveta = ItemDeResponder | ItemDeEsperando | DuvidaDeCliente;
+
+type Ambigua = Extract<ItemDaGaveta, { readonly vinculo: "ambiguo" }>;
 
 /** A conversa de e-mail sem cliente só chega à gaveta com endereço: sem ele, a linha nem tem o botão. */
 function alvoDaAmbigua(item: Ambigua): AlvoDeVinculo | null {
@@ -57,7 +63,7 @@ export interface EscolhaNaGaveta {
  * escolhe. `null` na conversa que já tem cliente. Confirmar grava a escolha e fecha a gaveta; Não é
  * cliente fica no rodapé, com as ações da conversa.
  */
-export function useEscolhaDoCliente(item: ItemDeResponder | ItemDeEsperando, escolheu: (alvo: AlvoDeVinculo, resposta: RespostaDaEscolha) => void, fechar: () => void): EscolhaNaGaveta | null {
+export function useEscolhaDoCliente(item: ItemDaGaveta, escolheu: (alvo: AlvoDeVinculo, resposta: RespostaDaEscolha) => void, fechar: () => void): EscolhaNaGaveta | null {
   const grupo = useId();
   const [selecionado, setSelecionado] = useState<number | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -99,7 +105,8 @@ export function useEscolhaDoCliente(item: ItemDeResponder | ItemDeEsperando, esc
               <label
                 key={candidato.id}
                 className={cn(
-                  "flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border px-3 py-2.5 transition-colors hover:bg-accent has-focus-visible:bg-accent",
+                  // `relative` prende o rádio escondido (`sr-only`, absoluto) ao cartão: sem isso, o foco nele rolava a gaveta e o cabeçalho sumia.
+                  "relative flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border px-3 py-2.5 transition-colors hover:bg-accent has-focus-visible:bg-accent",
                   marcado ? "border-primary" : "border-border",
                 )}
               >
@@ -229,7 +236,8 @@ export interface FilaNaConversa {
  * O `-top-5` desconta o respiro de cima do corpo, que o `sticky` respeita: sem ele, a mensagem aparece acima da faixa.
  */
 function FaixaDaRevisao({ item, fila, agora }: { item: ItemDaGavetaDoWhatsapp; fila: FilaNaConversa; agora: Date }) {
-  const faixa = faixaDaRevisao(item.revisao, fila.naFila, agora);
+  // O contato de Qual cliente? fora dos blocos não traz a revisão: o agente não revisa conversa sem cliente.
+  const faixa = faixaDaRevisao("revisao" in item ? item.revisao : null, fila.naFila, agora);
   if (faixa === null) return null;
   const { cartao } = faixa;
   return (
@@ -249,7 +257,7 @@ function FaixaDaRevisao({ item, fila, agora }: { item: ItemDaGavetaDoWhatsapp; f
 /** O WhatsApp fora de `conectado`: a conversa que não abre diz isso e manda a Conexões, no lugar do erro da leitura. */
 export type WhatsappForaDoAr = "whatsapp_desconectado" | "whatsapp_em_atencao" | null;
 
-type ItemDaGavetaDoWhatsapp = Extract<ItemDeResponder | ItemDeEsperando, { readonly canal: "whatsapp" }>;
+type ItemDaGavetaDoWhatsapp = Extract<ItemDeResponder | ItemDeEsperando, { readonly canal: "whatsapp" }> | Extract<DuvidaDoWhatsapp, { readonly conversa: string }>;
 
 /**
  * O que a gaveta da conversa mostra com a leitura na mão. "A Secretária só lê" fecha o corpo, e o rodapé
@@ -395,23 +403,51 @@ export interface Escolheu {
   readonly fechar: () => void;
 }
 
-type ItemDaGaveta = ItemDeResponder | ItemDeEsperando;
-
 /** O rodapé de quem lê uma conversa: o que a tira do Meu dia, no canto esquerdo, e a principal, à direita. */
 export interface AcoesDaGavetaDaConversa {
   readonly esquerda: ReactNode;
   readonly direita: ReactNode;
 }
 
-/** O que a gaveta pedida mostra, ou `null` quando o item não tem mais o que ela pede. */
+/** O que a gaveta pedida mostra, ou `null` quando o item não tem mais o que ela pede. O contato sem conversa guardada só tem a escolha. */
 function conteudoPedido(gaveta: NonNullable<GavetaAberta>, item: ItemDaGaveta): Mostrada | null {
-  if (gaveta.tipo === "conversa") return item.canal === "whatsapp" ? { tipo: "conversa", item } : null;
-  return item.canal === "email" ? { tipo: "email", item } : null;
+  if (gaveta.tipo === "conversa") {
+    if (item.canal !== "whatsapp") return null;
+    return item.conversa === null ? { tipo: "sem_conversa", item } : { tipo: "conversa", item };
+  }
+  if (item.canal !== "email") return null;
+  return item.id === null ? { tipo: "sem_conversa", item } : { tipo: "email", item };
 }
 
 type Mostrada =
   | { readonly tipo: "conversa"; readonly item: ItemDaGavetaDoWhatsapp }
-  | { readonly tipo: "email"; readonly item: Extract<ItemDaGaveta, { readonly canal: "email" }> };
+  | { readonly tipo: "email"; readonly item: Exclude<Extract<ItemDaGaveta, { readonly canal: "email" }>, { readonly id: null }> }
+  | { readonly tipo: "sem_conversa"; readonly item: Extract<DuvidaDoWhatsapp, { readonly conversa: null }> | Extract<DuvidaDeEmail, { readonly id: null }> };
+
+/** A chave do item no canal, como a gaveta a pede: a da linha do bloco, ou a do contato de Qual cliente?. */
+const chaveNaGaveta = (item: ItemDaGaveta) => ("onde" in item ? chaveDaDuvida(item) : chaveDoItem(item));
+
+/**
+ * O contato de Qual cliente? cuja conversa a Secretária não guardou: a gaveta diz por quê e manda ao celular ou ao
+ * programa de e-mail, e a escolha fica embaixo, como na conversa lida.
+ */
+export function SemConversaGuardada({ item, passo, acoes, escolheu, fechar }: { item: Extract<Mostrada, { readonly tipo: "sem_conversa" }>["item"]; passo: PassoDaLista | null; acoes: AcoesDaGavetaDaConversa } & Escolheu) {
+  const escolha = useEscolhaDoCliente(item, escolheu, fechar);
+  const doEmail = item.canal === "email";
+  return (
+    <>
+      <CabecalhoDaGaveta titulo={doEmail ? tituloDoEmail(item) : tituloDaConversa(item)} apoio={doEmail ? "E-mail" : "Conversa do WhatsApp"} passo={passo}>
+        <SelosDaConversa ambiguo emQuarentena={false} />
+      </CabecalhoDaGaveta>
+      <CorpoDaGaveta>
+        <p className="text-sm leading-snug text-muted-foreground">{textoSemConversaGuardada(item)}</p>
+        {escolha?.secao}
+        <p className="text-sm leading-snug text-muted-foreground">A Secretária só lê. Para responder, abra o {doEmail ? "e-mail" : "WhatsApp"}.</p>
+      </CorpoDaGaveta>
+      <RodapeDaGaveta esquerda={acoes.esquerda}>{escolha?.confirmar ?? acoes.direita}</RodapeDaGaveta>
+    </>
+  );
+}
 
 /**
  * As gavetas das conversas. Ficam abertas enquanto o item segue num bloco do jeito que a gaveta pede.
@@ -429,7 +465,7 @@ export function GavetasDasConversas(props: {
   fila: FilaNaConversa;
 }) {
   const { gaveta, fechar, passo } = props;
-  const item = gaveta === null ? undefined : props.conversas.find((conversa) => conversa.canal === gaveta.canal && chaveDoItem(conversa) === gaveta.chave);
+  const item = gaveta === null ? undefined : props.conversas.find((conversa) => conversa.canal === gaveta.canal && chaveNaGaveta(conversa) === gaveta.chave);
   const pedido = gaveta !== null && item !== undefined ? conteudoPedido(gaveta, item) : null;
   const pedida = pedido !== null;
   const mostrada = useRef<Mostrada | null>(null);
@@ -449,6 +485,9 @@ export function GavetasDasConversas(props: {
         <LerConversa key={atual.item.telefone} item={atual.item} foraDoAr={props.foraDoAr} passo={passoDaVez} acoes={props.acoes(atual.item)} fila={props.fila} escolheu={props.escolheu} fechar={fechar} />
       )}
       {atual?.tipo === "email" && <LerEmail key={atual.item.id} item={atual.item} passo={passoDaVez} acoes={props.acoes(atual.item)} escolheu={props.escolheu} fechar={fechar} />}
+      {atual?.tipo === "sem_conversa" && (
+        <SemConversaGuardada key={chaveNaGaveta(atual.item)} item={atual.item} passo={passoDaVez} acoes={props.acoes(atual.item)} escolheu={props.escolheu} fechar={fechar} />
+      )}
     </Gaveta>
   );
 }

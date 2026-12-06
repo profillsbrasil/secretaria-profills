@@ -356,7 +356,7 @@ const FORMA_DA_ESCOLHA =
   'Mande {"canal":"whatsapp","chave":"<telefone +5511999998888>","clienteId":<id no CRM>}, {"canal":"whatsapp","chave":"<telefone>","naoCliente":true}, {"canal":"email","chave":"<endereço do remetente>","clienteId":<id no CRM>} ou {"canal":"email","chave":"<endereço>","naoCliente":true}.';
 const FORMA_DO_VINCULO = 'Mande {"canal":"whatsapp","chave":"<telefone +5511999998888>"} ou {"canal":"email","chave":"<endereço do remetente>"}.';
 const SO_O_VENDEDOR_ESCOLHE =
-  "Escolher de quem é uma conversa é do vendedor, no painel. O número ou o endereço pode ser de mais de um cliente: avise o vendedor, com o telefone ou o endereço da conversa, para escolher o cliente no painel. Você não escolhe.";
+  "Escolher de quem é uma conversa é do vendedor, no painel. O número ou o endereço pode ser de mais de um cliente: avise o vendedor, com o telefone ou o endereço da conversa, para escolher o cliente no painel, no Meu dia, em Qual cliente? Você não escolhe.";
 
 /** Uma proposta ou um cliente da última leitura do CRM, com o que a marca e a tarefa guardam dele. */
 type ItemDaLeitura =
@@ -394,7 +394,7 @@ function itemParaOAgente<I extends ItemDeResponder | ItemDeEsperando>(item: I): 
   return "nome_no_whatsapp" in item ? { ...item, nome_no_whatsapp: comoDado(item.nome_no_whatsapp) } : item;
 }
 
-/** O nome da conversa, o assunto e o nome do remetente são texto de fora: ao agente saem citados como dado. */
+/** O nome da conversa, o assunto e o nome do remetente são texto de fora: ao agente saem citados como dado. O endereço com sinal não sai. */
 function meuDiaPara(dia: MeuDia, chamador: Chamador): MeuDia {
   if (chamador !== "agente") return dia;
   return {
@@ -403,6 +403,9 @@ function meuDiaPara(dia: MeuDia, chamador: Chamador): MeuDia {
     esperando_cliente: { ...dia.esperando_cliente, itens: dia.esperando_cliente.itens.map(itemParaOAgente) },
     ignorados_pelo_agente: dia.ignorados_pelo_agente.map((item) => ({ ...item, motivo: motivoPara(item.motivo, chamador) })),
     nao_clientes: dia.nao_clientes.map((item) => (item.canal === "whatsapp" ? { ...item, nome_no_whatsapp: comoDado(item.nome_no_whatsapp) } : { ...item, endereco: enderecoParaOAgente(item.endereco ?? "") })),
+    qual_cliente: dia.qual_cliente.map((item) =>
+      item.canal === "whatsapp" ? { ...item, nome_no_whatsapp: comoDado(item.nome_no_whatsapp) } : { ...item, endereco: enderecoParaOAgente(item.endereco ?? ""), nome_do_remetente: comoDado(item.nome_do_remetente) },
+    ),
   };
 }
 

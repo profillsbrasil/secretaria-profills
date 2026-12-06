@@ -43,6 +43,11 @@ export const COLUNAS = {
     { titulo: "Valor", largura: "minmax(6rem,max-content)" },
   ],
   "esperando-cliente": [CLIENTE, { titulo: "Última mensagem", largura: "minmax(10rem,2fr)" }],
+  "qual-cliente": [
+    { titulo: "Contato", largura: "minmax(12rem,1.4fr)" },
+    { titulo: "Pode ser", largura: "minmax(10rem,1.3fr)" },
+    { titulo: "Última mensagem", largura: "minmax(12rem,1.4fr)" },
+  ],
   "sem-atendimento": [CLIENTE, { titulo: "Cidade", largura: "minmax(7rem,1fr)" }, { titulo: "Sem atendimento", largura: "minmax(9rem,1fr)" }],
   ignorados: [
     { titulo: "O que é", largura: "minmax(7rem,max-content)" },

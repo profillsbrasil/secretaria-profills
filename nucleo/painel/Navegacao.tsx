@@ -4,6 +4,7 @@ import {
   CalendarClock,
   ChevronUp,
   CircleCheck,
+  CircleHelp,
   FileText,
   Hourglass,
   Inbox,
@@ -40,6 +41,7 @@ const ICONES_DOS_BLOCOS: { readonly [B in IdDoBloco]: LucideIcon } = {
   responder: MessageCircle,
   propostas: FileText,
   "esperando-cliente": Hourglass,
+  "qual-cliente": CircleHelp,
   "sem-atendimento": UserX,
 };
 
@@ -213,6 +215,7 @@ function ItemDoMenu({ linha, Icone, forma, recolhida, naGaveta, dentroDoGrupoAbe
               atual && !recolhida && "text-foreground",
               atual && recolhida && "bg-foreground text-sidebar",
               recolhida && contagem.apagado && "hidden",
+              contagem.destaque && "rounded-full bg-destaque px-1.5 font-semibold text-sidebar",
             )}
           >
             {contagem.texto}

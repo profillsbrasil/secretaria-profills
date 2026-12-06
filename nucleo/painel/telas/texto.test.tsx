@@ -11,14 +11,15 @@ import { LinhaDaTarefa } from "./AcoesDaTarefa";
 import { FiltroPorCanal, LinhaDoItem, NaoClientes, acoesDaConversaNaGaveta } from "./MeuDia";
 import { LinhaDoIgnorado } from "./GavetaDosIgnorados";
 import { MioloDoCartao, type PropsDoMiolo } from "./GavetaDoCartao";
-import { ConteudoDaConversa, ConteudoDoTrecho, MensagemDaConversa, useEscolhaDoCliente, type FilaNaConversa, type LeituraDaConversa } from "./GavetasDasConversas";
+import { ConteudoDaConversa, ConteudoDoTrecho, MensagemDaConversa, SemConversaGuardada, useEscolhaDoCliente, type FilaNaConversa, type LeituraDaConversa } from "./GavetasDasConversas";
 import type { FilaDeAprovacao } from "./useFila";
 import { ConteudoDoLerEmail, LerEmail, UmEmail } from "./LerEmail";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
-import type { EmailParaOPainel, IdContaEmail, ItemDeEsperandoDeEmail, ItemDeResponderDeEmail, ItemDeResponderDoWhatsapp as ItemDeResponder, MensagemParaLer, RevisaoDaConversa, Trecho } from "../../dominio";
+import type { DuvidaDeCliente, EmailParaOPainel, IdContaEmail, ItemDeEsperandoDeEmail, ItemDeResponderDeEmail, ItemDeResponderDoWhatsapp as ItemDeResponder, MensagemParaLer, RevisaoDaConversa, Trecho } from "../../dominio";
 import { propostaAberta, textoExterno, type Instante as InstanteDoCrm } from "../../dominio";
-import type { ItemDoDia } from "../meu-dia";
+import { BLOCOS, type ItemDoDia } from "../meu-dia";
+import type { MeuDia } from "../../tarefas";
 import { apoioDoCartao, portaoDoCrm, type PortaoDoCrm } from "../aprovar";
 import { AGORA, CLIENTE_CONFERIDO, HASH, cartao, compromisso, resumo } from "../fixtures-da-fila";
 import type { ResumoDaEscrita } from "../../escritas";
@@ -744,6 +745,100 @@ describe("texto de tarefa e nota sai como texto", () => {
       expect(html).toContain("No e-mail o remetente se chama Compras Canário.");
       expect(html).toContain("Qual cliente é este?</legend>");
       expect(acoesDe(html).slice(-3)).toEqual(["Ignorar por 7 dias (outline)", "Não é cliente (outline)", "Confirmar cliente (default)"]);
+    });
+  });
+
+  describe("Qual cliente?", () => {
+    const candidatos = [9202, 9203].map((id) => ({ id, nome: textoExterno(`CANARIO Cliente ${id}`), cidade: textoExterno("Curitiba"), uf: textoExterno("PR") }));
+    const base = { vinculo: "ambiguo", cliente: null, candidatos, motivo_da_duvida: "varios_clientes" } as const;
+    const doWhatsapp = (extra: Partial<Record<string, unknown>> = {}): DuvidaDeCliente =>
+      ({ ...base, canal: "whatsapp", telefone: "+5541999990101", conversa: "5541999990101@s.whatsapp.net", nome_no_whatsapp: textoExterno("Contato Canário Um"), onde: { tipo: "nada" }, ultima_em: "2026-11-08T12:00:00.000Z", ...extra }) as unknown as DuvidaDeCliente;
+    const doEmail = (extra: Partial<Record<string, unknown>> = {}): DuvidaDeCliente =>
+      ({
+        ...base,
+        candidatos: candidatos.slice(0, 1),
+        motivo_da_duvida: "sem_prova_do_email",
+        canal: "email",
+        endereco: "compras@canario-exemplo.test",
+        nome_do_remetente: textoExterno("Compras Canário"),
+        id: "e-0123456789abcdef",
+        conta: { id: "11111111-1111-4111-8111-111111111111" as IdContaEmail, rotulo: "Profills" },
+        ultimo_email: "entrada-1-1",
+        em_quarentena: false,
+        onde: { tipo: "tratada" },
+        ultima_em: "2026-11-07T12:00:00.000Z",
+        ...extra,
+      }) as unknown as DuvidaDeCliente;
+    const dia = (qual_cliente: readonly DuvidaDeCliente[]) => {
+      const vazio = { itens: [], lido_em: null, motivo: "sem_leitura", cortado: false, ignorados: 0, tratados: 0, email: { lido_em: null, motivo: "email_sem_conta", cortado: false, contas_lidas: 0, contas: 0, contas_sem_enviados: [] } };
+      return { hoje: HOJE, fontes: [{ fonte: "tarefas", lidaEm: ISO, idadeMin: 0 }], responder: vazio, esperando_cliente: vazio, qual_cliente } as unknown as MeuDia;
+    };
+    const conteudo = (lista: readonly DuvidaDeCliente[]) => BLOCOS.find(({ id }) => id === "qual-cliente")!.montar(dia(lista));
+    const linhas = (lista: readonly DuvidaDeCliente[]) => {
+      const lido = conteudo(lista);
+      return lido.leitura === "lido" ? lido.itens : [];
+    };
+    const acoesDe = (html: string) => [...html.matchAll(/data-variant="(\w+)"[^>]*>(?:<svg(?:(?!<\/svg>)[\s\S])*<\/svg>)?([^<]+)</g)].map(([, variante, texto]) => `${texto} (${variante})`);
+    const desenhar = (item: ItemDoDia) => renderToStaticMarkup(<LinhaDoItem item={item} hoje={HOJE} executor={executor} acoes={acoes} />);
+
+    test("o bloco fica entre Esperando cliente e Sem atendimento, e aparece lido também com zero, com a frase do vazio", () => {
+      const ids = BLOCOS.map(({ id }) => id);
+      expect(ids.slice(ids.indexOf("esperando-cliente"), ids.indexOf("esperando-cliente") + 3)).toEqual(["esperando-cliente", "qual-cliente", "sem-atendimento"]);
+      expect(conteudo([])).toEqual({ leitura: "lido", itens: [], notas: [] });
+      expect(BLOCOS.find(({ id }) => id === "qual-cliente")?.vazio).toBe("Nenhuma conversa sem cliente. Quando o CRM tiver mais de um cliente para um número, ou nenhum com certeza, a conversa aparece aqui.");
+    });
+
+    test("a linha: contato com o selo do canal, quem pode ser, a última mensagem e onde a conversa está; Ver conversa, Não é cliente e Escolher cliente por último", () => {
+      const [linha] = linhas([doWhatsapp()]);
+      const html = desenhar(linha!);
+      expect(html).toContain("(41) 99999-0101 · Contato Canário Um");
+      expect(html).toContain(">WhatsApp<");
+      expect(html).toContain("CANARIO Cliente 9202 ou CANARIO Cliente 9203");
+      expect(html).toContain("Última mensagem de 3 dias atrás");
+      expect(html).toContain("Fora do Meu dia: nada para responder");
+      expect(acoesDe(html)).toEqual(["Ver conversa (outline)", "Não é cliente (outline)", "Escolher cliente (default)"]);
+      expect(html).not.toContain("Ignorar por 7 dias");
+    });
+
+    test("o e-mail diz a conta e Ver e-mail; um candidato só vira pergunta; ignorada diz quando volta", () => {
+      const [email, ignorada] = linhas([doEmail(), doWhatsapp({ onde: { tipo: "ignorada", ate: "2026-11-18" } })]);
+      const html = desenhar(email!);
+      expect(html).toContain("compras@canario-exemplo.test · Compras Canário");
+      expect(html).toContain(">E-mail · Profills<");
+      expect(html).toContain("CANARIO Cliente 9202?");
+      expect(html).toContain("Último e-mail de 4 dias atrás");
+      expect(html).toContain("Fora do Meu dia: tarefa concluída");
+      expect(acoesDe(html)).toEqual(["Ver e-mail (outline)", "Não é cliente (outline)", "Escolher cliente (default)"]);
+      expect(desenhar(ignorada!)).toContain("Ignorada, volta em 18 de novembro");
+    });
+
+    test("sem conversa guardada: sem Ver conversa, e a coluna diz por quê", () => {
+      const [antiga] = linhas([doWhatsapp({ conversa: null, nome_no_whatsapp: null, onde: { tipo: "antiga" }, ultima_em: null })]);
+      const html = desenhar(antiga!);
+      expect(html).toContain("Mais de 30 dias. A Secretária não guardou a conversa");
+      expect(html).not.toContain("Última mensagem");
+      expect(acoesDe(html)).toEqual(["Não é cliente (outline)", "Escolher cliente (default)"]);
+    });
+
+    test("a gaveta da conversa de fora dos blocos: Não é cliente à esquerda e nada de Ignorar por 7 dias", () => {
+      const { esquerda, direita } = acoesDaConversaNaGaveta(doWhatsapp(), acoes);
+      expect(acoesDe(renderToStaticMarkup(<>{esquerda}{direita}</>))).toEqual(["Não é cliente (outline)"]);
+    });
+
+    test("a gaveta sem conversa guardada: o porquê, a escolha com os candidatos e Confirmar cliente no rodapé, sem Ignorar", () => {
+      const item = doWhatsapp({ conversa: null, nome_no_whatsapp: null, onde: { tipo: "antiga" }, ultima_em: null }) as Parameters<typeof SemConversaGuardada>[0]["item"];
+      const html = renderToStaticMarkup(
+        <Sheet open>
+          <SemConversaGuardada item={item} passo={null} acoes={acoesDaConversaNaGaveta(item, acoes)} escolheu={() => {}} fechar={() => {}} />
+        </Sheet>,
+      );
+      expect(html).toContain("(41) 99999-0101");
+      expect(html).toContain("Qual cliente?");
+      expect(html).toContain("Esta conversa é de mais de 30 dias, e a Secretária não guardou a leitura dela. Confira as mensagens no WhatsApp do celular.");
+      expect(html).toContain("Qual cliente é este?</legend>");
+      expect(html).toContain("CANARIO Cliente 9203");
+      expect(acoesDe(html).slice(-2)).toEqual(["Não é cliente (outline)", "Confirmar cliente (default)"]);
+      expect(html).not.toContain("Ignorar por 7 dias");
     });
   });
 

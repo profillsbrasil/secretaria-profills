@@ -247,10 +247,20 @@ interface Fora {
  * concluída cobre a conversa até `ate`, a última mensagem que o servidor conhecia ao criá-la: mensagem
  * depois disso, de quem for, traz a conversa de volta pelas regras de sempre.
  */
-function motivoDeFora(ignoradas: ReadonlySet<string>, tratadas: ReadonlyMap<string, Instante> | undefined, chave: string, ultimaEm: Instante): keyof Fora | null {
+function motivoDeFora(ignoradas: ReadonlyMap<string, Dia>, tratadas: ReadonlyMap<string, Instante> | undefined, chave: string, ultimaEm: Instante): keyof Fora | null {
   if (ignoradas.has(chave)) return "ignorados";
   const ate = tratadas?.get(chave);
   return ate !== undefined && Date.parse(ate) >= Date.parse(ultimaEm) ? "tratados" : null;
+}
+
+/** As marcas de ignorado valendo, pela chave da conversa, com o dia em que cada uma volta. */
+function voltaDasMarcas(marcas: readonly MarcaDeConversaIgnorada[]): ReadonlyMap<string, Dia> {
+  return new Map(marcas.map((marca) => [marca.id, marca.ate]));
+}
+
+/** As contas em `conectado`, pelo id: só as conversas delas entram no Meu dia. */
+function contasConectadas(email: DadosDoEmail): ReadonlyMap<IdContaEmail, ContaNoMeuDia> {
+  return new Map(email.contas.filter((conta) => conta.conectada).map((conta) => [conta.id, { id: conta.id, rotulo: conta.rotulo }]));
 }
 
 function blocoDoWhatsapp<I>(leitura: LeituraDeConversas | null, whatsapp: EstadoWhatsapp, itens: readonly I[], fora: Fora): Omit<BlocoDeConversas<I>, "email"> {
@@ -298,8 +308,8 @@ interface ItensDoEmail {
 
 /** Conversa de conta conectada, com vínculo `auto`, `confirmado` ou `ambiguo`, nos dois blocos. O vínculo vale na hora. */
 function itensDoEmail(email: DadosDoEmail): ItensDoEmail {
-  const contas = new Map(email.contas.filter((conta) => conta.conectada).map((conta) => [conta.id, { id: conta.id, rotulo: conta.rotulo }]));
-  const ignoradas = new Set(email.ignoradas.map((marca) => marca.id));
+  const contas = contasConectadas(email);
+  const ignoradas = voltaDasMarcas(email.ignoradas);
   const saida: ItensDoEmail = { responder: [], esperando: [], foraDeResponder: { ignorados: 0, tratados: 0 }, foraDeEsperando: { ignorados: 0, tratados: 0 } };
   for (const conversa of email.conversas) {
     const { situacao } = conversa;
@@ -328,7 +338,7 @@ function itensDoEmail(email: DadosDoEmail): ItensDoEmail {
  * os do e-mail vão em `email`.
  */
 export function montarBlocosDeConversas(dados: DadosDasConversas, whatsapp: EstadoWhatsapp): BlocosDeConversas {
-  const ignoradas = new Set(dados.ignoradas.map((marca) => marca.id));
+  const ignoradas = voltaDasMarcas(dados.ignoradas);
   const responder: ItemDeResponder[] = [];
   const esperando: ItemDeEsperando[] = [];
   const foraDeResponder: Fora = { ignorados: 0, tratados: 0 };
@@ -397,6 +407,129 @@ export function listarNaoClientes(dados: DadosDasConversas): NaoClienteDoDia[] {
   }
   const chave = (item: NaoClienteDoDia) => (item.canal === "whatsapp" ? item.telefone : (item.endereco ?? ""));
   return lista.sort((a, b) => b.decidido_em.localeCompare(a.decidido_em) || (a.canal === b.canal ? 0 : a.canal === "whatsapp" ? -1 : 1) || chave(a).localeCompare(chave(b)));
+}
+
+/** Onde está a conversa de um contato sem cliente escolhido. */
+export type OndeEstaADuvida =
+  | { readonly tipo: "responder" }
+  | { readonly tipo: "esperando_cliente" }
+  /** Lida, sem nada para responder nem esperar. */
+  | { readonly tipo: "nada" }
+  /** Fora do bloco porque uma tarefa dela foi concluída e não chegou mensagem depois. */
+  | { readonly tipo: "tratada" }
+  /** `ate` é o dia em que a marca vence. */
+  | { readonly tipo: "ignorada"; readonly ate: Dia }
+  /** A conversa não está guardada: no WhatsApp, sem mensagem nos últimos 30 dias; no e-mail, antes do tempo que as contas leem. */
+  | { readonly tipo: "antiga" }
+  /** A conversa não está guardada porque o canal ainda não foi lido: o WhatsApp sem leitura, ou nenhuma conta de e-mail conectada e lida. */
+  | { readonly tipo: "nao_lida" };
+
+interface BaseDaDuvida {
+  readonly vinculo: "ambiguo";
+  readonly cliente: null;
+  readonly candidatos: readonly CandidatoDeVinculo[];
+  readonly motivo_da_duvida: MotivoDaDuvida;
+  readonly onde: OndeEstaADuvida;
+  /** A última mensagem da conversa guardada, de quem for. `null` sem conversa guardada (`antiga` e `nao_lida`). */
+  readonly ultima_em: Instante | null;
+}
+
+export type DuvidaDoWhatsapp = BaseDaDuvida & {
+  readonly canal: "whatsapp";
+  readonly telefone: string;
+  /** O nome da conversa na leitura guardada. `null` sem ela, vazio ou com sinal de injeção. */
+  readonly nome_no_whatsapp: TextoExterno | null;
+} & (
+    | { /** O JID da conversa guardada: o que Ver conversa lê. */ readonly conversa: string }
+    | { readonly conversa: null }
+  );
+
+export type DuvidaDeEmail = BaseDaDuvida & {
+  readonly canal: "email";
+  /** `null` só para o agente, quando tem sinal de injeção (`enderecoParaOAgente`). */
+  readonly endereco: string | null;
+  /** O nome do remetente na conversa guardada. `null` sem ela, vazio ou com sinal de injeção. */
+  readonly nome_do_remetente: TextoExterno | null;
+} & (
+    | {
+        /** O id do item (`e-...`) da conversa que a linha mostra: a de Responder, a de Esperando cliente ou a mais recente. */
+        readonly id: string;
+        readonly conta: ContaNoMeuDia;
+        /** O que Ver e-mail abre. */
+        readonly ultimo_email: string;
+        readonly em_quarentena: boolean;
+      }
+    | { readonly id: null; readonly conta: null; readonly ultimo_email: null; readonly em_quarentena: false }
+  );
+
+/** Um número ou endereço com vínculo `ambiguo`: o vendedor escolhe o cliente, em Qual cliente?. */
+export type DuvidaDeCliente = DuvidaDoWhatsapp | DuvidaDeEmail;
+
+/** Onde a conversa está: a marca de ignorado vence, depois a tarefa concluída, depois a situação de agora. */
+function ondeDaConversa(situacao: "responder" | "esperando" | "nada", ignoradas: ReadonlyMap<string, Dia>, tratadas: ReadonlyMap<string, Instante> | undefined, chave: string, ultimaEm: Instante): OndeEstaADuvida {
+  const ate = ignoradas.get(chave);
+  if (ate !== undefined) return { tipo: "ignorada", ate };
+  if (motivoDeFora(ignoradas, tratadas, chave, ultimaEm) === "tratados") return { tipo: "tratada" };
+  return { tipo: situacao === "esperando" ? "esperando_cliente" : situacao };
+}
+
+/** A conversa de e-mail que a linha mostra, entre as do mesmo remetente: a de Responder, a de Esperando cliente e, depois, a mais recente. */
+const PESO_DO_LUGAR: { readonly [T in OndeEstaADuvida["tipo"]]?: number } = { responder: 0, esperando_cliente: 1 };
+
+/** Da conversa mais recente para a mais antiga; sem conversa guardada, no fim. Empate: o WhatsApp antes, depois o telefone ou o endereço. */
+function maisRecentePrimeiro(a: DuvidaDeCliente, b: DuvidaDeCliente): number {
+  const chave = (item: DuvidaDeCliente) => (item.canal === "whatsapp" ? item.telefone : (item.endereco ?? ""));
+  const quando = (b.ultima_em ?? "").localeCompare(a.ultima_em ?? "");
+  return quando || (a.canal === b.canal ? 0 : a.canal === "whatsapp" ? -1 : 1) || chave(a).localeCompare(chave(b));
+}
+
+/**
+ * Todo número e endereço com vínculo `ambiguo`, esteja a conversa num bloco, fora deles ou não guardada.
+ * Montada só do banco e da leitura guardada, como `listarNaoClientes`: não chama o wacli, o IMAP nem o CRM.
+ * Número sem consulta ao CRM e `@lid` sem par não têm vínculo e ficam fora.
+ */
+export function listarDuvidas(dados: DadosDasConversas): DuvidaDeCliente[] {
+  const lista: DuvidaDeCliente[] = [];
+  const lidas = new Map<string, ConversaLida>((dados.leitura?.itens ?? []).map((lida) => [lida.telefone, lida]));
+  const ignoradas = voltaDasMarcas(dados.ignoradas);
+  for (const vinculo of dados.vinculos.values()) {
+    if (vinculo.estado !== "ambiguo") continue;
+    const duvida = { canal: "whatsapp", telefone: vinculo.chave, vinculo: "ambiguo", cliente: null, candidatos: vinculo.candidatos, motivo_da_duvida: vinculo.motivo } as const;
+    const lida = lidas.get(vinculo.chave);
+    if (lida === undefined) lista.push({ ...duvida, conversa: null, nome_no_whatsapp: null, onde: { tipo: dados.leitura === null ? "nao_lida" : "antiga" }, ultima_em: null });
+    else {
+      const onde = ondeDaConversa(lida.situacao.tipo, ignoradas, dados.tratadas, lida.telefone, lida.ultimaMensagemEm);
+      lista.push({ ...duvida, conversa: lida.conversa, nome_no_whatsapp: lida.nome, onde, ultima_em: lida.ultimaMensagemEm });
+    }
+  }
+
+  const email = dados.email ?? SEM_EMAIL;
+  const contas = contasConectadas(email);
+  const ignoradasDoEmail = voltaDasMarcas(email.ignoradas);
+  type ConversaDaDuvida = Omit<Extract<DuvidaDeEmail, { readonly id: string }>, keyof BaseDaDuvida | "canal" | "endereco"> & { readonly onde: OndeEstaADuvida; readonly ultima_em: Instante };
+  const porEndereco = new Map<string, ConversaDaDuvida>();
+  const peso = (lugar: OndeEstaADuvida) => PESO_DO_LUGAR[lugar.tipo] ?? 2;
+  for (const conversa of email.conversas) {
+    const conta = contas.get(conversa.contaId);
+    const deFora = deForaDaSituacao(conversa.situacao);
+    if (conta === undefined || deFora === null || email.vinculos.get(deFora.endereco)?.estado !== "ambiguo") continue;
+    const onde = ondeDaConversa(conversa.situacao.tipo, ignoradasDoEmail, email.tratadas, conversa.id, conversa.ultimaEm);
+    const atual = porEndereco.get(deFora.endereco);
+    if (atual !== undefined && (peso(atual.onde) - peso(onde) || conversa.ultimaEm.localeCompare(atual.ultima_em)) <= 0) continue;
+    porEndereco.set(deFora.endereco, { nome_do_remetente: deFora.nome, id: conversa.id, conta, ultimo_email: deFora.ultimo_email, em_quarentena: deFora.em_quarentena, onde, ultima_em: conversa.ultimaEm });
+  }
+  const lido = [...contas.keys()].some((id) => email.lidoEm.has(id));
+  for (const vinculo of email.vinculos.values()) {
+    if (vinculo.estado !== "ambiguo") continue;
+    const duvida = { canal: "email", endereco: vinculo.chave, vinculo: "ambiguo", cliente: null, candidatos: vinculo.candidatos, motivo_da_duvida: vinculo.motivo } as const;
+    const achada = porEndereco.get(vinculo.chave);
+    lista.push(
+      achada !== undefined
+        ? { ...duvida, ...achada }
+        : { ...duvida, nome_do_remetente: null, id: null, conta: null, ultimo_email: null, em_quarentena: false, onde: { tipo: lido ? "antiga" : "nao_lida" }, ultima_em: null },
+    );
+  }
+  return lista.sort(maisRecentePrimeiro);
 }
 
 /** As marcas de conversa do agente de um canal, com as palavras do vendedor. A ordem é a de `ignoradosPeloAgente`. */

@@ -1,6 +1,6 @@
 import { ArrowLeftRight, Check, ExternalLink, Eye, EyeOff, Mail, MessageSquare, Plus, UserX, Users } from "lucide-react";
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { chaveDoItem, type CanalDeVinculo, type ClienteSemAtendimento, type Compromisso, type Dia, type EstadoPainel, type NaoClienteDoDia, type PropostaAberta } from "../../dominio";
+import { chaveDoItem, type CanalDeVinculo, type ClienteSemAtendimento, type Compromisso, type Dia, type DuvidaDeCliente, type EstadoPainel, type NaoClienteDoDia, type OndeEstaADuvida, type PropostaAberta } from "../../dominio";
 import type { MeuDiaDoPainel as DadosDoDia } from "../../tarefas";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -47,7 +47,9 @@ import { hashDaRota } from "../rota";
 import { diaPorExtenso } from "../tarefas";
 import {
   AVISO_DE_DESFEITO,
-  AVISO_DE_NAO_CLIENTE_DESFEITO,
+  alvoDaDuvida,
+  avisoDoNaoClienteDesfeito,
+  chaveDaDuvida,
   chaveDoNaoCliente,
   etiquetaDoCanal,
   frasePrincipalDoNaoCliente,
@@ -256,23 +258,32 @@ function BotaoTrocarCliente({ conversa, acoes }: { conversa: ConversaDaLinha; ac
  * quando falta o cliente, Não é cliente. À direita, Criar tarefa; sem cliente, a gaveta põe ali o
  * Confirmar da escolha, que ela mesma mostra.
  */
-export function acoesDaConversaNaGaveta(conversa: ConversaDaLinha, acoes: AcoesDoDia): AcoesDaGavetaDaConversa {
+export function acoesDaConversaNaGaveta(conversa: ConversaDaLinha | DuvidaDeCliente, acoes: AcoesDoDia): AcoesDaGavetaDaConversa {
+  // A conversa de Qual cliente? fora dos blocos não se ignora: Ignorar por 7 dias é só de Responder e de Esperando cliente.
+  if ("onde" in conversa) {
+    const alvo = alvoDaDuvida(conversa);
+    return { esquerda: alvo !== null && <BotaoNaoCliente acoes={acoes} alvo={alvo} tamanho="default" />, direita: null };
+  }
   const nome = conversa.cliente?.nome ?? (conversa.canal === "email" ? tituloDoEmail(conversa) : tituloDaConversa(conversa));
   const semCliente = conversa.vinculo === "ambiguo" ? alvoDeVinculo(conversa) : null;
   return {
     esquerda: (
       <>
         <BotaoIgnorar acoes={acoes} alvo={alvoDaConversa(conversa)} nome={nome} tamanho="default" />
-        {semCliente !== null && (
-          <Button variant="outline" disabled={acoes.ocupado} onClick={() => acoes.naoCliente(semCliente)}>
-            <UserX aria-hidden />
-            Não é cliente
-          </Button>
-        )}
+        {semCliente !== null && <BotaoNaoCliente acoes={acoes} alvo={semCliente} tamanho="default" />}
       </>
     ),
     direita: semCliente === null && <PrincipalDaConversa conversa={conversa} acoes={acoes} tamanho="default" />,
   };
+}
+
+function BotaoNaoCliente({ acoes, alvo, tamanho = "sm" }: { acoes: AcoesDoDia; alvo: AlvoDeVinculo; tamanho?: Tamanho }) {
+  return (
+    <Button variant="outline" size={tamanho} disabled={acoes.ocupado} onClick={() => acoes.naoCliente(alvo)}>
+      <UserX aria-hidden />
+      Não é cliente
+    </Button>
+  );
 }
 
 /** Abre as últimas mensagens da conversa do WhatsApp, as em quarentena junto. */
@@ -375,6 +386,51 @@ function LinhaDeEsperando({ item, acoes, etiqueta }: { item: Extract<ItemDoDia, 
 }
 
 /**
+ * Qual cliente?: o contato, quem ele pode ser e onde a conversa está. Ver conversa e Ver e-mail só com a conversa
+ * guardada; Escolher cliente abre a mesma gaveta, que diz quando a Secretária não guardou a conversa.
+ */
+function LinhaDaDuvida({ item, acoes }: { item: Extract<ItemDoDia, { tipo: "duvida" }>; acoes: AcoesDoDia }) {
+  const { duvida } = item;
+  const alvo = alvoDaDuvida(duvida);
+  let ver: ReactNode = null;
+  let selo = "WhatsApp";
+  if (duvida.canal === "email") {
+    ver = duvida.id !== null && <BotaoVerEmail acoes={acoes} id={duvida.id} />;
+    selo = duvida.conta === null ? "E-mail" : etiquetaDoCanal({ canal: "email", conta: duvida.conta });
+  } else ver = duvida.conversa !== null && <BotaoVerConversa acoes={acoes} telefone={duvida.telefone} />;
+  return (
+    <LinhaEmColunas
+      lista="qual-cliente"
+      celulas={[
+        <>
+          <p>{item.titulo}</p>
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            <SeloDaLista>{selo}</SeloDaLista>
+          </div>
+        </>,
+        <p>{item.podeSer}</p>,
+        <>
+          {item.ultima !== null && <p>{item.ultima}</p>}
+          <p className={cn(item.ultima !== null && "mt-0.5 text-xs text-fraco")}>{item.lugar}</p>
+        </>,
+      ]}
+      acoes={
+        alvo !== null && (
+          <>
+            {ver}
+            <BotaoNaoCliente acoes={acoes} alvo={alvo} />
+            <Button size="sm" disabled={acoes.ocupado} onClick={() => acoes.escolherCliente(duvida.canal, chaveDaDuvida(duvida))}>
+              <Users aria-hidden />
+              Escolher cliente
+            </Button>
+          </>
+        )
+      }
+    />
+  );
+}
+
+/**
  * O cartão da fila: Descartar, Ver o texto e Aprovar. O texto do payload nunca aparece aqui, só na gaveta. O
  * cliente quebra em duas linhas: o nome dele decide o OK. Aprovar desabilitado diz o motivo ao lado, escrito,
  * porque a dica de um botão desabilitado não chega ao toque nem ao teclado.
@@ -439,6 +495,8 @@ export function LinhaDoItem({ item, hoje, executor, acoes, etiqueta = false }: {
       return <LinhaDeEsperando item={item} acoes={acoes} etiqueta={etiqueta} />;
     case "aprovar":
       return <LinhaDoCartao item={item} acoes={acoes} />;
+    case "duvida":
+      return <LinhaDaDuvida item={item} acoes={acoes} />;
   }
 }
 
@@ -637,8 +695,11 @@ function useSincronizacao(rodada: EstadoDaSincronizacao, recarregar: () => void,
   return { naTela, pedindo, rodando: pedindo || naTela.tipo === "rodando", rotulo, sincronizar: () => void sincronizar() };
 }
 
+/** Onde está a conversa de um contato sem cliente, pela lista Qual cliente?: o aviso depois de decidir diz para onde ela vai. */
+type OndeDoAlvo = (alvo: AlvoDeVinculo) => OndeEstaADuvida["tipo"] | null;
+
 /** Criar tarefa, ignorar e desfazer, a partir de uma proposta, de um cliente ou de uma conversa. */
-function useAcoesDoDia(hoje: Dia | null, recarregar: () => void, executor: Executor, verFazerHoje: () => void, abrir: (gaveta: GavetaDoDia) => void, fila: FilaDeAprovacao) {
+function useAcoesDoDia(hoje: Dia | null, recarregar: () => void, executor: Executor, verFazerHoje: () => void, abrir: (gaveta: GavetaDoDia) => void, fila: FilaDeAprovacao, ondeDoAlvo: OndeDoAlvo) {
   const [ocupado, setOcupado] = useState(false);
   // Um id de tarefa por item até dar certo: o clique duplo e a nova tentativa caem na mesma tarefa.
   const rascunhos = useRef(new Map<string, string>());
@@ -666,10 +727,11 @@ function useAcoesDoDia(hoje: Dia | null, recarregar: () => void, executor: Execu
       executor.avisar(desfeito.ok ? { tom: "feito", ...AVISO_DE_DESFEITO } : { tom: "erro", texto: desfeito.erro.mensagem, detalhe: desfeito.erro.acao });
     });
 
-  const desfazerNaoCliente = (alvo: AlvoDeVinculo) =>
+  /** `onde` é onde a conversa estava quando o vendedor a marcou; sem ele (a lista dos não clientes), a frase de sempre. */
+  const desfazerNaoCliente = (alvo: AlvoDeVinculo, onde: OndeEstaADuvida["tipo"] | null = null) =>
     void rodar(async () => {
       const desfeito = await api.desfazerEscolha(alvo);
-      executor.avisar(desfeito.ok ? { tom: "feito", ...AVISO_DE_NAO_CLIENTE_DESFEITO, noTopo: true } : { tom: "erro", texto: desfeito.erro.mensagem, detalhe: desfeito.erro.acao });
+      executor.avisar(desfeito.ok ? { tom: "feito", ...avisoDoNaoClienteDesfeito(onde), noTopo: true } : { tom: "erro", texto: desfeito.erro.mensagem, detalhe: desfeito.erro.acao });
     });
 
   const acoes: AcoesDoDia = {
@@ -708,7 +770,7 @@ function useAcoesDoDia(hoje: Dia | null, recarregar: () => void, executor: Execu
       }),
     desfazer,
     escolherCliente: (canal, chave) => abrir(canal === "whatsapp" ? { tipo: "conversa", canal, chave } : { tipo: "email", canal, chave }),
-    desfazerNaoCliente,
+    desfazerNaoCliente: (alvo) => desfazerNaoCliente(alvo),
     trocarCliente: desfazerEscolha,
     verConversa: (telefone) => abrir({ tipo: "conversa", canal: "whatsapp", chave: telefone }),
     naoCliente: (alvo) =>
@@ -723,7 +785,8 @@ function useAcoesDoDia(hoje: Dia | null, recarregar: () => void, executor: Execu
   /** O que dizer depois de a gaveta decidir: os dois avisos levam o Desfazer. O de "não é cliente" fica no topo, por 10 segundos. */
   const escolheu = (alvo: AlvoDeVinculo, resposta: RespostaDaEscolha) => {
     const naoCliente = resposta.estado === "nao_cliente";
-    executor.avisar({ tom: "feito", ...textoDaEscolha(resposta), desfazer: () => (naoCliente ? desfazerNaoCliente(alvo) : desfazerEscolha(alvo)), ...(naoCliente ? { noTopo: true } : {}) });
+    const onde = ondeDoAlvo(alvo);
+    executor.avisar({ tom: "feito", ...textoDaEscolha(resposta, onde), desfazer: () => (naoCliente ? desfazerNaoCliente(alvo, onde) : desfazerEscolha(alvo)), ...(naoCliente ? { noTopo: true } : {}) });
     recarregar();
   };
 
@@ -768,7 +831,12 @@ export function MeuDia({ carga, mudancas, lista, sincronizacao, estado }: PropsD
     setAberta(null);
     escolher("fazer-hoje");
   };
-  const { acoes, escolheu } = useAcoesDoDia(dia?.hoje ?? null, carga.recarregar, executor, verFazerHoje, abrir, fila);
+  const ondeDoAlvo: OndeDoAlvo = (alvo) =>
+    dia?.qual_cliente.find((duvida) => {
+      const daLinha = alvoDaDuvida(duvida);
+      return daLinha?.canal === alvo.canal && daLinha.chave === alvo.chave;
+    })?.onde.tipo ?? null;
+  const { acoes, escolheu } = useAcoesDoDia(dia?.hoje ?? null, carga.recarregar, executor, verFazerHoje, abrir, fila, ondeDoAlvo);
   // O filtro de canal de cada bloco fica só neste estado: recarregar a página volta a "Tudo".
   const [filtros, setFiltros] = useState<FiltrosPorBloco>({});
 
@@ -841,7 +909,8 @@ export function MeuDia({ carga, mudancas, lista, sincronizacao, estado }: PropsD
       )}
       <GavetasDasConversas
         gaveta={daConversa}
-        conversas={[...(dia?.responder.itens ?? []), ...(dia?.esperando_cliente.itens ?? [])]}
+        // As linhas dos blocos antes das de Qual cliente?: a conversa que está nos dois abre a gaveta do bloco, com Ignorar.
+        conversas={[...(dia?.responder.itens ?? []), ...(dia?.esperando_cliente.itens ?? []), ...(dia?.qual_cliente ?? [])]}
         fechar={fechar}
         escolheu={escolheu}
         passo={passo}

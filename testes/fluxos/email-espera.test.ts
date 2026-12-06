@@ -216,7 +216,7 @@ describe("e-mail: uma conexão por vez a cada servidor", () => {
   test("entre o começo de uma conexão e o da seguinte ao mesmo servidor passa o intervalo", async () => {
     nova();
     const servidor = await imap();
-    const conectores = ligar({ limites: { intervaloEntreConexoesDeEmailMs: 250 } });
+    const conectores = ligar({ limites: { intervaloEntreConexoesDeEmailMs: 600 } });
     await conectores.pronto;
     const profills = await adicionar(conectores, servidor);
     const pessoal = await adicionar(conectores, servidor, PESSOAL, "Pessoal");
@@ -224,8 +224,8 @@ describe("e-mail: uma conexão por vez a cada servidor", () => {
     const inicios = servidor.conexoes();
     const intervalos = inicios.slice(1).map((inicio, i) => inicio - inicios[i]!);
     expect(intervalos.length).toBe(3);
-    // O portão mede o começo antes do aperto de mão do TLS, e o falso conta depois dele: a margem cobre a diferença entre dois apertos. Sem o intervalo, as conexões saem a poucos milissegundos uma da outra.
-    for (const intervalo of intervalos) expect(intervalo).toBeGreaterThanOrEqual(200);
+    // O portão mede o começo antes do aperto de mão do TLS, e o falso conta depois dele: a margem de metade do intervalo cobre a diferença entre dois apertos numa máquina lenta (o macOS do CI já mediu 100 ms). Sem o intervalo, as conexões saem a poucos milissegundos uma da outra.
+    for (const intervalo of intervalos) expect(intervalo).toBeGreaterThanOrEqual(300);
   });
 });
 

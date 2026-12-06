@@ -33,11 +33,13 @@ import type { RespostaDaEscolha } from "../conversas";
 
 /**
  * As conversas de mentira do servidor de desenvolvimento, com as regras de verdade do domínio
- * (`escolherNoVinculo`, `conversaNoMeuDia`). `&conversas=cheio` traz uma conversa de cada tipo,
- * `&conversas=vazio` traz a leitura sem conversa nenhuma, e sem o parâmetro as conversas
- * esperam a primeira sincronização. Os números e os textos são canários.
+ * (`escolherNoVinculo`, `conversaNoMeuDia`). `&conversas=cheio` traz uma conversa de cada tipo, e as
+ * sem cliente fora dos blocos (nada para responder, tarefa concluída, ignorada e de mais de 30 dias) que
+ * só Qual cliente? mostra; `&conversas=um-sem-cliente` traz as com cliente e uma só sem cliente, fora dos
+ * blocos; `&conversas=vazio` traz a leitura sem conversa nenhuma, e sem o parâmetro as conversas esperam a
+ * primeira sincronização. Os números e os textos são canários.
  */
-export const FIXTURES_DE_CONVERSAS = ["cheio", "vazio"] as const;
+export const FIXTURES_DE_CONVERSAS = ["cheio", "um-sem-cliente", "vazio"] as const;
 export type FixtureDeConversas = (typeof FIXTURES_DE_CONVERSAS)[number];
 
 const MINUTO_MS = 60_000;
@@ -57,6 +59,8 @@ interface Semente {
   readonly vinculo: VinculoDeContato;
   /** As mensagens em quarentena de antes da última resposta do vendedor, dentro do trecho que o agente revisou. */
   readonly retidasNoTrecho?: readonly string[];
+  /** A última mensagem da conversa em `nada`, que não tem `desde`. */
+  readonly ultima?: (agora: number) => Instante;
 }
 
 interface MarcasDoResponder {
@@ -120,7 +124,34 @@ function sementes(agora: Instante): readonly Semente[] {
       contaFalou: (agoraMs) => instante(new Date(agoraMs - 7 * DIA_MS)),
       vinculo: vinculoDoCliente("+5541999990005", 9205, agora),
     },
+    // Sem cliente e fora dos blocos: só Qual cliente? as mostra.
+    nada(lida("+5541999990101", "Contato Canário Um"), 3, ambiguo("+5541999990101", "varios_clientes", [9301, 9302])),
+    nada(lida("+5541999990102", "Contato Canário Dois"), 5, ambiguo("+5541999990102", "variante_do_9", [9303])),
+    { lida: lida("+5541999990103", null), situacao: responder(6 * 24 * 60, 1), vinculo: ambiguo("+5541999990103", "sem_prova_do_telefone", [9304]) },
+    { lida: lida("+5541999990104", "Contato Canário Quatro"), situacao: responder(2 * 24 * 60, 2), vinculo: ambiguo("+5541999990104", "varios_clientes", [9305, 9306, 9307]) },
+    nada(lida("+5541999990106", "Contato Canário Seis"), 8, ambiguo("+5541999990106", "desfeito_pelo_vendedor", [9311])),
   ];
+}
+
+/** A conversa em `nada`: o vendedor respondeu por último, há `dias` dias. */
+function nada(lida: Semente["lida"], dias: number, vinculo: VinculoDeContato): Semente {
+  return { lida, situacao: () => ({ tipo: "nada" }), ultima: (agoraMs) => instante(new Date(agoraMs - dias * DIA_MS)), vinculo };
+}
+
+/** Os números sem cliente cuja conversa é de mais de 30 dias: o vínculo ficou, a leitura não. */
+function semConversaGuardada(agora: Instante): readonly VinculoDeContato[] {
+  return [{ canal: "whatsapp", chave: "+5541999990105", conferidoEm: agora, estado: "ambiguo", motivo: "varios_clientes", candidatos: [candidato(9308), candidato(9309)], decididoEm: null }];
+}
+
+/** A conversa da tarefa concluída e a ignorada: as duas saem de Responder e ficam em Qual cliente?. */
+const TRATADA = "+5541999990103";
+const IGNORADA = "+5541999990104";
+
+/** O conjunto de cada fixture: `um-sem-cliente` fica só com as que têm cliente e a primeira sem cliente fora dos blocos. */
+function sementesDa(fixture: FixtureDeConversas | null, agora: Instante): readonly Semente[] {
+  if (fixture === "vazio") return [];
+  const todas = sementes(agora);
+  return fixture === "um-sem-cliente" ? todas.filter(({ vinculo, lida }) => vinculo.estado !== "ambiguo" || lida.telefone === "+5541999990101") : todas;
 }
 
 /** O que a gaveta da quarentena abre. O texto já vem com os caracteres invisíveis trocados pelo servidor. */
@@ -196,7 +227,7 @@ export function origemDeMentira(escritaId: string, agora: Instante): Trecho | nu
 function conversaDaSemente(semente: Semente, agora: Instante, limite = 20): ConversaParaLer {
   const agoraMs = noMinuto(agora);
   const situacao = semente.situacao(agoraMs);
-  if (situacao.tipo !== "responder" && situacao.tipo !== "esperando") return { conversa: semente.lida.conversa, mensagens: [], ilegiveis: 0 };
+  if (situacao.tipo === "nada") return { conversa: semente.lida.conversa, mensagens: semente.ultima === undefined ? [] : comecoDaConversa(Date.parse(semente.ultima(agoraMs)) + 23 * 60 * MINUTO_MS), ilegiveis: 0 };
   const desde = Date.parse(situacao.desde);
   if (situacao.tipo === "esperando") {
     return { conversa: semente.lida.conversa, mensagens: [...comecoDaConversa(desde + 24 * 60 * MINUTO_MS), mensagemDeMentira("3EB0DEV0000007", situacao.desde, true, "Segue a proposta. Qualquer dúvida, me chama.")], ilegiveis: 0 };
@@ -241,22 +272,30 @@ export function criarConversasDeMentira(fixture: FixtureDeConversas | null): Con
   const lidaPelaPrimeiraVez = { em: inicio };
 
   const itens = (agora: Instante): ConversaLida[] =>
-    fixture === "vazio"
-      ? []
-      : sementes(agora).flatMap(({ lida, situacao, contaFalou }): ConversaLida[] => {
-          const telefone = lerTelefone(lida.telefone);
-          if (telefone === null) return [];
-          const agoraMs = noMinuto(agora);
-          const atual = situacao(agoraMs);
-          return [{ ...lida, telefone, situacao: atual, ultimaMensagemEm: atual.tipo === "nada" ? agora : atual.desde, contaFalouEm: contaFalou?.(agoraMs) ?? null }];
-        });
+    sementesDa(fixture, agora).flatMap(({ lida, situacao, contaFalou, ultima }): ConversaLida[] => {
+      const telefone = lerTelefone(lida.telefone);
+      if (telefone === null) return [];
+      const agoraMs = noMinuto(agora);
+      const atual = situacao(agoraMs);
+      return [{ ...lida, telefone, situacao: atual, ultimaMensagemEm: atual.tipo === "nada" ? (ultima?.(agoraMs) ?? agora) : atual.desde, contaFalouEm: contaFalou?.(agoraMs) ?? null }];
+    });
+  // Em `cheio`, a conversa 0104 começa ignorada pelo vendedor, e a 0103 tem a tarefa concluída.
+  if (fixture === "cheio") marcas.set(IGNORADA, { tipo: "conversa", id: IGNORADA, nome: textoExterno(IGNORADA), quem: "vendedor", motivo: null, ate: voltaEm(inicio) });
 
   const dados = (agora: Instante): DadosDasConversas | null => {
     if (!sincronizado) return null;
-    const base = new Map(fixture === "vazio" ? [] : sementes(agora).map(({ vinculo }) => [vinculo.chave, vinculo] as const));
+    const base = new Map([...sementesDa(fixture, agora).map(({ vinculo }) => vinculo), ...(fixture === "cheio" || fixture === null ? semConversaGuardada(agora) : [])].map((vinculo) => [vinculo.chave, vinculo] as const));
     for (const [chave, vinculo] of vinculos) base.set(chave, vinculo);
     for (const [chave, marca] of marcas) if (marca.ate <= diaEm(agora)) marcas.delete(chave);
-    return { leitura: { lidoEm: lidaPelaPrimeiraVez.em, itens: itens(agora), cortado: false }, vinculos: base, ignoradas: [...marcas.values()], revisoes: fixture === "vazio" ? new Map() : revisoesDeMentira(agora) };
+    const tratada = itens(agora).find(({ telefone }) => telefone === TRATADA);
+    const tratadas = fixture !== "vazio" && fixture !== "um-sem-cliente" && tratada !== undefined ? new Map([[TRATADA, tratada.ultimaMensagemEm]]) : new Map<string, Instante>();
+    return {
+      leitura: { lidoEm: lidaPelaPrimeiraVez.em, itens: itens(agora), cortado: false },
+      vinculos: base,
+      ignoradas: [...marcas.values()],
+      tratadas,
+      revisoes: fixture === "vazio" ? new Map() : revisoesDeMentira(agora),
+    };
   };
 
   const vinculoAtual = (telefone: string, agora: Instante) => dados(agora)?.vinculos.get(telefone) ?? null;
@@ -267,13 +306,13 @@ export function criarConversasDeMentira(fixture: FixtureDeConversas | null): Con
     sincronizar(agora) {
       sincronizado = true;
       // Como a consulta de verdade: o vínculo vencido volta ao que o CRM de mentira diria.
-      const doCrm = new Map(fixture === "vazio" ? [] : sementes(agora).map(({ vinculo }) => [vinculo.chave, vinculo] as const));
+      const doCrm = new Map(sementesDa(fixture, agora).map(({ vinculo }) => [vinculo.chave, vinculo] as const));
       for (const [chave, vinculo] of vinculos) {
         const consultado = doCrm.get(chave);
         if (consultado !== undefined && vinculoVenceu(vinculo, agora)) vinculos.set(chave, vinculoConsultado(vinculo, consultado));
       }
       lidaPelaPrimeiraVez.em = agora;
-      return fixture === "vazio" ? 0 : itens(agora).length;
+      return itens(agora).length;
     },
     escolher(telefone, corpo, agora) {
       const pedido = corpo as { chave?: unknown; clienteId?: unknown; naoCliente?: unknown } | null;
@@ -309,7 +348,7 @@ export function criarConversasDeMentira(fixture: FixtureDeConversas | null): Con
       return ok({ id, conversa, daConta: false, em: instante(new Date(noMinuto(agora) - achada.minutosAtras * MINUTO_MS)), sinais: achada.sinais, texto: achada.texto });
     },
     conversa(conversa, agora, trecho) {
-      const semente = fixture === "vazio" ? undefined : sementes(agora).find(({ lida }) => lida.conversa === conversa);
+      const semente = sementesDa(fixture, agora).find(({ lida }) => lida.conversa === conversa);
       if (semente === undefined) return { conversa, mensagens: [], ilegiveis: 0 };
       if (trecho === undefined) return conversaDaSemente(semente, agora);
       const toda = conversaDaSemente(semente, agora, Number.POSITIVE_INFINITY);

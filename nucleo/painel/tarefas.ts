@@ -25,6 +25,11 @@ export function formatarDia(dia: Dia, hoje: Dia): string {
   return dia.slice(0, 4) === hoje.slice(0, 4) ? base : `${base} de ${ano}`;
 }
 
+/** "volta amanhã" ou "volta em 20 de novembro": o dia em que o item reaparece, se ainda pendente. */
+export function textoDaVolta(ate: Dia, hoje: Dia): string {
+  return ate === somarDias(hoje, 1) ? "volta amanhã" : `volta em ${formatarDia(ate, hoje)}`;
+}
+
 const DIA_POR_EXTENSO = new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" });
 
 /** "Quarta-feira, 11 de novembro", para o cabeçalho do Meu dia. */

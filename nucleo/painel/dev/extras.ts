@@ -1,4 +1,4 @@
-import { instante, textoExterno, type ContaEmailComEstado, type EmailParaOPainel, type IdContaEmail, type Instante, type ItemDeResponderDeEmail } from "../../dominio";
+import { instante, textoExterno, type ContaEmailComEstado, type DuvidaDeEmail, type EmailParaOPainel, type IdContaEmail, type Instante, type ItemDeResponderDeEmail } from "../../dominio";
 import type { CartaoVisto, ResumoDaEscrita } from "../../escritas";
 import type { MeuDia } from "../../tarefas";
 import { cartao, compromisso, resumo } from "../fixtures-da-fila";
@@ -6,7 +6,7 @@ import { origemDeMentira } from "./conversas";
 
 /**
  * O que o servidor de desenvolvimento não tem de verdade: cartões na fila de aprovação (`&fila=cheio`)
- * e uma conversa de e-mail em Responder (`&email=cheio`). O primeiro e o quarto cartão saíram da revisão
+ * e uma conversa de e-mail em Responder mais um endereço sem cliente fora dos blocos, em Qual cliente? (`&email=cheio`). O primeiro e o quarto cartão saíram da revisão
  * de uma conversa de mentira (`origemDeMentira`), e o quarto, de mensagens mais antigas que as 20 últimas, uma em quarentena.
  * Só para ver as gavetas; decidir um cartão responde erro, porque as rotas de escrita não existem aqui.
  */
@@ -60,11 +60,31 @@ function emailEmResponder(agora: Instante): ItemDeResponderDeEmail {
   } as unknown as ItemDeResponderDeEmail;
 }
 
+/** O endereço sem cliente cuja conversa saiu de Responder: a tarefa dela foi concluída. "Ver e-mail" abre o mesmo e-mail de mentira. */
+function emailSemCliente(agora: Instante): DuvidaDeEmail {
+  return {
+    canal: "email",
+    endereco: "compras@canario-exemplo.test",
+    nome_do_remetente: textoExterno("Compras Canário"),
+    id: "e-00000000000000aa",
+    conta: CONTA,
+    ultimo_email: ID_DO_EMAIL,
+    em_quarentena: false,
+    vinculo: "ambiguo",
+    cliente: null,
+    candidatos: [{ id: 9310, nome: textoExterno("CANARIO Cliente 9310"), cidade: textoExterno("Curitiba"), uf: textoExterno("PR") }],
+    motivo_da_duvida: "sem_prova_do_email",
+    onde: { tipo: "tratada" },
+    ultima_em: instante(new Date(Date.parse(agora) - 4 * 24 * 60 * 60_000)),
+  };
+}
+
 export function comExtras(dia: MeuDia, parametros: URLSearchParams, agora: Instante): MeuDia {
   const fila = parametros.get("fila") === "cheio" ? cartoesDaFila(agora).map(resumoDoCartao) : dia.aprovar;
   if (parametros.get("email") !== "cheio") return { ...dia, aprovar: fila };
   const responder = { ...dia.responder, itens: [...dia.responder.itens, emailEmResponder(agora)], email: { ...dia.responder.email, motivo: null, lido_em: agora, contas_lidas: 1, contas: 1 } };
-  return { ...dia, aprovar: fila, responder };
+  const qualCliente = [...dia.qual_cliente, emailSemCliente(agora)].sort((a, b) => (b.ultima_em ?? "").localeCompare(a.ultima_em ?? ""));
+  return { ...dia, aprovar: fila, responder, qual_cliente: qualCliente };
 }
 
 /**

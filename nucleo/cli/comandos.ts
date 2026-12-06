@@ -813,6 +813,11 @@ function descreverMeuDia(dia: MeuDia): string {
     ...(dia.nao_clientes.length === 0
       ? []
       : [`Números e endereços que o vendedor marcou como não cliente (${dia.nao_clientes.length}): ${dia.nao_clientes.map((n) => (n.canal === "email" ? (n.endereco ?? "(endereço em quarentena)") : n.telefone)).join(", ")}. Só ele desfaz, no painel; o nome da conversa vem em --json.`]),
+    ...(dia.qual_cliente.length === 0
+      ? []
+      : [
+          `Números e endereços sem cliente escolhido (${dia.qual_cliente.length}): ${dia.qual_cliente.map((d) => (d.canal === "email" ? (d.endereco ?? "(endereço em quarentena)") : d.telefone)).join(", ")}. O vendedor escolhe o cliente no painel, no Meu dia, em Qual cliente?; os candidatos e onde cada conversa está vêm em --json.`,
+        ]),
     ...(dia.ignorados_pelo_agente.length === 0
       ? []
       : [

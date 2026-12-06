@@ -132,6 +132,8 @@ describe("POST /api/sincronizar e os blocos do Meu dia", () => {
       ["responder", "–"],
       ["propostas", "5"],
       ["esperando-cliente", "–"],
+      // Qual cliente? sai dos vínculos, que dispensam leitura: lido e vazio.
+      ["qual-cliente", "0"],
       ["sem-atendimento", "3"],
     ]);
     expect(rodapeDasFontes(doPainel.fontes).map((f) => f.fonte)).toEqual(["tarefas", "whatsapp", "crm"]);

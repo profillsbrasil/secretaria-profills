@@ -5,6 +5,7 @@ import {
   SEM_IGNORADOS,
   SEM_LEITURAS,
   conversasIgnoradasPeloAgente,
+  listarDuvidas,
   listarNaoClientes,
   ignoradosPeloAgente,
   montarBlocosDeConversas,
@@ -13,6 +14,7 @@ import {
   type BlocosDoCrm,
   type CanalDeVinculo,
   type DadosDasConversas,
+  type DuvidaDeCliente,
   type IgnoradoDeConversa,
   type NaoClienteDoDia,
   type IgnoradoPeloAgente,
@@ -404,6 +406,11 @@ export interface MeuDia extends BlocosDoCrm, BlocosDeConversas {
   readonly ignorados_pelo_agente: readonly (IgnoradoPeloAgente | IgnoradoDeConversa)[];
   /** Os números e endereços que o vendedor marcou como "não é cliente", do mais novo para o mais antigo. O agente os conta e não os desfaz. */
   readonly nao_clientes: readonly NaoClienteDoDia[];
+  /**
+   * Os números e endereços sem cliente escolhido (vínculo `ambiguo`), estejam ou não em Responder ou em Esperando
+   * cliente, da conversa mais recente para a mais antiga. O vendedor escolhe no painel, em Qual cliente?; o agente os conta e avisa.
+   */
+  readonly qual_cliente: readonly DuvidaDeCliente[];
 }
 
 /** Um item que saiu do Meu dia, de quem quer que o tenha tirado. `motivo` é `null` quando o vendedor ignorou no painel sem dizer por quê. */
@@ -514,5 +521,6 @@ export function montarMeuDia(
     ...montarBlocosDeConversas(conversas, conectores.whatsapp),
     ignorados_pelo_agente: [...ignoradosPeloAgente(ignorados), ...conversasIgnoradasPeloAgente(conversas.ignoradas, "whatsapp"), ...conversasIgnoradasPeloAgente(conversas.email?.ignoradas ?? [], "email")].sort(ordemDoIgnorado),
     nao_clientes: listarNaoClientes(conversas),
+    qual_cliente: listarDuvidas(conversas),
   };
 }

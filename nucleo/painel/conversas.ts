@@ -3,6 +3,8 @@ import {
   lerTelefone,
   type CanalDeVinculo,
   type CandidatoDeVinculo,
+  type Dia,
+  type DuvidaDeCliente,
   type Instante,
   type ItemDeEsperandoDeEmail,
   type ItemDeEsperandoDoWhatsapp as ItemDeEsperando,
@@ -11,8 +13,10 @@ import {
   type MensagemParaLer,
   type MensagemParaOPainel,
   type NaoClienteDoDia,
+  type OndeEstaADuvida,
   type Sinal,
 } from "../dominio";
+import { textoDaVolta } from "./tarefas";
 
 /**
  * O que o Meu dia diz de uma conversa do WhatsApp ou de e-mail. Tudo aqui é puro e trabalha só com o
@@ -165,10 +169,22 @@ export interface RespostaDaEscolha {
   readonly decididoEm: string;
 }
 
-export function textoDaEscolha(resposta: Pick<RespostaDaEscolha, "estado" | "cliente">): { readonly texto: string; readonly detalhe: string | null } {
+/**
+ * O aviso depois de decidir. `onde` é onde a conversa estava, pela lista Qual cliente?: só a de Responder e a de
+ * Esperando cliente seguem num bloco; a de fora sai da lista, e a do WhatsApp entra na próxima revisão do agente.
+ */
+export function textoDaEscolha(resposta: Pick<RespostaDaEscolha, "canal" | "estado" | "cliente">, onde: OndeEstaADuvida["tipo"] | null): { readonly texto: string; readonly detalhe: string | null } {
   if (resposta.estado === "nao_cliente" || resposta.cliente === null) return { texto: "Marcado como não cliente.", detalhe: null };
-  const onde = resposta.cliente.cidade === null ? "" : `, de ${resposta.cliente.cidade}`;
-  return { texto: `Vinculado a ${resposta.cliente.nome}${onde}.`, detalhe: "A conversa segue em Responder, com o nome do cliente." };
+  const cidade = resposta.cliente.cidade === null ? "" : `, de ${resposta.cliente.cidade}`;
+  const detalhe =
+    onde === "responder"
+      ? "A conversa segue em Responder, com o nome do cliente."
+      : onde === "esperando_cliente"
+        ? "A conversa segue em Esperando cliente, com o nome do cliente."
+        : resposta.canal === "whatsapp"
+          ? "A conversa sai desta lista e entra na próxima revisão do agente."
+          : "A conversa sai desta lista.";
+  return { texto: `Vinculado a ${resposta.cliente.nome}${cidade}.`, detalhe };
 }
 
 /** Trocar cliente, ou o Desfazer do aviso de vinculado: a conversa volta na hora a perguntar, com o cliente que era como candidato. */
@@ -176,6 +192,63 @@ export const AVISO_DE_DESFEITO = { texto: "Desfeito. A conversa voltou a pergunt
 
 /** Desfazer o "não é cliente" devolve o número ao estado ambíguo na hora, com os candidatos que ele tinha. */
 export const AVISO_DE_NAO_CLIENTE_DESFEITO = { texto: "Desfeito. A conversa voltou para Responder, com a pergunta \"Qual cliente?\"", detalhe: null } as const;
+
+/** O Desfazer do "não é cliente" decidido em Qual cliente?: só a conversa de Responder volta para lá. */
+export function avisoDoNaoClienteDesfeito(onde: OndeEstaADuvida["tipo"] | null): { readonly texto: string; readonly detalhe: null } {
+  return onde === null || onde === "responder" ? AVISO_DE_NAO_CLIENTE_DESFEITO : AVISO_DE_DESFEITO;
+}
+
+/** A chave com que a gaveta acha a linha de Qual cliente?: o telefone; no e-mail, o id do item ou, sem conversa guardada, o endereço. */
+export function chaveDaDuvida(duvida: DuvidaDeCliente): string {
+  return duvida.canal === "whatsapp" ? duvida.telefone : (duvida.id ?? duvida.endereco ?? "");
+}
+
+/** O telefone ou o endereço, como as rotas de vínculo o pedem. `null` só no endereço que o painel não recebe. */
+export function alvoDaDuvida(duvida: DuvidaDeCliente): AlvoDeVinculo | null {
+  if (duvida.canal === "whatsapp") return { canal: "whatsapp", chave: duvida.telefone };
+  return duvida.endereco === null ? null : { canal: "email", chave: duvida.endereco };
+}
+
+/** "CANARIO Cliente 9304?" com um candidato; "A, B ou C" com mais. */
+export function podeSer(candidatos: readonly Pick<CandidatoDeVinculo, "nome">[]): string {
+  const nomes = candidatos.map((candidato) => candidato.nome);
+  if (nomes.length <= 1) return nomes.length === 0 ? "" : `${nomes[0]}?`;
+  return `${nomes.slice(0, -1).join(", ")} ou ${nomes.at(-1)}`;
+}
+
+/** A linha apagada da coluna Última mensagem: onde a conversa está, ou por que a Secretária não a guardou. */
+export function lugarDaDuvida(duvida: DuvidaDeCliente, hoje: Dia): string {
+  const doEmail = duvida.canal === "email";
+  switch (duvida.onde.tipo) {
+    case "responder":
+      return "Em Responder";
+    case "esperando_cliente":
+      return "Em Esperando cliente";
+    case "nada":
+      return "Fora do Meu dia: nada para responder";
+    case "tratada":
+      return "Fora do Meu dia: tarefa concluída";
+    case "ignorada":
+      return `Ignorada, ${textoDaVolta(duvida.onde.ate, hoje)}`;
+    case "antiga":
+      return doEmail ? "Antes do tempo que a Secretária olha no e-mail. Ela não guardou a conversa" : "Mais de 30 dias. A Secretária não guardou a conversa";
+    case "nao_lida":
+      return doEmail ? "Os e-mails ainda não foram lidos" : "As conversas do WhatsApp ainda não foram lidas";
+  }
+}
+
+/** "Última mensagem de 3 dias atrás", ou `null` sem conversa guardada. */
+export function ultimaDaDuvida(duvida: DuvidaDeCliente, agora: Instante): string | null {
+  if (duvida.ultima_em === null) return null;
+  return `${duvida.canal === "email" ? "Último e-mail" : "Última mensagem"} ${haQuantoTempo(duvida.ultima_em, agora)}`;
+}
+
+/** O corpo da gaveta da conversa que a Secretária não guardou: ela manda ao WhatsApp do celular ou ao programa de e-mail. */
+export function textoSemConversaGuardada(duvida: DuvidaDeCliente): string {
+  const antiga = duvida.onde.tipo === "antiga";
+  if (duvida.canal === "email") return antiga ? "Este e-mail é de antes do tempo que a Secretária olha, e ela não guardou a conversa. Confira no seu programa de e-mail." : "Os e-mails ainda não foram lidos. Confira no seu programa de e-mail.";
+  return antiga ? "Esta conversa é de mais de 30 dias, e a Secretária não guardou a leitura dela. Confira as mensagens no WhatsApp do celular." : "As conversas do WhatsApp ainda não foram lidas. Confira as mensagens no WhatsApp do celular.";
+}
 
 /** Quantos números marcados como não cliente a lista mostra; os outros viram "e mais N". */
 export const NAO_CLIENTES_VISIVEIS = 5;

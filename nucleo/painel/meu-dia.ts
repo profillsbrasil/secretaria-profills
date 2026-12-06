@@ -4,6 +4,7 @@ import type {
   ClienteSemAtendimento,
   Compromisso,
   Dia,
+  DuvidaDeCliente,
   ErroOperacao,
   FonteDaSincronizacao,
   Instante,
@@ -20,8 +21,20 @@ import type { ResumoDaEscrita } from "../escritas";
 import type { AndamentoDaSincronizacao, MotivoDoPulo, ResultadoDaFonte, Sincronizacao } from "../conectores";
 import type { IgnoradoNoMeuDia, MeuDia, Tarefa } from "../tarefas";
 import { apoioDoCartao } from "./aprovar";
-import { apoioDeEsperando, apoioDeResponder, apoioDoEmailEmEsperando, apoioDoEmailEmResponder, nomeDoIgnoradoDeConversa, tituloDaConversa, tituloDoEmail } from "./conversas";
-import { formatarDia, idadeEmTexto, rodapeDasFontes, somarDias } from "./tarefas";
+import {
+  apoioDeEsperando,
+  apoioDeResponder,
+  apoioDoEmailEmEsperando,
+  apoioDoEmailEmResponder,
+  chaveDaDuvida,
+  lugarDaDuvida,
+  nomeDoIgnoradoDeConversa,
+  podeSer,
+  tituloDaConversa,
+  tituloDoEmail,
+  ultimaDaDuvida,
+} from "./conversas";
+import { idadeEmTexto, rodapeDasFontes, textoDaVolta } from "./tarefas";
 
 /**
  * O Meu dia em resumo e detalhe: a lateral conta cada bloco, e a tela mostra a lista do bloco
@@ -37,7 +50,12 @@ export type ItemDoDia =
   | { readonly tipo: "aprovar"; readonly chave: string; readonly escrita: ResumoDaEscrita; readonly apoio: string }
   /** `titulo` e `apoio` já saem prontos: a linha nunca vê texto de mensagem nem corpo de e-mail. */
   | { readonly tipo: "responder"; readonly chave: string; readonly conversa: ItemDeResponder; readonly titulo: string; readonly apoio: string }
-  | { readonly tipo: "esperando"; readonly chave: string; readonly conversa: ItemDeEsperando; readonly titulo: string; readonly apoio: string };
+  | { readonly tipo: "esperando"; readonly chave: string; readonly conversa: ItemDeEsperando; readonly titulo: string; readonly apoio: string }
+  /**
+   * Um contato de Qual cliente?. `ultima` é o apoio da linha de Responder ou de Esperando cliente, ou há quanto tempo
+   * foi a última mensagem; `null` sem conversa guardada. `lugar` diz onde a conversa está.
+   */
+  | { readonly tipo: "duvida"; readonly chave: string; readonly duvida: DuvidaDeCliente; readonly titulo: string; readonly podeSer: string; readonly ultima: string | null; readonly lugar: string };
 
 /**
  * O que o vendedor pode tirar da lista ou virar tarefa: proposta e cliente pelo id do CRM, conversa
@@ -84,7 +102,7 @@ export type ConteudoDoBloco =
     }
   | { readonly leitura: "nao_lido"; readonly fonte: FonteDoBloco; readonly motivo: MotivoSemLeitura };
 
-export const IDS_DOS_BLOCOS = ["fazer-hoje", "agenda", "sem-data", "aprovar", "responder", "propostas", "esperando-cliente", "sem-atendimento"] as const;
+export const IDS_DOS_BLOCOS = ["fazer-hoje", "agenda", "sem-data", "aprovar", "responder", "propostas", "esperando-cliente", "qual-cliente", "sem-atendimento"] as const;
 export type IdDoBloco = (typeof IDS_DOS_BLOCOS)[number];
 
 /**
@@ -101,6 +119,8 @@ export interface DefinicaoDoBloco {
   /** Frase curta do bloco lido e vazio. */
   readonly vazio: string;
   readonly montar: (dia: MeuDia) => ConteudoDoBloco;
+  /** A contagem acima de zero sai em destaque na lateral: o bloco espera uma decisão que só o vendedor toma. */
+  readonly destaque?: true;
 }
 
 function ehMotivoSemLeitura(motivo: MotivoDoBloco | null): motivo is MotivoDoCrm {
@@ -306,6 +326,28 @@ export const BLOCOS: readonly DefinicaoDoBloco[] = [
     },
   },
   {
+    id: "qual-cliente",
+    nome: "Qual cliente?",
+    origem: "conversas",
+    dica: () => "Conversas que a Secretária não sabe de quem são. Só você escolhe.",
+    vazio: "Nenhuma conversa sem cliente. Quando o CRM tiver mais de um cliente para um número, ou nenhum com certeza, a conversa aparece aqui.",
+    destaque: true,
+    // Sai dos vínculos guardados, sem depender de leitura: o bloco é sempre lido, e aparece também com zero.
+    montar(dia) {
+      const agora = agoraDoDia(dia);
+      const itens = dia.qual_cliente.map((duvida): ItemDoDia => ({
+        tipo: "duvida",
+        chave: `duvida:${duvida.canal}:${chaveDaDuvida(duvida)}`,
+        duvida,
+        titulo: duvida.canal === "email" ? tituloDoEmail(duvida) : tituloDaConversa(duvida),
+        podeSer: podeSer(duvida.candidatos),
+        ultima: apoioNoBloco(dia, duvida) ?? ultimaDaDuvida(duvida, agora),
+        lugar: lugarDaDuvida(duvida, dia.hoje),
+      }));
+      return { leitura: "lido", itens, notas: [] };
+    },
+  },
+  {
     id: "sem-atendimento",
     nome: "Sem atendimento",
     origem: "crm",
@@ -319,6 +361,21 @@ export const BLOCOS: readonly DefinicaoDoBloco[] = [
     },
   },
 ];
+
+/** O apoio da linha de Responder ou de Esperando cliente da mesma conversa, para Qual cliente? dizer o mesmo. */
+function apoioNoBloco(dia: MeuDia, duvida: DuvidaDeCliente): string | null {
+  const agora = agoraDoDia(dia);
+  const mesma = (item: ItemDeResponder | ItemDeEsperando) => item.canal === duvida.canal && chaveDoItem(item) === chaveDaDuvida(duvida);
+  if (duvida.onde.tipo === "responder") {
+    const item = dia.responder.itens.find(mesma);
+    if (item !== undefined) return item.canal === "email" ? apoioDoEmailEmResponder(item, agora) : apoioDeResponder(item, agora);
+  }
+  if (duvida.onde.tipo === "esperando_cliente") {
+    const item = dia.esperando_cliente.itens.find(mesma);
+    if (item !== undefined) return item.canal === "email" ? apoioDoEmailEmEsperando(item) : apoioDeEsperando(item);
+  }
+  return null;
+}
 
 export interface BlocoMontado {
   readonly definicao: DefinicaoDoBloco;
@@ -360,10 +417,7 @@ export function textoDosIgnorados(n: number): string | null {
   return n === 1 ? "Ver o item ignorado" : `Ver os ${n} itens ignorados`;
 }
 
-/** "volta amanhã" ou "volta em 20 de novembro": o dia em que o item reaparece, se ainda pendente. */
-export function textoDaVolta(ate: Dia, hoje: Dia): string {
-  return ate === somarDias(hoje, 1) ? "volta amanhã" : `volta em ${formatarDia(ate, hoje)}`;
-}
+export { textoDaVolta };
 
 /** O que Trazer de volta manda: o tipo e o id da marca. */
 export function alvoDoIgnorado(item: IgnoradoNoMeuDia): AlvoDoDia {
