@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { ERROS, codigoDeSaida, conflito, paraOLeitor, statusHttp } from "./erros";
+import { ERROS, codigoDeSaida, conflito, paraOLeitor, pedidoAoAgenteDe, statusHttp } from "./erros";
+import { PROBLEMAS } from "./tipos";
 
 describe("erros do cartão da fila de aprovação", () => {
   test.each([
@@ -7,7 +8,7 @@ describe("erros do cartão da fila de aprovação", () => {
     ["estado_da_escrita", "Esta ação não cabe no estado atual do cartão.", "Recarregue o Meu dia e veja como o cartão está.", "Rode `bun secretaria escrita ver <id>`. Aprovar, editar e descartar são do vendedor, no painel."],
     ["cliente_por_conferir", "A Secretária ainda não conferiu este cliente no CRM.", "Conecte o CRM em Conexões e aprove de novo.", "O cartão espera o CRM para conferir o cliente. Rode `bun secretaria status` e avise o vendedor para conectar o CRM no painel."],
   ] as const)("%s: 409, saída 1 e o texto de cada leitor", (codigo, mensagem, acao, acaoDoAgente) => {
-    expect(ERROS[codigo] as Record<string, unknown>).toEqual({ http: 409, saida: 1, mensagem, acao, acaoDoAgente });
+    expect(ERROS[codigo] as Record<string, unknown>).toEqual({ http: 409, saida: 1, mensagem, acao, acaoDoAgente, pedidoAoAgente: null });
     const erro = { codigo, mensagem: "técnica", acao: "x" };
     expect(statusHttp(erro)).toBe(409);
     expect(codigoDeSaida(erro)).toBe(1);
@@ -21,5 +22,22 @@ describe("erros do cartão da fila de aprovação", () => {
     expect(escrita).toEqual({ ok: false, erro: { codigo: "conflito_da_escrita", mensagem: ERROS.conflito_da_escrita.mensagem, acao: ERROS.conflito_da_escrita.acao, atual } });
     expect(conflito(atual)).toMatchObject({ ok: false, erro: { codigo: "conflito_de_versao", mensagem: "A tarefa mudou desde que você a abriu." } });
     if (!escrita.ok) expect(paraOLeitor(escrita.erro, "vendedor").atual).toBe(atual);
+  });
+});
+
+describe("problema cujo conserto é do agente", () => {
+  test("o agente recebe o passo dele; o vendedor, o da tabela", () => {
+    const erro = { codigo: "whatsapp_binario_ausente", mensagem: PROBLEMAS.whatsapp_binario_ausente.mensagem, acao: PROBLEMAS.whatsapp_binario_ausente.acao } as const;
+    expect(paraOLeitor(erro, "vendedor")).toEqual(erro);
+    expect(paraOLeitor(erro, "agente").acao).toContain("bun secretaria instalar");
+    const semPasso = { codigo: "crm_inacessivel", mensagem: "x", acao: PROBLEMAS.crm_inacessivel.acao } as const;
+    expect(paraOLeitor(semPasso, "agente")).toEqual(semPasso);
+  });
+
+  test("pedidoAoAgenteDe acha o pedido pelo código do erro ou do problema", () => {
+    expect(pedidoAoAgenteDe("whatsapp_binario_ausente")?.passo).toBe("Instale o programa do WhatsApp.");
+    expect(pedidoAoAgenteDe("servidor_fora_do_ar")).toBe(ERROS.servidor_fora_do_ar.pedidoAoAgente);
+    expect(pedidoAoAgenteDe("entrada_invalida")).toBeNull();
+    expect(pedidoAoAgenteDe("codigo_que_nao_existe")).toBeNull();
   });
 });

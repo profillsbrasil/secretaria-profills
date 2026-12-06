@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { EXPLICACAO_DA_FALHA, MOTIVOS_DA_FALHA, bloqueioDe, juntarEstado, type EstadoDaDescoberta, type VersaoPublicada } from "./index";
+import { EXPLICACAO_DA_FALHA, MOTIVOS_DA_FALHA, PEDIDO_AO_AGENTE_DA_FALHA, PEDIDO_AO_AGENTE_DO_BLOQUEIO, bloqueioDe, juntarEstado, type EstadoDaDescoberta, type VersaoPublicada } from "./index";
 
 const NOVA: VersaoPublicada = { versao: "0.2.0", data: "2026-11-20", bunMinimo: "1.4.4", oQueMuda: ["O painel avisa quando tem versão nova da Secretária."] };
 const CONFERIDA = "2026-11-14T12:00:00.000Z";
@@ -13,7 +13,16 @@ describe("bloqueioDe: o que segura o botão", () => {
   });
 
   test("o impedimento da máquina vem antes do que está ocupado agora", () => {
-    expect(bloqueioDe("bun_antigo", ["sincronizando"])).toEqual({ motivo: "bun_antigo", explicacao: "Esta versão pede uma atualização do instalador. Peça ao seu agente." });
+    expect(bloqueioDe("bun_antigo", ["sincronizando"])).toEqual({
+      motivo: "bun_antigo",
+      explicacao: "Esta versão pede uma versão mais nova do instalador.",
+      pedidoAoAgente: PEDIDO_AO_AGENTE_DO_BLOQUEIO.bun_antigo!,
+    });
+  });
+
+  test("só o impedimento da máquina pede ao agente; o que está ocupado o vendedor espera", () => {
+    expect(bloqueioDe("instalacao_de_desenvolvimento", [])?.pedidoAoAgente?.passo).toBe("Confira a pasta da Secretária com o seu agente.");
+    expect(bloqueioDe(null, ["gravando_no_crm"])).not.toHaveProperty("pedidoAoAgente");
   });
 
   test.each([
@@ -29,7 +38,7 @@ describe("bloqueioDe: o que segura o botão", () => {
   test("toda explicação é uma frase de vendedor, sem crase nem travessão", () => {
     const textos = [
       ...MOTIVOS_DA_FALHA.map((motivo) => EXPLICACAO_DA_FALHA[motivo]),
-      ...(["instalacao_de_desenvolvimento", "bun_antigo"] as const).map((motivo) => bloqueioDe(motivo, [])?.explicacao ?? ""),
+      ...(["instalacao_de_desenvolvimento", "desenvolvimento_com_mudancas", "desenvolvimento_fora_da_branch_padrao", "desenvolvimento_sem_upstream", "bun_antigo"] as const).map((motivo) => bloqueioDe(motivo, [])?.explicacao ?? ""),
     ];
     for (const texto of textos) expect(texto).toMatch(/^[A-ZÀ-Ú][^`—]*\.$/);
   });
@@ -61,6 +70,14 @@ describe("juntarEstado: a descoberta, a atualização e o que está ocupado", ()
       em: EM,
       nova: NOVA,
       bloqueio: null,
+    });
+  });
+
+  test("falhou por algo de dentro traz o pedido ao agente", () => {
+    expect(juntarEstado(VERSAO_NOVA, { tipo: "falhou", para: "0.2.0", motivo: "falha_interna", em: EM }, [])).toMatchObject({
+      fase: "falhou",
+      explicacao: "Algo falhou dentro da Secretária.",
+      pedidoAoAgente: PEDIDO_AO_AGENTE_DA_FALHA.falha_interna!,
     });
   });
 

@@ -1,10 +1,11 @@
 import { CircleCheck, LoaderCircle, TriangleAlert, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { ROTULOS_DAS_ACOES, type Acao, type ErroOperacao, type Instante } from "../../dominio";
+import { ROTULOS_DAS_ACOES, pedidoAoAgenteDe, type Acao, type ErroOperacao, type Instante } from "../../dominio";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "cn";
 import { SELO_DO_TOM, type Descricao, type Tom } from "../descrever";
+import { PedidoAoAgente } from "../PedidoAoAgente";
 import { hora, restante } from "../tempo";
 
 const ESTILO_DO_SELO: { readonly [T in Tom]: string } = {
@@ -97,11 +98,17 @@ export function Cartao({ nome, Icone, descricao, erro, children, rodape }: Props
           ))}
         </div>
 
-        {descricao.proximoPasso && (
-          <p className="rounded-lg bg-destaque/10 px-3 py-2.5 text-sm leading-snug text-foreground">
-            <span className="font-medium text-destaque">O que fazer: </span>
-            {descricao.proximoPasso}
-          </p>
+        {descricao.pedido ? (
+          <div className="rounded-lg bg-destaque/10 px-3 py-2.5">
+            <PedidoAoAgente pedido={descricao.pedido} prefixo="O que fazer:" />
+          </div>
+        ) : (
+          descricao.proximoPasso && (
+            <p className="rounded-lg bg-destaque/10 px-3 py-2.5 text-sm leading-snug text-foreground">
+              <span className="font-medium text-destaque">O que fazer: </span>
+              {descricao.proximoPasso}
+            </p>
+          )
         )}
 
         {children}
@@ -111,11 +118,19 @@ export function Cartao({ nome, Icone, descricao, erro, children, rodape }: Props
   );
 }
 
+/** O erro de uma ação. Quando o conserto passa pelo agente, o passo vem com a mensagem pronta para ele. */
 export function AlertaDeErro({ erro }: { erro: ErroOperacao }) {
+  const pedido = pedidoAoAgenteDe(erro.codigo);
   return (
     <div role="alert" className="rounded-lg border border-destructive/40 px-3 py-2.5 text-sm leading-snug">
       <p className="font-medium text-destructive">{erro.mensagem}</p>
-      <p className="text-muted-foreground">{erro.acao}</p>
+      {pedido === null ? (
+        <p className="text-muted-foreground">{erro.acao}</p>
+      ) : (
+        <div className="mt-1.5">
+          <PedidoAoAgente pedido={pedido} />
+        </div>
+      )}
       {erro.proximaTentativaEm && <p className="text-foreground tabular-nums">Próxima tentativa às {hora(erro.proximaTentativaEm)}.</p>}
     </div>
   );

@@ -3,7 +3,8 @@
  *
  *   bun testes/manual/subir-atualizacao.ts <porta> <estado>
  *
- * Estados: em_dia, versao_nova, bloqueado (o WhatsApp no meio da conexão), desenvolvimento (a pasta com `.git`),
+ * Estados: em_dia, versao_nova (o painel começa a atualização sozinho ao abrir, e o download segura no passo
+ * Baixando), bloqueado (o WhatsApp no meio da conexão), desenvolvimento (a pasta com um `.git` que o Git não lê),
  * bun_antigo, atualizando (o download segura no passo Baixando), atualizado (com 2 arquivos do núcleo mudados),
  * falhou (o pacote adulterado) e sem_internet.
  *
@@ -98,6 +99,8 @@ switch (estado) {
     await doAgente("/api/conectores/whatsapp/conectar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ meio: "qr" }) });
     break;
   case "versao_nova":
+    await release.publicar(MAIS_NOVA, { pacote: PACOTE, segurarPacote: new Promise<void>(() => {}) });
+    break;
   case "desenvolvimento":
     await release.publicar(MAIS_NOVA, { pacote: PACOTE });
     break;

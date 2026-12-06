@@ -800,6 +800,65 @@ export async function atualizar(
   }
 }
 
+/**
+ * O restart da pasta de desenvolvimento, que se atualiza pelo `git pull` do servidor: não há pasta a trocar
+ * nem banco a copiar. Espera o servidor de antes soltar o banco, sobe o servidor do código que já está na
+ * pasta e espera ele responder a versão do `package.json`. O andamento leva `trocas: []` e `restaurarDados: false`,
+ * e por isso a volta do `abrir` só grava o fim, sem mover nada. Se o servidor não sobe, não há versão antiga
+ * para onde voltar: o andamento fica em `desfeito` com `servidor_nao_subiu`, e o `abrir` seguinte tenta de novo.
+ */
+export async function reiniciar(
+  opcoes: { readonly raizDoRepo: string; readonly dirDados: string; readonly prazos?: Partial<Prazos> },
+  efeitos: Efeitos = efeitosReais(),
+): Promise<Desfecho> {
+  const { raizDoRepo, dirDados } = opcoes;
+  const prazos = { ...PRAZOS, ...opcoes.prazos };
+  const ops = operacoes(raizDoRepo, dirDados, prazos, efeitos);
+  const { caminhos } = ops;
+  const trava = segurarTrava(caminhos.trava);
+  if (trava === null) return { tipo: "recusada", motivo: "outra_em_andamento" };
+  try {
+    const anterior = lerAndamento(caminhos.andamento);
+    if (anterior.tipo === "ilegivel" || (anterior.tipo === "lido" && !ehFinal(anterior.andamento.fase) && anterior.andamento.fase !== "preparado")) {
+      return { tipo: "recusada", motivo: "atualizacao_interrompida" };
+    }
+    const agora = new Date().toISOString();
+    // O `de` é o do servidor que gravou o `preparado`: o `package.json` da pasta já é o do código novo.
+    let andamento: Andamento = {
+      v: 1,
+      de: anterior.tipo === "lido" ? anterior.andamento.de : null,
+      para: versaoDe(raizDoRepo),
+      iniciadoEm: agora,
+      atualizadoEm: agora,
+      fase: "esperar_banco",
+      trocas: [],
+      restaurarDados: false,
+      mudados: null,
+      falha: null,
+      processo: null,
+    };
+    const gravar = (mudanca: Partial<Andamento>): Andamento => (andamento = regravar(caminhos.andamento, andamento, mudanca, efeitos, ops.renomeador));
+    gravar({});
+    if (!(await esperarAte(ops.bancosLivres, prazos.bancoMs, prazos.intervaloMs))) {
+      const detalhe = `o banco seguiu em uso por ${Math.round(prazos.bancoMs / 1000)} s`;
+      return { tipo: "desfeita", andamento: gravar({ fase: "desfeito", falha: { passo: "esperar_banco", motivo: "banco_em_uso", detalhe } }), servidorNoAr: false };
+    }
+    gravar({ fase: "subir" });
+    const servidor = efeitos.subirServidor(raizDoRepo, dirDados);
+    if (servidor.pid !== undefined) {
+      gravar({ processo: { papel: "servidor", pid: servidor.pid, inicio: null } });
+      const inicio = efeitos.inicioDoProcesso(servidor.pid);
+      if (inicio !== null) gravar({ processo: { papel: "servidor", pid: servidor.pid, inicio } });
+    }
+    if (await ops.servidorResponde(servidor, andamento.para)) return { tipo: "concluida", andamento: gravar({ fase: "concluido", processo: null }) };
+    await servidor.encerrar();
+    const detalhe = `o servidor não respondeu a ${andamento.para ?? "versão da pasta"} em ${Math.round(prazos.servidorMs / 1000)} s`;
+    return { tipo: "desfeita", andamento: gravar({ fase: "desfeito", processo: null, falha: { passo: "subir", motivo: "servidor_nao_subiu", detalhe } }), servidorNoAr: false };
+  } finally {
+    trava.soltar();
+  }
+}
+
 export type Recuperacao =
   | { readonly tipo: "nada" }
   /** Um atualizador vivo segura a trava, ou o pid anotado existe e não deu para confirmar que é o processo que ele subiu: ninguém o encerra. */
@@ -813,6 +872,11 @@ export type Recuperacao =
   /** Um servidor responde sobre uma pasta que a atualização pode ter deixado pela metade. A volta só roda com ele parado. */
   | { readonly tipo: "servidor_no_meio"; readonly versaoNoAr: string }
   | { readonly tipo: "falhou"; readonly detalhe: string };
+
+/** O andamento do restart de `reiniciar`: sem troca e sem banco a devolver, a volta não move nada. */
+function soReinicio(andamento: Andamento): boolean {
+  return andamento.trocas.length === 0 && !andamento.restaurarDados;
+}
 
 /** Nas fases antes da troca, a pasta e os bancos ainda são os da versão antiga. */
 const ANTES_DA_TROCA: readonly Fase[] = ["esperar_banco", "preparar", "copiar"];
@@ -841,16 +905,23 @@ export async function recuperar(
   efeitos: Efeitos = efeitosReais(),
 ): Promise<Recuperacao> {
   const { raizDoRepo, dirDados } = opcoes;
-  if (existsSync(path.join(raizDoRepo, ".git")) || !haAtualizacaoPendente(raizDoRepo)) return { tipo: "nada" };
+  if (!haAtualizacaoPendente(raizDoRepo)) return { tipo: "nada" };
+  // A pasta de desenvolvimento só conhece o restart de `reiniciar`, que não move nada: a volta só grava o fim.
+  const deDesenvolvimento = existsSync(path.join(raizDoRepo, ".git"));
   const prazos = { ...PRAZOS, ...opcoes.prazos };
   const ops = operacoes(raizDoRepo, dirDados, prazos, efeitos);
   const { caminhos } = ops;
+  if (deDesenvolvimento) {
+    const lido = lerAndamento(caminhos.andamento);
+    if (lido.tipo !== "lido" || !soReinicio(lido.andamento)) return { tipo: "nada" };
+  }
   const trava = segurarTrava(caminhos.trava);
   if (trava === null) return { tipo: "em_andamento" };
   try {
     const lido = lerAndamento(caminhos.andamento);
     if (lido.tipo === "ilegivel") return { tipo: "falhou", detalhe: "o andamento.json da atualização não está num formato que esta versão lê" };
     if (lido.tipo === "ausente" || ehFinal(lido.andamento.fase)) return { tipo: "nada" };
+    if (deDesenvolvimento && !soReinicio(lido.andamento)) return { tipo: "nada" };
     let andamento = lido.andamento;
     const { de, para, processo } = andamento;
     const gravar = (mudanca: Partial<Andamento>) => (andamento = regravar(caminhos.andamento, andamento, mudanca, efeitos, ops.renomeador));
@@ -863,7 +934,8 @@ export async function recuperar(
         return { tipo: "concluida", de, para };
       }
       // Antes da troca nada mudou de lugar: o servidor no ar é o da versão antiga, e só falta gravar o fim.
-      if (ANTES_DA_TROCA.includes(andamento.fase)) {
+      // No restart sem troca, nada nunca muda de lugar.
+      if (ANTES_DA_TROCA.includes(andamento.fase) || deDesenvolvimento) {
         gravar({ fase: "desfeito", falha });
         return { tipo: "desfeita", de, para };
       }
@@ -1099,7 +1171,7 @@ export function efeitosReais(): Efeitos {
   };
 }
 
-const USO = "uso: bun nucleo/atualizador/main.ts --repo <raiz da instalação> --dados <pasta de dados>\n";
+const USO = "uso: bun nucleo/atualizador/main.ts --repo <raiz da instalação> --dados <pasta de dados> [--reiniciar]\n";
 
 if (import.meta.main) {
   const valorDe = (opcao: string) => {
@@ -1114,7 +1186,8 @@ if (import.meta.main) {
   const raizDoRepo = path.resolve(repo);
   // O Windows não renomeia a pasta em que um processo está: a raiz não muda de lugar, o resto muda.
   process.chdir(raizDoRepo);
-  const desfecho = await atualizar({ raizDoRepo, dirDados: path.resolve(dados) });
+  // `--reiniciar`: a pasta de desenvolvimento, que o servidor já atualizou pelo `git pull`; só falta o restart.
+  const desfecho = await (process.argv.includes("--reiniciar") ? reiniciar : atualizar)({ raizDoRepo, dirDados: path.resolve(dados) });
   process.stdout.write(`${JSON.stringify(desfecho)}\n`);
   process.exit(desfecho.tipo === "concluida" ? 0 : 1);
 }

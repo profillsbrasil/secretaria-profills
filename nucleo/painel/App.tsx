@@ -1,9 +1,11 @@
 import { LoaderCircle, WifiOff } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { ERROS } from "../dominio";
 import type { MeuDiaDoPainel as DadosDoDia } from "../tarefas";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { useAtualizacao } from "./AvisoDaAtualizacao";
+import { AvisoDeAtualizando, useAtualizacao } from "./AvisoDaAtualizacao";
 import { Lateral, MenuDoCelular } from "./Navegacao";
+import { PedidoAoAgente } from "./PedidoAoAgente";
 import { useQuemUsa } from "./QuemUsa";
 import { chaveDosConectores, type Conexao } from "./conexao";
 import { NOMES_DAS_SECOES, listaLembrada, modeloDoMenu } from "./lateral";
@@ -21,9 +23,10 @@ function AvisoDeConexao({ canal, temEstado }: { canal: "conectando" | "aberto" |
     return (
       <div role="alert" className="flex items-start gap-3 rounded-xl border border-destaque/40 bg-destaque/10 px-4 py-3.5">
         <WifiOff aria-hidden className="mt-0.5 size-5 shrink-0 text-destaque" />
-        <div>
+        <div className="flex min-w-0 flex-col gap-1.5">
           <p className="font-semibold">Sem conexão com a Secretária.</p>
-          <p className="text-sm text-muted-foreground">Tentando de novo sozinho. Se continuar assim, peça ao seu agente para iniciar a Secretária.</p>
+          <p className="text-sm text-muted-foreground">Tentando de novo sozinho.</p>
+          <PedidoAoAgente pedido={ERROS.servidor_fora_do_ar.pedidoAoAgente} prefixo="Se continuar assim:" />
         </div>
       </div>
     );
@@ -122,7 +125,7 @@ export function App() {
           <main className="min-h-dvh bg-background md:min-h-[calc(100dvh-20px)] md:rounded-2xl md:border md:shadow-[var(--sombra-do-painel)]">
             <div className="flex w-full flex-col gap-6 px-4 py-6 md:px-8 md:py-10">
               <MenuDoCelular modelo={modelo} quem={quem.cartao} atualizacao={atualizacao} />
-              {/* No restart da atualização, a queda do canal é esperada: o cartão do pé já diz Reiniciando. */}
+              {/* No restart da atualização, a queda do canal é esperada: o aviso do canto já diz Reiniciando. */}
               {!atualizacao.esperandoAVolta && <AvisoDeConexao canal={conexao.canal} temEstado={conexao.estado !== null} />}
               {rota !== null && <Tela rota={rota} conexao={conexao} dia={dia} />}
             </div>
@@ -130,6 +133,7 @@ export function App() {
         </div>
       </div>
       {quem.janelas}
+      <AvisoDeAtualizando andamento={atualizacao.andamento} />
     </TooltipProvider>
   );
 }

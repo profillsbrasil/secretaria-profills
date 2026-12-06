@@ -61,7 +61,10 @@ import {
   lerJid,
   lerMotivo,
   leituraParaOAgente,
+  ERROS,
+  linhasDoPedido,
   mensagemParaOPainel,
+  pedidoAoAgenteDe,
   conversaParaLer,
   MENSAGENS_DA_CONVERSA_PARA_LER,
   montarRelatorio,
@@ -256,7 +259,13 @@ function html(corpo: string, status = 200): Response {
 
 function erroEmPagina(erro: ErroOperacao): Response {
   const vendedor = paraOLeitor(erro, "vendedor");
-  return html(paginaSimples("Secretária", [vendedor.mensagem, vendedor.acao]), statusHttp(vendedor));
+  return html(paginaSimples("Secretária", linhasDoErro(vendedor)), statusHttp(vendedor));
+}
+
+/** A mensagem e o passo do erro numa página simples. O conserto pelo agente vem com a mensagem pronta, sem o botão de copiar. */
+function linhasDoErro(erro: ErroOperacao): string[] {
+  const pedido = pedidoAoAgenteDe(erro.codigo);
+  return [erro.mensagem, ...(pedido === null ? [erro.acao] : linhasDoPedido(pedido))];
 }
 
 function erroDaTabela(codigo: CodigoErro): ErroOperacao {
@@ -710,7 +719,7 @@ export function montarRotas(deps: DependenciasDasRotas): readonly Rota[] {
         return html(
           paginaSimples("Abra o painel pelo seu agente", [
             "Esta página precisa de uma sessão aberta pelo seu agente.",
-            "Peça a ele para abrir o painel da Secretária. Ele roda `bun secretaria abrir`.",
+            ...linhasDoPedido(ERROS.nao_autorizado.pedidoAoAgente),
           ]),
           401,
         );
@@ -726,10 +735,7 @@ export function montarRotas(deps: DependenciasDasRotas): readonly Rota[] {
         const cookie = await sessoes.trocarBilhete(url.searchParams.get("b") ?? "");
         if (cookie === null) {
           return html(
-            paginaSimples("Este link já foi usado", [
-              "O link de entrada vale uma vez e por um minuto.",
-              "Peça ao seu agente para abrir o painel de novo.",
-            ]),
+            paginaSimples("Este link já foi usado", ["O link de entrada vale uma vez e por um minuto.", ...linhasDoPedido(ERROS.nao_autorizado.pedidoAoAgente)]),
             401,
           );
         }
@@ -1245,7 +1251,7 @@ export function montarRotas(deps: DependenciasDasRotas): readonly Rota[] {
         const resultado = await conectores.retornoDoCrm(url.searchParams);
         if (!resultado.ok) {
           const erro = paraOLeitor(resultado.erro, "vendedor");
-          return html(paginaSimples("O CRM não foi conectado", [erro.mensagem, erro.acao, "Pode fechar esta aba."]), 400);
+          return html(paginaSimples("O CRM não foi conectado", [...linhasDoErro(erro), "Pode fechar esta aba."]), 400);
         }
         return html(paginaSimples("CRM conectado", ["Pode fechar esta aba e voltar ao painel."]));
       },

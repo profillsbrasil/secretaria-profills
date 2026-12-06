@@ -15,6 +15,7 @@ import {
   msDoInicio,
   recomporArvore,
   recuperar,
+  reiniciar,
   unidadeDaTroca,
   type Andamento,
   type Efeitos,
@@ -506,6 +507,79 @@ describe("um atualizador por vez", () => {
     writeFileSync(andamento, JSON.stringify(andamentoPreparado("0.1.0", "0.2.0")));
     expect(haAtualizacaoPendente(instalacao.raiz)).toBe(true);
     expect((await rodar(efeitosDeTeste())).tipo).toBe("concluida");
+  });
+});
+
+describe("o restart da pasta de desenvolvimento", () => {
+  const reiniciarAqui = (efeitos: Efeitos) => reiniciar({ raizDoRepo: instalacao.raiz, dirDados: instalacao.dirDados, prazos: PRAZOS_CURTOS }, efeitos);
+  const preparar = () => {
+    mkdirSync(path.join(instalacao.raiz, ".git"));
+    writeFileSync(caminhosDoAtualizador(instalacao.raiz, instalacao.dirDados).andamento, JSON.stringify(andamentoPreparado("0.0.9", "0.1.0")));
+  };
+
+  test("espera o banco, sobe o servidor do código da pasta e grava concluido, sem trocar nada", async () => {
+    instalacao = montarInstalacao();
+    preparar();
+    const pasta = retratoDaPasta(path.join(instalacao.raiz, "nucleo"));
+    const efeitos = efeitosDeTeste();
+    const desfecho = await reiniciarAqui(efeitos);
+    expect(desfecho.tipo).toBe("concluida");
+    expect(efeitos.fases).toEqual(["esperar_banco", "subir", "concluido"]);
+    expect(efeitos.versoesNoAr).toEqual(["0.1.0"]);
+    expect(andamentoNoDisco()).toMatchObject({ de: "0.0.9", para: "0.1.0", fase: "concluido", trocas: [], restaurarDados: false, falha: null, processo: null });
+    expect(retratoDaPasta(path.join(instalacao.raiz, "nucleo"))).toEqual(pasta);
+    expect(existsSync(caminhosDoAtualizador(instalacao.raiz, instalacao.dirDados).anterior)).toBe(false);
+  });
+
+  test("com o banco preso pelo servidor de antes, desiste sem subir outro", async () => {
+    instalacao = montarInstalacao();
+    preparar();
+    const efeitos = efeitosDeTeste({ bancoLivre: () => false });
+    expect(await reiniciarAqui(efeitos)).toMatchObject({ tipo: "desfeita", servidorNoAr: false, andamento: { fase: "desfeito", falha: { motivo: "banco_em_uso" } } });
+    expect(efeitos.versoesNoAr).toEqual([]);
+  });
+
+  test("o servidor que não responde é encerrado, e o fim fica em desfeito com servidor_nao_subiu", async () => {
+    instalacao = montarInstalacao();
+    preparar();
+    let encerrado = false;
+    const efeitos = efeitosDeTeste({ subirServidor: () => ({ pid: 77, saiu: () => false, encerrar: async () => void (encerrado = true) }) });
+    expect(await reiniciarAqui(efeitos)).toMatchObject({ tipo: "desfeita", andamento: { fase: "desfeito", processo: null, falha: { passo: "subir", motivo: "servidor_nao_subiu" } } });
+    expect(encerrado).toBe(true);
+  });
+
+  test("uma atualização que parou no meio não é atropelada pelo restart", async () => {
+    instalacao = montarInstalacao();
+    mkdirSync(path.join(instalacao.raiz, ".git"));
+    writeFileSync(caminhosDoAtualizador(instalacao.raiz, instalacao.dirDados).andamento, JSON.stringify({ ...andamentoPreparado("0.0.9", "0.1.0"), fase: "trocar" }));
+    expect(await reiniciarAqui(efeitosDeTeste())).toEqual({ tipo: "recusada", motivo: "atualizacao_interrompida" });
+  });
+
+  describe("a volta do abrir numa pasta com .git", () => {
+    const voltar = (versaoNoAr: string | null) => recuperar({ raizDoRepo: instalacao.raiz, dirDados: instalacao.dirDados, versaoNoAr, prazos: PRAZOS_CURTOS }, efeitosDeTeste());
+    const gravar = (fase: Fase) => {
+      mkdirSync(path.join(instalacao.raiz, ".git"));
+      writeFileSync(caminhosDoAtualizador(instalacao.raiz, instalacao.dirDados).andamento, JSON.stringify({ ...andamentoPreparado("0.0.9", "0.1.0"), fase }));
+    };
+
+    test("o restart que morreu em subir, sem servidor no ar: só grava o fim, e o abrir sobe o servidor", async () => {
+      instalacao = montarInstalacao();
+      gravar("subir");
+      const pasta = retratoDaPasta(path.join(instalacao.raiz, "nucleo"));
+      expect(await voltar(null)).toEqual({ tipo: "desfeita", de: "0.0.9", para: "0.1.0" });
+      expect(andamentoNoDisco()).toMatchObject({ fase: "desfeito", falha: { motivo: "interrompida" } });
+      expect(haAtualizacaoPendente(instalacao.raiz)).toBe(false);
+      expect(retratoDaPasta(path.join(instalacao.raiz, "nucleo"))).toEqual(pasta);
+    });
+
+    test("com o servidor da pasta no ar: concluido; com outro servidor no ar: só o fim", async () => {
+      instalacao = montarInstalacao();
+      gravar("subir");
+      expect(await voltar("0.1.0")).toEqual({ tipo: "concluida", de: "0.0.9", para: "0.1.0" });
+      rmSync(path.join(instalacao.raiz, ".git"), { recursive: true });
+      gravar("esperar_banco");
+      expect(await voltar("0.0.9")).toEqual({ tipo: "desfeita", de: "0.0.9", para: "0.1.0" });
+    });
   });
 });
 

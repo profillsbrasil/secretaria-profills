@@ -47,6 +47,21 @@ Cada conector tem uma função pura `transicionar(estado, evento, agora)` em `nu
 
 O `CHECK` das tabelas `conector` e `email_conta` recusa fase transitória, então um restart nunca acha um conector ou uma conta presa. No boot, cada casca sonda a fonte de verdade (`wacli auth status`, token do CRM, a senha de cada conta de e-mail no cofre, sem login IMAP) e reconcilia. `PROBLEMAS` dá a cada problema de `atencao` uma ação de saída, e `acoesPossiveis` é a única fonte dos botões. `testes/conferencias/sem-saida.test.ts` explora todos os estados alcançáveis e prova que cada ação chega a `conectado` ou `desconectado` em até três passos.
 
+### Aviso que passa pelo agente
+
+O vendedor não tem prática com computador e fala com a Secretária pelo agente. Todo aviso cujo conserto passa pelo agente ou por instalar algo diz o passo literal e traz uma mensagem pronta para ele mandar ao agente. O tipo é `PedidoAoAgente` (`nucleo/dominio/tipos.ts`): `passo` ("Instale o programa do WhatsApp."), `mensagem` (o texto que ele copia) e `depois` ("Quando o agente terminar, clique em Testar.", ou `null`).
+
+| Tabela | Campo |
+|---|---|
+| `PROBLEMAS` e `ERROS` | `pedidoAoAgente`, obrigatório em toda linha: `null` quando o vendedor resolve sozinho |
+| bloqueio e falha da atualização (`nucleo/atualizacao/aplicacao.ts`) | `PEDIDO_AO_AGENTE_DO_BLOQUEIO` e `PEDIDO_AO_AGENTE_DA_FALHA`, uma linha por motivo; o estado leva `pedidoAoAgente` só quando há |
+
+O compilador cobra a decisão de cada linha. `testes/conferencias/pedido-ao-agente.test.ts` reprova a linha cuja `acao` ou `explicacao` fala de agente, de instalar ou de terminal sem pedido (a isenção, `navegador_nao_abriu`, tem o motivo escrito), a mensagem com crase, caminho, link, e-mail, código cru, número ou marcação, e o texto solto do painel e das páginas do servidor que manda pedir algo ao agente. A mensagem é texto fixo do núcleo e cita "Secretária Profills", para o agente saber do que se trata; nunca leva dado de cliente, texto de fora, caminho, segredo nem código de erro. As respostas do agente a cada mensagem estão na skill `secretaria-conectores`, em "Mensagem pronta do painel".
+
+O painel desenha o pedido num componente só, `PedidoAoAgente` (`nucleo/painel/PedidoAoAgente.tsx`): o passo, "Mande esta mensagem para o seu agente:", a mensagem num bloco que se seleciona inteiro, o botão Copiar mensagem, que vira Copiada, e o depois. Sem a área de transferência, a mensagem fica selecionada e a tela manda copiar com o botão direito do mouse, sem atalho de teclado (`copiarMensagem`, `nucleo/painel/copiar.ts`). O painel acha o pedido pelo código (`pedidoAoAgenteDe`), sem ele vir na resposta: no cartão do conector em `atencao`, em `AlertaDeErro`, em `ErroDeCarga`, no aviso flutuante e no "Sem conexão com a Secretária". As páginas simples do servidor, sem script, mostram o pedido em linhas (`linhasDoPedido`). Para o agente, o problema com `acaoDoAgente` (hoje, `whatsapp_binario_ausente`) sai no CLI com o passo dele em `acao`.
+
+O Testar que esbarra no mesmo problema devolve um erro com o código do problema que o cartão já mostra. `erroQueAcrescenta` (`nucleo/painel/descrever.ts`) o descarta, no cartão e na gaveta da conta de e-mail, para o aviso não aparecer duas vezes.
+
 O WhatsApp pareia, para em `confirmar_conta` até o vendedor confirmar no painel que o número é o do trabalho, e só então liga o espelho (`wacli sync --follow`).
 
 Em `pareando`, a ação `reparear` (o botão Novo QR) para o `wacli auth` da tela e abre outro pareamento, por QR ou por código, numa transição só: `parar` vem antes de `iniciar_pareamento`, porque o processo novo pega o lock da store. O pedido leva a rodada, o `expiraEm` do pareamento que o vendedor viu. Rodada que não é a atual não faz nada, então o clique duplo sobe um processo só. Sem rodada, como no CLI, vale a atual. O agente pede `reparear` como pede `conectar` e também não recebe QR nem código.
@@ -1274,6 +1289,7 @@ O boot segue esta ordem: `servidor.pid`, banco, cofre, painel, porta, conectores
 | Um processo segura o banco e o `servidor.pid` não o confirma como servidor | `parar --forcar` responde `banco_preso_por_outro` e não mata ninguém | reiniciar o computador |
 | Outro programa escuta a porta preferida, como a Secretária de outra pasta de dados | a porta abre com `reusePort: false` (o Bun 1.4.4 divide a porta sem essa opção), o servidor pega a seguinte livre, até 9 adiante, e grava a dele no `servidor.json` da pasta | nenhuma |
 | Uma atualização parou no meio (queda de luz, atualizador encerrado) | `abrir` encerra o `instalar` da versão nova que tiver sobrado, desfaz a troca, devolve os bancos e sobe a versão antiga; a resposta traz `atualizacaoDesfeita` com as duas versões. Se o servidor da versão nova ainda estava nascendo, `abrir` espera por ele até 60 s e fica com a versão nova | nenhuma |
+| O restart da pasta de desenvolvimento parou no meio | `abrir` só grava o fim do `andamento.json` (`desfeito`, ou `concluido` se o servidor da pasta já responde), sem mover nada, e sobe o servidor do código que está na pasta | nenhuma |
 | Uma atualização parou no meio e o processo dela não encerra | `abrir` responde `banco_preso_por_outro`, com o pid na mensagem, e não mexe em nada | reiniciar o computador e `abrir` de novo |
 | O atualizador está rodando | `abrir` responde `atualizacao_em_andamento` e não mexe em nada | esperar um minuto e `abrir` de novo |
 | Dois `abrir` na mesma pasta ao mesmo tempo | o que perde espera o servidor do outro e responde `subiu: false`: `subiu` vem do pid do `servidor.json`, igual ao do filho que o `abrir` subiu | nenhuma |
@@ -1286,7 +1302,7 @@ O boot segue esta ordem: `servidor.pid`, banco, cofre, painel, porta, conectores
 | | `nucleo/` | `meu/` |
 |---|---|---|
 | Dono | Profills | vendedor |
-| Atualização | chega pelo pacote da versão (botão Atualizar ou script de instalação) | nunca é tocada |
+| Atualização | chega pelo pacote da versão (sozinha ao abrir o painel, botão Atualizar ou script de instalação) ou, na pasta de desenvolvimento, pelo `git pull` | nunca é tocada |
 | Banco | `secretaria.db`, trilha `__migracoes_nucleo` | `meu.db`, outro arquivo, trilha `__migracoes_meu` |
 | Skills | `.agents/skills/<nome>` | `meu/skills/meu-<nome>` |
 
@@ -1329,7 +1345,7 @@ data: 2026-11-14
 
 ## Pacote da versão e assinatura
 
-Cada versão marcada sai como dois arquivos anexados à release do GitHub: `secretaria-<versão>.tar.gz`, o pacote, e `versao.json`, o manifesto assinado. O código que monta, assina, confere e extrai mora em `nucleo/atualizacao` e usa só o Bun, sem pacote do npm: o passo que assina roda sem `bun install`. `testes/conferencias/release.test.ts` reprova um import de fora nesse módulo. O servidor confere o `versao.json` (seção "Descoberta de versão nova") e, no clique do vendedor, baixa o pacote, confere e extrai (seção "Aplicar a versão nova"). O painel mostra o estado e o botão no cartão do pé (seção "A tela da atualização").
+Cada versão marcada sai como dois arquivos anexados à release do GitHub: `secretaria-<versão>.tar.gz`, o pacote, e `versao.json`, o manifesto assinado. O código que monta, assina, confere e extrai mora em `nucleo/atualizacao` e usa só o Bun, sem pacote do npm: o passo que assina roda sem `bun install`. `testes/conferencias/release.test.ts` reprova um import de fora nesse módulo. O servidor confere o `versao.json` (seção "Descoberta de versão nova") e, quando o painel pede a atualização, baixa o pacote, confere e extrai (seção "Aplicar a versão nova"). O painel mostra o estado e o botão no cartão do pé (seção "A tela da atualização").
 
 ### O `versao.json`
 
@@ -1479,7 +1495,9 @@ O 404 conta como "nada novo", e não como sem internet: medido em 14 de novembro
 | `atualizado` | `instalada`, `de`, `nucleoMudado`, `em` |
 | `falhou` | `instalada`, `para`, `motivo`, `explicacao`, `em`, `nova` e `bloqueio` |
 
-`impedimento` diz por que a versão nova não se aplica nesta máquina: `instalacao_de_desenvolvimento` quando a pasta tem `.git` (a pasta de desenvolvimento nunca se atualiza pelo painel, e quem instalou por `git clone` reinstala uma vez pelo script), `bun_antigo` quando o `bunMinimo` do manifesto é maior que o Bun que roda o servidor, e `null` quando nada impede. `bloqueio` junta o impedimento ao que está ocupado agora, com a explicação em palavras de vendedor; os três últimos estados são da seção seguinte.
+`impedimento` diz por que a versão nova não se aplica nesta máquina agora. Na pasta com `.git`, que se atualiza pelo `git pull` (seção "Aplicar a versão nova", "A pasta de desenvolvimento"), vem o do Git: `desenvolvimento_com_mudancas` (`git status --porcelain` não está vazio, arquivo novo incluído), `desenvolvimento_fora_da_branch_padrao` (outra branch, ou HEAD solto), `desenvolvimento_sem_upstream` (a branch não tem upstream) ou `instalacao_de_desenvolvimento` (o Git não respondeu: não está instalado, ou não lê a pasta). Depois, `bun_antigo`, quando o `bunMinimo` do manifesto é maior que o Bun que roda o servidor. `null` quando nada impede.
+
+O Git é lido por `criarPastaDaInstalacao` (`nucleo/servidor/pasta.ts`), pelo supervisor, em todo `GET /api/atualizacao` (do painel e do agente, com ou sem `releitura`) e antes do `aplicar`: ele é local e muda sem o servidor saber. O estado guarda a última leitura; quando duas se cruzam, vale a que começou por último. Até a primeira leitura, a pasta com `.git` conta como `instalacao_de_desenvolvimento`. A branch padrão é a do `refs/remotes/<remoto>/HEAD` do clone, ou `main` sem ele; a pasta está pronta quando a branch atual é ela e o upstream é `<remoto>/<branch padrão>`. O Git roda com `GIT_TERMINAL_PROMPT=0`, porque sem terminal uma pergunta de senha seguraria o processo até o prazo, e com `GIT_OPTIONAL_LOCKS=0`, porque um `git status` encerrado no meio, quando o servidor para, deixaria o `index.lock` para trás e barraria o Git de quem desenvolve (aconteceu na suíte, que sobe o palco sobre o próprio repo). `bloqueio` junta o impedimento ao que está ocupado agora, com a explicação em palavras de vendedor; os três últimos estados são da seção seguinte.
 
 O agente recebe cada frase de `oQueMuda` citada como dado, com `detalheComoDado`, em `versao_nova` e em `falhou`: o texto veio da rede, mesmo assinado. O painel recebe as frases como estão. O `diagnostico` leva só `atualizacao: { fase, versaoNova, impedimento, ultimaConferencia }`, sem o O que muda. `versaoNova` é a versão nova, a que está sendo aplicada ou a que falhou; `impedimento` e `ultimaConferencia` vêm da descoberta.
 
@@ -1489,7 +1507,9 @@ O agente recebe cada frase de `oQueMuda` citada como dado, com `detalheComoDado`
 
 ## Aplicar a versão nova
 
-`POST /api/atualizacao/aplicar` é o clique do vendedor no botão Atualizar. Só a sessão do painel aplica: o Bearer do agente recebe `so_no_painel`, e o CLI não tem o comando. Como no resto, isso guarda contra erro do agente e não é fronteira (seção "O que é fronteira e o que não é"). O botão fica no cartão do pé da lateral (seção "A tela da atualização").
+`POST /api/atualizacao/aplicar` começa a atualização. Quem o chama é a página do painel: sozinha, quando carrega e vê `versao_nova` sem bloqueio, ou no clique do vendedor no botão Atualizar, que fica como reserva (seção "A tela da atualização"). Só a sessão do painel aplica: o Bearer do agente recebe `so_no_painel`, e o CLI não tem o comando. Como no resto, isso guarda contra erro do agente e não é fronteira (seção "O que é fronteira e o que não é").
+
+O disparo sozinho mora na página, e não no servidor, por causa da sessão: `guardarParaORestart` guarda a sessão da aba que pediu, para o servidor seguinte aceitá-la, e só a página tem essa sessão. Um servidor que aplicasse sozinho, sem aba, voltaria sem sessão guardada, e a aba aberta cairia no 401.
 
 `criarAplicador` (`nucleo/servidor/aplicacao.ts`) é dono do clique. O estado que `GET /api/atualizacao`, o `diagnostico` e o SSE entregam sai de `juntarEstado` (`nucleo/atualizacao/aplicacao.ts`, sem I/O), com três entradas: o `EstadoDaDescoberta`, a `Aplicacao` (a deste processo ou o fim que o atualizador gravou) e a lista do que está ocupado agora.
 
@@ -1499,7 +1519,7 @@ Em `versao_nova` e em `falhou`, `bloqueio` diz por que agora não dá, com `moti
 
 | `motivo` | Quando |
 |---|---|
-| `instalacao_de_desenvolvimento`, `bun_antigo` | o `impedimento` da descoberta. `bun_antigo` explica "Esta versão pede uma atualização do instalador. Peça ao seu agente." |
+| `instalacao_de_desenvolvimento`, `desenvolvimento_com_mudancas`, `desenvolvimento_fora_da_branch_padrao`, `desenvolvimento_sem_upstream`, `bun_antigo` | o `impedimento` da descoberta, cada um com a sua explicação e o seu `pedidoAoAgente`: nos quatro da pasta de desenvolvimento, o agente confere ou arruma a pasta; em `bun_antigo` ("Esta versão pede uma versão mais nova do instalador."), a reinstalação pelo instalador |
 | `gravando_no_crm` | algum cartão em `gravando` |
 | `sincronizando` | uma rodada entre o `comecou` e o `terminou` de `assinarSincronizacao` |
 | `whatsapp_conectando`, `crm_conectando`, `email_testando` | o conector, ou uma conta, numa fase fora de `FASES_DURAVEIS` (`pareando`, `sincronizando`, `confirmar_conta`, `autorizando`, `testando`) |
@@ -1508,11 +1528,11 @@ Com bloqueio, o clique responde `atualizacao_bloqueada` (409) com o estado em `e
 
 ### O que espera a atualização
 
-Do clique até a parada, ou até `falhou`, nada que se perderia num restart começa. `recusaDuranteAAtualizacao` do aplicador responde `atualizacao_em_andamento` (409) a `aprovar` e `tentar_de_novo` de um cartão, a `POST /api/sincronizar`, a `POST /api/painel/aberto`, ao `conectar` e ao `testar` do WhatsApp, do CRM e das contas de e-mail, ao `reparear` do WhatsApp, a adicionar conta e a `/oauth/crm/iniciar`. Quem pede confere na mesma volta em que começa, sem `await` no meio: para o cartão, dentro da fila das gravações, antes de ele ir a `gravando`. Sem isso, o que começasse depois da última conferência das ocupações, no passo `reiniciando`, seria cortado pela parada: o cartão ficaria `falhou_incerto` e o pareamento se perderia. A sincronização automática por conexão só nasce de um `conectar`, então também espera.
+Do pedido até a parada, ou até `falhou`, nada que se perderia num restart começa. `recusaDuranteAAtualizacao` do aplicador responde `atualizacao_em_andamento` (409) a `aprovar` e `tentar_de_novo` de um cartão, a `POST /api/sincronizar`, a `POST /api/painel/aberto`, ao `conectar` e ao `testar` do WhatsApp, do CRM e das contas de e-mail, ao `reparear` do WhatsApp, a adicionar conta e a `/oauth/crm/iniciar`. Quem pede confere na mesma volta em que começa, sem `await` no meio: para o cartão, dentro da fila das gravações, antes de ele ir a `gravando`. Sem isso, o que começasse depois da última conferência das ocupações, no passo `reiniciando`, seria cortado pela parada: o cartão ficaria `falhou_incerto` e o pareamento se perderia. A sincronização automática por conexão só nasce de um `conectar`, então também espera.
 
 ### Os passos no servidor
 
-O clique responde na hora com `atualizando`, `passo: "baixando"`. O estado muda antes da primeira espera: o segundo clique, ou o de outra aba, recebe o mesmo `atualizando` e não começa outra. Cada mudança de passo sai pelo SSE como `event: atualizacao`, com o estado inteiro; o agente recebe o O que muda citado como dado.
+O pedido responde na hora com `atualizando`, `passo: "baixando"`. O estado muda antes da primeira espera: o segundo clique, ou o de outra aba, recebe o mesmo `atualizando` e não começa outra. Cada mudança de passo sai pelo SSE como `event: atualizacao`, com o estado inteiro; o agente recebe o O que muda citado como dado.
 
 | `passo` | O que o servidor faz |
 |---|---|
@@ -1522,9 +1542,27 @@ O clique responde na hora com `atualizando`, `passo: "baixando"`. O estado muda 
 
 O servidor só para depois de o atualizador tomar a trava e gravar `esperar_banco`. Se o andamento segue em `preparado` e a trava está livre, o atualizador não começou: o servidor apaga o `andamento.json`, fica no ar e entra em `falhou` com `atualizador_nao_comecou`.
 
-Falha antes da parada deixa o servidor no ar, em `falhou`, com o motivo: `sem_internet` (o `versao.json` ou o pacote não chegou), `versao_mudou` (a versão publicada mudou, ou pede outro Bun; dispara uma conferência), `pacote_recusado` (sha256, tamanho ou extração), `dependencias_falharam`, `ficou_ocupada` (algo começou no meio, ou outro processo segurava a trava), `atualizador_nao_comecou` e `falha_interna` (um erro que o código não esperava, ou a sessão da aba que já não vale; o registro leva só o nome dele). Toda falha antes de o atualizador tomar a trava apaga `.atualizacao/nova/` e devolve ao cofre a sessão da última entrada (`soltarReserva`). `falhou` traz `nova` e `bloqueio`: o Tentar de novo é outro clique.
+Falha antes da parada deixa o servidor no ar, em `falhou`, com o motivo (os da pasta de desenvolvimento estão na subseção "A pasta de desenvolvimento"): `sem_internet` (o `versao.json` ou o pacote não chegou), `versao_mudou` (a versão publicada mudou, ou pede outro Bun; dispara uma conferência), `pacote_recusado` (sha256, tamanho ou extração), `dependencias_falharam`, `ficou_ocupada` (algo começou no meio, ou outro processo segurava a trava), `atualizador_nao_comecou` e `falha_interna` (um erro que o código não esperava, ou a sessão da aba que já não vale; o registro leva só o nome dele). Toda falha antes de o atualizador tomar a trava apaga `.atualizacao/nova/` e devolve ao cofre a sessão da última entrada (`soltarReserva`). `falhou` traz `nova` e `bloqueio`: o Tentar de novo é outro clique.
 
 O aviso de `falhou` some de dois jeitos: o vendedor clica em Tentar de novo, e a atualização nova toma o lugar dele, ou uma conferência nova deixa de trazer a versão nova (`em_dia` ou `sem_internet`), e o estado volta a ser o da descoberta. Sem versão para aplicar não há o que tentar de novo. Enquanto a conferência traz a versão nova, o aviso fica até o servidor parar.
+
+### A pasta de desenvolvimento
+
+Com `.git` e o Git pronto (sem `impedimento`), o pedido segue outro caminho, com os mesmos estados e passos, e sem o atualizador de troca de pastas: não há pasta a trocar.
+
+| `passo` | O que o servidor faz |
+|---|---|
+| `baixando` | guarda a sessão da aba, como no pacote; relê o Git e, se ele deixou de estar pronto, falha com `ficou_ocupada`; roda `git fetch --quiet` (até 3 min) e `git merge --ff-only --quiet @{u}` (até 1 min). É o `git pull --ff-only` em dois passos, para separar a rede (`sem_internet`) da recusa (`desenvolvimento_divergiu`, a branch local tem commit que o remoto não tem). Lê a versão do `package.json` da pasta: menor que a publicada falha com `desenvolvimento_sem_a_versao`, sem restart |
+| `instalando` | `bun install --frozen-lockfile --cwd <pasta>` pelo supervisor, em até 15 min |
+| `reiniciando` | o mesmo do pacote, com o `preparado` levando como `para` a versão do `package.json` da pasta, e com outro processo: `bun <pasta>/nucleo/atualizador/main.ts --repo <pasta> --dados <dados> --reiniciar`, o atualizador da própria pasta, já puxada |
+
+O `git pull` pode não trazer nada: a pasta já tinha a versão e só o processo era antigo (medido nesta máquina: o servidor dizia 0.4.1, a release era a 0.6.1, o `package.json` da pasta era maior). Isso conta como sucesso: o restart é o que resolve. Sem a versão publicada na pasta, o restart subiria o mesmo `versao_nova`, e a página aplicaria de novo a cada carga: por isso `desenvolvimento_sem_a_versao` para antes. O stderr do Git não vai ao registro, só o código de saída: ele pode trazer o endereço do remoto com credencial.
+
+Com `--reiniciar`, o atualizador (`reiniciar`, em `main.ts`) toma a trava, grava `esperar_banco` com `trocas: []`, `restaurarDados: false` e o `de` do `preparado`, espera o banco livre (o servidor de antes parando), grava `subir`, sobe o servidor do código da pasta, anota o processo e espera `/api/info` responder a versão do `package.json`; então grava `concluido`. O servidor que sobe acha o `concluido` com `para` igual à versão dele, e a aba que pediu, com a sessão guardada, vê `atualizado`, como no pacote. Se o banco não solta, grava `desfeito` com `banco_em_uso`, e o servidor de antes segue no ar. Se o servidor da pasta não responde em 60 s, encerra o que subiu e grava `desfeito` com `servidor_nao_subiu`: não há versão antiga para onde voltar, a Secretária fica fora do ar, e o `abrir` seguinte sobe o servidor do código da pasta de novo.
+
+A volta do `abrir` (`recuperar`) numa pasta com `.git` só age sobre esse andamento, sem troca e sem banco a devolver: grava o fim e não move nada. Andamento com troca numa pasta com `.git` segue intocado.
+
+O restart não roda o `instalar` da pasta (cópia das skills para `.claude/skills/`, wacli): a migração do banco roda no boot do servidor, e o resto fica com quem desenvolve.
 
 O download segue o redirecionamento para qualquer host: o GitHub serve o arquivo de outro host, que já mudou de nome, e o que vale é a assinatura do `versao.json` e o sha256.
 
@@ -1544,11 +1582,13 @@ O atualizador grava `concluido` só depois de `/api/info` do servidor novo respo
 
 `testes/servidor/aplicar.test.ts` cobre, contra a release falsa e o palco: `so_no_painel` para o Bearer, sem nada baixado; `sem_versao_nova`; o bloqueio com `.git`, com Bun antigo, com o WhatsApp `pareando`, com um cartão em `gravando` (o CRM falso segura a gravação) e com uma sincronização rodando; com a atualização em curso, `aprovar`, `sincronizar` (do painel e do agente) e o `conectar` do WhatsApp recusados, sem chamada ao CRM, com o cartão em `rascunho` e o WhatsApp `desconectado`, e o mesmo cartão aprovado depois da falha; o pacote que não chega, o adulterado e as dependências que não instalam, e o atualizador que não começa, sem `nova/` depois; dois cliques e uma segunda aba, com um download só e o passo pelo SSE; e a leitura do `andamento.json` depois do restart, dentro e fora dos 10 minutos.
 
+`testes/servidor/aplicar-pelo-git.test.ts` cobre a pasta de desenvolvimento contra um remoto Git local (`testes/falsos/git.ts`, um `origem.git` nu e o clone dele, sem a configuração do Git de quem roda o teste): pronta sem impedimento; cada impedimento (arquivo mudado, arquivo novo, outra branch seguindo a `main`, HEAD solto, sem upstream), que some quando a árvore volta a ficar limpa; o remoto sem a versão (`desenvolvimento_sem_a_versao`, com o pull feito e sem restart); a `main` local com commit a mais (`desenvolvimento_divergiu`, sem mexer no HEAD); e o pull que traz a versão ou não traz nada, que instalam e sobem o atualizador da pasta. `testes/fluxos/aplicar-pelo-git.test.ts` roda o restart inteiro: o servidor do palco diz a versão deste repo, a pasta já tem a seguinte, o pull não traz nada, o atualizador real da pasta sobe o servidor dela, e a aba que pediu vê `atualizado`. `nucleo/atualizador/main.test.ts` cobre o `reiniciar` (concluido, banco preso, servidor que não responde, andamento interrompido) e a volta do `abrir` numa pasta com `.git`.
+
 `testes/fluxos/aplicar-atualizacao.test.ts` roda a troca inteira: uma instalação de teste da 0.1.0 nasce do pacote numa pasta temporária, com a pasta de dados do palco e o WhatsApp falso conectado. O `nucleo/cli/main.ts` dela é `testes/falsos/secretaria-de-verdade.ts`, que sobe o servidor de verdade deste repo dizendo a versão do `package.json` da instalação (`OpcoesDoServidor.versaoDoNucleo`, só do teste). A release falsa publica a 0.2.0. O clique no servidor da 0.1.0 baixa, instala, sobe o atualizador real que veio na 0.2.0 e para; o atualizador troca a pasta e sobe o servidor da 0.2.0. A aba que clicou entra no servidor novo e vê `atualizado` com `nucleoMudado: 0`; a outra aba recebe 401. O WhatsApp volta a `conectado` com um pareamento só, o do começo.
 
 ## A tela da atualização
 
-A atualização mora no cartão do pé da lateral, o das conexões, em toda tela: é a variante 1 ("No cartão do pé") do protótipo. `vistaDaAtualizacao` (`nucleo/painel/atualizacao.ts`, sem I/O) transforma o `EstadoDaAtualizacao` no que o cartão mostra, com uma entrada por fase. `nucleo/painel/AvisoDaAtualizacao.tsx` desenha o aviso e é dono do estado no painel (`useAtualizacao`).
+A atualização mora em dois lugares, um por função. O cartão do pé da lateral, o das conexões, em toda tela, mostra o estado e o botão: é a variante 1 ("No cartão do pé") do protótipo. Durante a atualização, o aviso "Atualizando" fica no canto inferior esquerdo da tela, por cima de tudo, e o cartão não repete. `vistaDaAtualizacao` (`nucleo/painel/atualizacao.ts`, sem I/O) transforma o `EstadoDaAtualizacao` no que o cartão mostra, com uma entrada por fase. `nucleo/painel/AvisoDaAtualizacao.tsx` desenha o aviso e é dono do estado no painel (`useAtualizacao`).
 
 | `fase` | No cartão, acima de quem usa | Na lista aberta das conexões | Botão |
 |---|---|---|---|
@@ -1556,12 +1596,31 @@ A atualização mora no cartão do pé da lateral, o das conexões, em toda tela
 | `versao_nova` | "Tem versão nova" | "Secretária 0.1.0 · tem a 0.2.0" e o O que muda | Atualizar, em destaque |
 | `versao_nova` com impedimento | "Tem versão nova" e a `bloqueio.explicacao` | igual | nenhum |
 | `versao_nova` com algo ocupado | "Tem versão nova", o cadeado e a `bloqueio.explicacao` | igual | Atualizar, apagado |
-| `atualizando` | "Atualizando para a 0.2.0", o passo ("Baixando a versão nova", "Instalando a versão nova", "Reiniciando a Secretária") seguido de "Vai reiniciar; nada do que você aprovou se perde." e a barra | "· atualizando" | nenhum |
+| `atualizando` | nada: o aviso do canto toma o lugar | "· atualizando" | nenhum |
 | `atualizado` | "Atualizada para a 0.2.0", a linha do agente que já estava aberto e, com `nucleoMudado` maior que zero, quantos arquivos foram trocados com cópia guardada | "· atualizada" | nenhum |
 | `falhou` | "Não deu para atualizar", a `explicacao` e "A Secretária continua na 0.1.0 e funciona normalmente." | "· não deu para atualizar" e o O que muda | Tentar de novo, em destaque |
 | `sem_internet` | "Não deu para ver se tem versão nova" e "Sem internet agora. A Secretária confere de novo quando você abrir o painel." | "· sem internet para conferir" | Tentar agora, com contorno; "Conferindo" enquanto confere |
 
-O "O que muda" sai como texto, numa lista: o React escapa a marcação, e nada vira link. Com a lateral recolhida, toda fase com aviso ganha um ícone acima de quem usa, com ponto, e o clique abre a lateral; em `atualizando` o ícone gira, sem ponto. No celular, o botão Menu ganha o ponto em `versao_nova`, `falhou` e `atualizado`, e a gaveta mostra o mesmo cartão. O botão fica apagado também enquanto o pedido anda ou com o SSE caído.
+O "O que muda" sai como texto, numa lista: o React escapa a marcação, e nada vira link. Com a lateral recolhida, toda fase com aviso no cartão ganha um ícone acima de quem usa, com ponto, e o clique abre a lateral. No celular, o botão Menu ganha o ponto em `versao_nova`, `falhou` e `atualizado`, e a gaveta mostra o mesmo cartão. O botão fica apagado também enquanto o pedido anda ou com o SSE caído.
+
+Com `bloqueio.pedidoAoAgente`, ou `pedidoAoAgente` em `falhou` (hoje, `falha_interna` e `desenvolvimento_divergiu`), o aviso do cartão ganha, embaixo dos textos, o `PedidoAoAgente` compacto, com Copiar mensagem; o bloqueio e a falha que o vendedor resolve sozinho não ganham nada.
+
+### O aviso de Atualizando
+
+`AvisoDeAtualizando` (`nucleo/painel/AvisoDaAtualizacao.tsx`) é o aviso de `atualizando`: fixo no canto inferior esquerdo, acima da janela aberta (`z-60`), visível em toda tela, com a lateral recolhida e no celular. Ele diz "Atualizando para a 0.2.0", com o círculo de recarregar girando, o passo ("Baixando a versão nova", "Instalando a versão nova", "Reiniciando a Secretária") seguido de "Vai reiniciar; nada do que você aprovou se perde." e a barra de borda a borda, que avança por passo (20, 55, 85), sem medir o download. A vista dele é o `andamento` de `vistaDaAtualizacao`. Ele fica durante o restart, enquanto a página espera o servidor voltar, e some quando a página recarrega na versão nova ou quando ela desiste de esperar, e aí volta o aviso de sem conexão. A região `aria-live` dele fica sempre montada. Com `prefers-reduced-motion`, o círculo não gira e a barra pula de passo (`motion-safe:`).
+
+### A atualização que começa sozinha
+
+`deveAplicarSozinho` (`nucleo/painel/atualizacao.ts`, sem I/O) decide, e `useAtualizacao` chama o mesmo `aplicar` do botão. Ela pede quando o estado é `versao_nova` com `bloqueio: null`, o canal está aberto, nenhum pedido anda e a página ainda não pediu nesta carga. A página guarda que pediu e não pede de novo; só esquece quando o pedido volta com `atualizacao_bloqueada`, porque o estado que chega junto traz o bloqueio, e ela espera ele sumir. Assim:
+
+- com algo ocupado agora, nada começa; quando o bloqueio some, com o painel aberto (a releitura chega pela mudança do conector, da rodada ou do cartão), ela pede;
+- `falhou` nunca dispara sozinho: sem isso, uma falha que se repete entraria em laço. O Tentar de novo é do vendedor;
+- duas abas pedem cada uma, e a segunda recebe o mesmo `atualizando` (seção "Aplicar a versão nova"): um download só;
+- impedimento nunca dispara: o bloqueio dele não some sozinho.
+
+O botão Atualizar continua no cartão, como reserva para quando o disparo não ocorreu.
+
+### A leitura e a volta
 
 A página carrega lendo `GET /api/atualizacao`, que é a abertura do painel e pode buscar a versão. Depois, relê com `?releitura=1`, que nunca busca, quando o SSE volta, um conector muda de fase, uma rodada começa ou termina, ou uma tarefa ou um cartão muda: o bloqueio depende deles, e o SSE manda `event: atualizacao` só quando a atualização muda de passo. O clique recusado com `atualizacao_bloqueada` traz o estado em `erro.atual`, e o cartão passa a mostrar a explicação.
 
@@ -1573,11 +1632,11 @@ O cartão do pé guarda uma região `aria-live` sempre montada, e o aviso entra 
 
 O painel só tem o tema escuro (`color-scheme: dark` em `nucleo/painel/estilos.css`, sem variante `dark:`), então o aviso sai igual com o sistema em modo claro.
 
-`nucleo/painel/atualizacao.test.ts` cobre a vista de cada fase, `lerNaVolta`, `acompanharAVolta` e `sondarAVolta` com relógio falso. `nucleo/painel/AvisoDaAtualizacao.test.tsx` desenha o cartão, a lateral recolhida e o Menu do celular em cada fase, com o botão apagado pelo bloqueio, os impedimentos sem botão, o O que muda com marcação, que sai como texto, e a região `aria-live` montada antes do aviso. `testes/manual/subir-atualizacao.ts` sobe o servidor de verdade contra a release falsa em cada estado, para ver no navegador.
+`nucleo/painel/atualizacao.test.ts` cobre a vista de cada fase, `deveAplicarSozinho`, `lerNaVolta`, `acompanharAVolta` e `sondarAVolta` com relógio falso. `nucleo/painel/AvisoDaAtualizacao.test.tsx` desenha o cartão, a lateral recolhida, o Menu do celular e o aviso do canto em cada fase, com o `motion-safe:` do aviso, com o botão apagado pelo bloqueio, os impedimentos sem botão, o O que muda com marcação, que sai como texto, e a região `aria-live` montada antes do aviso. `testes/manual/subir-atualizacao.ts` sobe o servidor de verdade contra a release falsa em cada estado, para ver no navegador; em `versao_nova`, a página começa a atualização sozinha e o download segura no Baixando. O `useAtualizacao` em si não tem teste que o monte: o repo desenha os componentes com `renderToStaticMarkup`, sem efeito.
 
 ## O atualizador
 
-`nucleo/atualizador/main.ts` troca o código da instalação pela versão nova, com o servidor parado, e volta sozinho se algo falhar. Quem o sobe é o passo `reiniciando` do servidor (seção "Aplicar a versão nova").
+`nucleo/atualizador/main.ts` troca o código da instalação pela versão nova, com o servidor parado, e volta sozinho se algo falhar. Quem o sobe é o passo `reiniciando` do servidor (seção "Aplicar a versão nova"). Com `--reiniciar`, ele só faz o restart da pasta de desenvolvimento, sem troca (seção "Aplicar a versão nova", "A pasta de desenvolvimento").
 
 O contrato com esse passo do servidor:
 
@@ -1599,7 +1658,7 @@ Quando a `recomporArvore` não recompõe (`em_andamento`, com a trava presa ou o
 
 Quando a `recomporArvore` move alguma coisa, o `entrada.ts` roda o CLI num processo novo. O Bun 1.4.4 guarda o que viu da pasta quando o processo começa: um `node_modules/` que voltou depois não é achado a partir de `nucleo/cli/` no mesmo processo (medido, `Cannot find package`). `testes/conferencias/atualizador.test.ts` cobra que o `entrada.ts` só importe do Bun e do `node:` e que o script aponte para ele.
 
-Pasta com `.git` nunca é atualizada: o atualizador sai com `recusada` antes de gravar qualquer arquivo, e a volta do `abrir` também não a toca.
+Pasta com `.git` nunca é trocada: sem `--reiniciar`, o atualizador sai com `recusada` antes de gravar qualquer arquivo, e a volta do `abrir` só toca o andamento do restart, que não tem troca.
 
 ### A pasta de trabalho
 

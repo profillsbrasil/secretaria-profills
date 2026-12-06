@@ -15,6 +15,7 @@ import { anunciarPid, apagarArquivoDoServidor, apagarPid, assumirPid, gravarArqu
 import { criarAplicador } from "./aplicacao";
 import { FONTE_DAS_VERSOES, type FonteDasVersoes } from "../atualizacao";
 import { atualizacaoNoDiagnostico, criarDescoberta, estadoPara } from "./atualizacao";
+import { criarPastaDaInstalacao } from "./pasta";
 import { encerrarGravacoesInterrompidas } from "./escritas";
 import { criarPublicador, type Publicador } from "./eventos";
 import { construirPainel } from "./painel";
@@ -179,7 +180,9 @@ export async function iniciarServidor(ambiente: Ambiente, opcoes: OpcoesDoServid
     const guarda = { origem, token, sessoes };
     const info: Info = { app: "secretaria-profills", versaoNucleo: versaoDoNucleo, idInstalacao: dados.id };
     const fonte = opcoes.versoes ?? FONTE_DAS_VERSOES;
-    const descoberta = criarDescoberta({ banco, registro, fonte, instalada: versaoDoNucleo, dirRepo: ambiente.dirRepo, agora: ambiente.agora });
+    const pasta = criarPastaDaInstalacao({ dirRepo: ambiente.dirRepo, supervisor });
+    void pasta.conferir();
+    const descoberta = criarDescoberta({ banco, registro, fonte, instalada: versaoDoNucleo, pasta, agora: ambiente.agora });
     const diagnostico = (): Diagnostico => {
       const estados = ligados.estado();
       const painelAtual = retrato();
@@ -251,6 +254,7 @@ export async function iniciarServidor(ambiente: Ambiente, opcoes: OpcoesDoServid
       banco: aberto,
       conectores: ligados,
       supervisor,
+      pasta,
       sessoes,
       registro,
       subiuEm: ambiente.agora(),

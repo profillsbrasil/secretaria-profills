@@ -1,14 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { acoesPossiveis, instante, payloadQr, type EstadoWhatsapp, type Telefone } from "../../dominio";
+import { PROBLEMAS, acoesPossiveis, instante, payloadQr, type ErroOperacao, type EstadoWhatsapp, type Telefone } from "../../dominio";
 import { CartaoWhatsapp, pedidoDeParear } from "./CartaoWhatsapp";
 
 const AGORA = new Date("2026-11-19T12:00:00Z");
 const EM_3_MIN = instante(new Date("2026-11-19T12:03:00Z"));
 
-function desenhar(estado: EstadoWhatsapp): string {
-  return renderToStaticMarkup(<CartaoWhatsapp estado={estado} acoes={acoesPossiveis(estado)} agora={AGORA} livre erro={null} agir={() => {}} />);
+function desenhar(estado: EstadoWhatsapp, erro: ErroOperacao | null = null): string {
+  return renderToStaticMarkup(<CartaoWhatsapp estado={estado} acoes={acoesPossiveis(estado)} agora={AGORA} livre erro={erro} agir={() => {}} />);
 }
+
+const vezes = (html: string, trecho: string) => html.split(trecho).length - 1;
 
 /** Os botões do rodapé, da esquerda para a direita, com a variante de cada um. */
 function rodape(html: string): string[] {
@@ -54,5 +56,25 @@ describe("cartão do WhatsApp", () => {
     expect(html).toContain("Tempo máximo:");
     expect(html).not.toContain("%");
     expect(html).not.toContain("copiadas até agora");
+  });
+
+  test("sem o programa do WhatsApp: o passo literal, a mensagem pronta para o agente, Copiar mensagem e Testar, uma vez só", () => {
+    const html = desenhar({ fase: "atencao", problema: { codigo: "whatsapp_binario_ausente", desde: instante(AGORA) }, conta: null });
+    const pedido = PROBLEMAS.whatsapp_binario_ausente.pedidoAoAgente;
+    expect(html).toContain("O programa do WhatsApp não está instalado nesta máquina.");
+    expect(vezes(html, "Instale o programa do WhatsApp.")).toBe(1);
+    expect(vezes(html, "Mande esta mensagem para o seu agente:")).toBe(1);
+    expect(vezes(html, pedido.mensagem)).toBe(1);
+    expect(html).toContain("Quando o agente terminar, clique em Testar.");
+    expect(html).not.toContain("Rode a instalação de novo");
+    expect(rodape(html)).toEqual(["Testar (outline)"]);
+  });
+
+  test("um erro de outra ação que passa pelo agente também traz a mensagem pronta", () => {
+    const erro: ErroOperacao = { codigo: "servidor_fora_do_ar", mensagem: "O servidor da Secretária não está rodando.", acao: "Peça ao seu agente para abrir a Secretária de novo." };
+    const html = desenhar({ fase: "desconectado" }, erro);
+    expect(html).toContain('role="alert"');
+    expect(html).toContain("Abra de novo a Secretária Profills nesta máquina");
+    expect(html).not.toContain(erro.acao);
   });
 });

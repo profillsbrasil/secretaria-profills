@@ -1,4 +1,4 @@
-import { LIMITES_DA_TAREFA as LIMITES, lerDia, type Dia, type ErroOperacao, type IdConector } from "../dominio";
+import { LIMITES_DA_TAREFA as LIMITES, lerDia, pedidoAoAgenteDe, type Dia, type ErroOperacao, type IdConector, type PedidoAoAgente } from "../dominio";
 import type { RespostaDaTarefa } from "../servidor";
 import type { PedidoDaTarefa } from "./api";
 import type { CorpoDeCriar, IdadeDaFonte, Tarefa } from "../tarefas";
@@ -212,6 +212,8 @@ export interface ExtrasDoAviso {
   readonly noTopo?: boolean;
   /** O link do recibo do CRM, como veio. O aviso só leva o botão "Abrir no CRM" se ele passar em `linkDoCrm`. */
   readonly link?: string;
+  /** O erro cujo conserto passa pelo agente: o aviso mostra o passo e a mensagem pronta no lugar do detalhe. */
+  readonly pedido?: PedidoAoAgente;
 }
 
 export type Aviso = (
@@ -229,7 +231,13 @@ export function avisoDoErro(erro: ErroOperacao): Aviso {
   if (erro.codigo === "conflito_de_versao" || erro.codigo === "estado_da_tarefa") {
     return { tom: "mudou", texto: AVISO_DE_MUDANCA, detalhe: "Recarreguei a tarefa. Confira como ela está e faça a mudança de novo, se ainda valer." };
   }
-  return { tom: "erro", texto: erro.mensagem, detalhe: erro.acao };
+  return avisoDeFalha(erro);
+}
+
+/** O aviso de um erro como ele veio. O conserto que passa pelo agente leva o pedido pronto. */
+export function avisoDeFalha(erro: ErroOperacao): Aviso {
+  const pedido = pedidoAoAgenteDe(erro.codigo);
+  return { tom: "erro", texto: erro.mensagem, detalhe: erro.acao, ...(pedido === null ? {} : { pedido }) };
 }
 
 /** O que dizer depois que a ação deu certo. A tarefa seguinte aparece pelo título, como texto. */

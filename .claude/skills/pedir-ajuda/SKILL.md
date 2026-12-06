@@ -19,6 +19,7 @@ description: Tenta destravar a Secretária e, se não der, escreve um pedido de 
    - `instalacao_incompleta`: siga a skill `secretaria-setup` e volte aqui só se ela não resolver.
 3. Tente uma vez a saída que o próprio erro indica:
    - erro de comando: faça a `erro.acao`. Com `erro.esperaS`, espere esse tempo antes. Depois rode de novo o comando que falhou.
+   - o vendedor colou uma mensagem pronta do painel (ela fala da "Secretária Profills" e diz o que fazer): siga a tabela "Mensagem pronta do painel" na skill `secretaria-conectores`.
    - conector em `atencao`: siga a skill `secretaria-conectores` para o `estado.problema.codigo`. O que é do vendedor (botão no painel, senha, chaveiro do sistema) você pede a ele e espera.
    - a atualização não deu certo: rode `bun secretaria atualizacao --json`. Em `falhou`, conte a `explicacao` e que a Secretária segue na versão `instalada`, funcionando, e que nada dele se perdeu. A saída é ele clicar em Tentar de novo, no cartão do pé da lateral, o das conexões; com o `motivo` `sem_internet`, ele confere a internet antes. Você não aplica a atualização. Com `bloqueio`, diga a `bloqueio.explicacao` e espere o que está ocupado terminar.
    - o script de instalação parou: a última linha dele começa com "Para o suporte:" e traz o motivo. Faça o que a frase de antes dela diz, como conferir a internet ou fechar o que tem arquivo da pasta aberto, e peça que ele rode o script de novo.

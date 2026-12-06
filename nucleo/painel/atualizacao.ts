@@ -1,7 +1,8 @@
 import type { Bloqueio, EstadoDaAtualizacao, MotivoDoBloqueio, PassoDaAplicacao } from "../atualizacao";
+import type { PedidoAoAgente } from "../dominio";
 import type { Conexao } from "./conexao";
 
-export type IconeDaAtualizacao = "versao_nova" | "girando" | "feito" | "alerta" | "sem_rede";
+export type IconeDaAtualizacao = "versao_nova" | "feito" | "alerta" | "sem_rede";
 
 export interface BotaoDaAtualizacao {
   readonly rotulo: string;
@@ -14,11 +15,19 @@ export interface AvisoDaAtualizacao {
   readonly icone: IconeDaAtualizacao;
   readonly titulo: string;
   readonly textos: readonly string[];
-  /** A barra, de 0 a 100, só em `atualizando`. */
-  readonly progresso: number | null;
   readonly botao: BotaoDaAtualizacao | null;
   /** Por que o botão está apagado agora. O botão continua lá. */
   readonly trava: string | null;
+  /** O bloqueio ou a falha que o vendedor resolve pelo agente: o passo e a mensagem pronta, embaixo dos textos. */
+  readonly pedido?: PedidoAoAgente;
+}
+
+/** O aviso de Atualizando, no canto inferior esquerdo da tela, por cima de tudo. Só em `atualizando`. */
+export interface AndamentoDaAtualizacao {
+  readonly titulo: string;
+  readonly texto: string;
+  /** A barra, de 0 a 100: avança por passo, sem medir o download. */
+  readonly progresso: number;
 }
 
 /** O que o painel mostra da atualização, em toda tela. */
@@ -28,8 +37,10 @@ export interface VistaDaAtualizacao {
   /** Texto puro, que veio da rede no manifesto assinado. */
   readonly oQueMuda: readonly string[];
   readonly aviso: AvisoDaAtualizacao | null;
-  /** O botão acima de quem usa, com a lateral recolhida. */
-  readonly recolhida: { readonly girando: boolean; readonly ponto: boolean; readonly rotulo: string } | null;
+  /** Em `atualizando`, o aviso do canto da tela toma o lugar do aviso do cartão do pé. */
+  readonly andamento: AndamentoDaAtualizacao | null;
+  /** O botão com ponto acima de quem usa, com a lateral recolhida. */
+  readonly recolhida: { readonly rotulo: string } | null;
   readonly pontoNoMenu: boolean;
 }
 
@@ -39,13 +50,25 @@ const PASSOS: { readonly [P in PassoDaAplicacao]: { readonly texto: string; read
   reiniciando: { texto: "Reiniciando a Secretária", progresso: 85 },
 };
 
-/** O que é da máquina não passa com o tempo: no lugar do botão, a frase. */
-const IMPEDIMENTOS: readonly MotivoDoBloqueio[] = ["instalacao_de_desenvolvimento", "bun_antigo"];
+/** O que é da máquina não passa sozinho: no lugar do botão, a frase. */
+const IMPEDIMENTOS: readonly MotivoDoBloqueio[] = [
+  "instalacao_de_desenvolvimento",
+  "desenvolvimento_com_mudancas",
+  "desenvolvimento_fora_da_branch_padrao",
+  "desenvolvimento_sem_upstream",
+  "bun_antigo",
+];
 
-function comBotao(botao: BotaoDaAtualizacao, bloqueio: Bloqueio | null): Pick<AvisoDaAtualizacao, "textos" | "botao" | "trava"> {
+function comBotao(botao: BotaoDaAtualizacao, bloqueio: Bloqueio | null): Pick<AvisoDaAtualizacao, "textos" | "botao" | "trava" | "pedido"> {
   if (bloqueio === null) return { textos: [], botao, trava: null };
-  if (IMPEDIMENTOS.includes(bloqueio.motivo)) return { textos: [bloqueio.explicacao], botao: null, trava: null };
-  return { textos: [], botao, trava: bloqueio.explicacao };
+  const pedido = comPedido(bloqueio.pedidoAoAgente);
+  if (IMPEDIMENTOS.includes(bloqueio.motivo)) return { textos: [bloqueio.explicacao], botao: null, trava: null, ...pedido };
+  return { textos: [], botao, trava: bloqueio.explicacao, ...pedido };
+}
+
+/** O estado que veio de um servidor anterior a este campo não o traz: sem pedido. */
+function comPedido(pedido: PedidoAoAgente | null | undefined): Pick<AvisoDaAtualizacao, "pedido"> {
+  return pedido === null || pedido === undefined ? {} : { pedido };
 }
 
 function arquivosMudados(n: number | null): string[] {
@@ -56,7 +79,7 @@ function arquivosMudados(n: number | null): string[] {
 }
 
 type Fase = EstadoDaAtualizacao["fase"];
-type Parte = Pick<VistaDaAtualizacao, "oQueMuda" | "aviso"> & { readonly situacao: string | null; readonly rotulo: string };
+type Parte = Pick<VistaDaAtualizacao, "oQueMuda" | "aviso"> & { readonly situacao: string | null; readonly rotulo: string; readonly andamento?: AndamentoDaAtualizacao };
 type Montar<F extends Fase> = (estado: Extract<EstadoDaAtualizacao, { fase: F }>, conferindo: boolean) => Parte;
 
 const SEM_AVISO = { oQueMuda: [], aviso: null, rotulo: "" } as const;
@@ -68,20 +91,14 @@ const POR_FASE: { readonly [F in Fase]: Montar<F> } = {
     situacao: `tem a ${nova.versao}`,
     rotulo: "Tem versão nova da Secretária",
     oQueMuda: nova.oQueMuda,
-    aviso: { icone: "versao_nova", titulo: "Tem versão nova", progresso: null, ...comBotao({ rotulo: "Atualizar", acao: "aplicar", principal: true }, bloqueio) },
+    aviso: { icone: "versao_nova", titulo: "Tem versão nova", ...comBotao({ rotulo: "Atualizar", acao: "aplicar", principal: true }, bloqueio) },
   }),
   atualizando: ({ para, passo }) => ({
     situacao: "atualizando",
-    rotulo: "Atualizando a Secretária",
+    rotulo: "",
     oQueMuda: [],
-    aviso: {
-      icone: "girando",
-      titulo: `Atualizando para a ${para}`,
-      textos: [`${PASSOS[passo].texto}. Vai reiniciar; nada do que você aprovou se perde.`],
-      progresso: PASSOS[passo].progresso,
-      botao: null,
-      trava: null,
-    },
+    aviso: null,
+    andamento: { titulo: `Atualizando para a ${para}`, texto: `${PASSOS[passo].texto}. Vai reiniciar; nada do que você aprovou se perde.`, progresso: PASSOS[passo].progresso },
   }),
   atualizado: ({ instalada, nucleoMudado }) => ({
     situacao: "atualizada",
@@ -91,18 +108,23 @@ const POR_FASE: { readonly [F in Fase]: Montar<F> } = {
       icone: "feito",
       titulo: `Atualizada para a ${instalada}`,
       textos: ["O agente que já estava aberto segue com as regras antigas até você abrir uma conversa nova.", ...arquivosMudados(nucleoMudado)],
-      progresso: null,
       botao: null,
       trava: null,
     },
   }),
-  falhou: ({ instalada, explicacao, nova, bloqueio }) => {
+  falhou: ({ instalada, explicacao, pedidoAoAgente, nova, bloqueio }) => {
     const partes = comBotao({ rotulo: "Tentar de novo", acao: "aplicar", principal: true }, bloqueio);
     return {
       situacao: "não deu para atualizar",
       rotulo: "Não deu para atualizar a Secretária",
       oQueMuda: nova.oQueMuda,
-      aviso: { icone: "alerta", titulo: "Não deu para atualizar", progresso: null, ...partes, textos: [`${explicacao} A Secretária continua na ${instalada} e funciona normalmente.`, ...partes.textos] },
+      aviso: {
+        icone: "alerta",
+        titulo: "Não deu para atualizar",
+        ...partes,
+        ...comPedido(pedidoAoAgente ?? partes.pedido),
+        textos: [`${explicacao} A Secretária continua na ${instalada} e funciona normalmente.`, ...partes.textos],
+      },
     };
   },
   sem_internet: (_estado, conferindo) => ({
@@ -113,7 +135,6 @@ const POR_FASE: { readonly [F in Fase]: Montar<F> } = {
       icone: "sem_rede",
       titulo: "Não deu para ver se tem versão nova",
       textos: ["Sem internet agora. A Secretária confere de novo quando você abrir o painel."],
-      progresso: null,
       botao: { rotulo: conferindo ? "Conferindo" : "Tentar agora", acao: "conferir", principal: false },
       trava: null,
     },
@@ -125,15 +146,24 @@ const COM_PONTO_NO_MENU: readonly Fase[] = ["versao_nova", "falhou", "atualizado
 /** `null` antes da primeira leitura: nada aparece, para não piscar um estado que não é o de agora. */
 export function vistaDaAtualizacao(estado: EstadoDaAtualizacao | null, conferindo: boolean): VistaDaAtualizacao | null {
   if (estado === null) return null;
-  const { situacao, rotulo, oQueMuda, aviso } = (POR_FASE[estado.fase] as Montar<Fase>)(estado, conferindo);
-  const girando = estado.fase === "atualizando";
+  const { situacao, rotulo, oQueMuda, aviso, andamento = null } = (POR_FASE[estado.fase] as Montar<Fase>)(estado, conferindo);
   return {
     versao: situacao === null ? `Secretária ${estado.instalada}` : `Secretária ${estado.instalada} · ${situacao}`,
     oQueMuda,
     aviso,
-    recolhida: aviso === null ? null : { girando, ponto: !girando, rotulo },
+    andamento,
+    recolhida: aviso === null ? null : { rotulo },
     pontoNoMenu: COM_PONTO_NO_MENU.includes(estado.fase),
   };
+}
+
+/**
+ * A atualização começa sozinha quando a página vê versão nova sem nada que a segure: uma vez por carga de
+ * página, com o canal aberto e sem outro pedido andando. `falhou` nunca dispara sozinho: o Tentar de novo é
+ * do vendedor. Com algo ocupado agora, espera; quando o bloqueio some, com o painel aberto, dispara.
+ */
+export function deveAplicarSozinho(estado: EstadoDaAtualizacao | null, jaTentou: boolean, canal: Conexao["canal"], pedidoEmCurso: boolean): boolean {
+  return !jaTentou && !pedidoEmCurso && canal === "aberto" && estado?.fase === "versao_nova" && estado.bloqueio === null;
 }
 
 /**
