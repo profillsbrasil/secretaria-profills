@@ -2,7 +2,7 @@ import { LoaderCircle, WifiOff } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { MeuDiaDoPainel as DadosDoDia } from "../tarefas";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { useAtualizacao } from "./AvisoDaAtualizacao";
+import { AvisoDeAtualizando, useAtualizacao } from "./AvisoDaAtualizacao";
 import { Lateral, MenuDoCelular } from "./Navegacao";
 import { useQuemUsa } from "./QuemUsa";
 import { chaveDosConectores, type Conexao } from "./conexao";
@@ -122,7 +122,7 @@ export function App() {
           <main className="min-h-dvh bg-background md:min-h-[calc(100dvh-20px)] md:rounded-2xl md:border md:shadow-[var(--sombra-do-painel)]">
             <div className="flex w-full flex-col gap-6 px-4 py-6 md:px-8 md:py-10">
               <MenuDoCelular modelo={modelo} quem={quem.cartao} atualizacao={atualizacao} />
-              {/* No restart da atualização, a queda do canal é esperada: o cartão do pé já diz Reiniciando. */}
+              {/* No restart da atualização, a queda do canal é esperada: o aviso do canto já diz Reiniciando. */}
               {!atualizacao.esperandoAVolta && <AvisoDeConexao canal={conexao.canal} temEstado={conexao.estado !== null} />}
               {rota !== null && <Tela rota={rota} conexao={conexao} dia={dia} />}
             </div>
@@ -130,6 +130,7 @@ export function App() {
         </div>
       </div>
       {quem.janelas}
+      <AvisoDeAtualizando andamento={atualizacao.andamento} />
     </TooltipProvider>
   );
 }

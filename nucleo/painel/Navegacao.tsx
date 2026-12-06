@@ -301,12 +301,12 @@ function CartaoDoPe({ conexoes, quem, atualizacao }: { conexoes: ConexoesDaLater
 }
 
 /** Recolhida, a atualização vira um ícone acima de quem usa. O clique abre a lateral, onde está o botão. */
-function AtualizacaoRecolhida({ girando, ponto, rotulo, abrir }: { girando: boolean; ponto: boolean; rotulo: string; abrir: () => void }) {
+function AtualizacaoRecolhida({ rotulo, abrir }: { rotulo: string; abrir: () => void }) {
   return (
-    <Dica texto={girando ? rotulo : `${rotulo} · abrir a lateral`} ativa>
+    <Dica texto={`${rotulo} · abrir a lateral`} ativa>
       <Button variant="ghost" size="icon-sm" aria-label={rotulo} onClick={abrir} className="relative mx-auto text-muted-foreground hover:bg-passar hover:text-foreground">
-        <SimboloDaAtualizacao icone={girando ? "girando" : "versao_nova"} />
-        {ponto && <PontoDeNovidade />}
+        <SimboloDaAtualizacao icone="versao_nova" />
+        <PontoDeNovidade />
       </Button>
     </Dica>
   );

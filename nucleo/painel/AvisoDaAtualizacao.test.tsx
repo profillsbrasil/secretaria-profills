@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test
 import { renderToStaticMarkup } from "react-dom/server";
 import type { EstadoDaAtualizacao, VersaoPublicada } from "../atualizacao";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { AvisoNoCartao, type ControleDaAtualizacao } from "./AvisoDaAtualizacao";
+import { AvisoDeAtualizando, AvisoNoCartao, type ControleDaAtualizacao } from "./AvisoDaAtualizacao";
 import { vistaDaAtualizacao } from "./atualizacao";
 import { montarCena } from "./dev/cenas";
 import { modeloDoMenu } from "./lateral";
@@ -22,7 +22,7 @@ const ESTADOS: { readonly [nome: string]: EstadoDaAtualizacao } = {
   desenvolvimento: {
     ...VERSAO_NOVA,
     impedimento: "instalacao_de_desenvolvimento",
-    bloqueio: { motivo: "instalacao_de_desenvolvimento", explicacao: "Esta pasta é de desenvolvimento e não se atualiza pelo painel. Peça ao seu agente para instalar a Secretária de novo pelo instalador." },
+    bloqueio: { motivo: "instalacao_de_desenvolvimento", explicacao: "Esta pasta é de desenvolvimento, e a Secretária não conseguiu conferir se ela está pronta para atualizar. Peça ao seu agente para conferir a pasta." },
   },
   bun_antigo: { ...VERSAO_NOVA, impedimento: "bun_antigo", bloqueio: { motivo: "bun_antigo", explicacao: "Esta versão pede uma atualização do instalador. Peça ao seu agente." } },
   atualizando: { fase: "atualizando", instalada: "0.1.0", para: "0.2.0", passo: "reiniciando" },
@@ -32,7 +32,8 @@ const ESTADOS: { readonly [nome: string]: EstadoDaAtualizacao } = {
 };
 
 function controle(nome: string, ocupado = false): ControleDaAtualizacao {
-  return { vista: vistaDaAtualizacao(ESTADOS[nome] ?? null, false), ocupado, esperandoAVolta: false, agir: () => {} };
+  const vista = vistaDaAtualizacao(ESTADOS[nome] ?? null, false);
+  return { vista, ocupado, esperandoAVolta: false, andamento: vista?.andamento ?? null, agir: () => {} };
 }
 
 const estadoDoPainel = montarCena("tudo-conectado", agora)!;
@@ -123,7 +124,7 @@ describe("o aviso no cartão do pé", () => {
   });
 
   test.each([
-    ["desenvolvimento", "Esta pasta é de desenvolvimento e não se atualiza pelo painel. Peça ao seu agente para instalar a Secretária de novo pelo instalador."],
+    ["desenvolvimento", "Esta pasta é de desenvolvimento, e a Secretária não conseguiu conferir se ela está pronta para atualizar. Peça ao seu agente para conferir a pasta."],
     ["bun_antigo", "Esta versão pede uma atualização do instalador. Peça ao seu agente."],
   ])("%s: Tem versão nova e a frase, sem botão", (nome, frase) => {
     const html = aviso(nome);
@@ -132,14 +133,12 @@ describe("o aviso no cartão do pé", () => {
     expect(botoes(html)).toEqual([]);
   });
 
-  test("atualizando: o passo, a barra e nenhum botão", () => {
-    const html = aviso("atualizando");
-    expect(html).toContain("Atualizando para a 0.2.0");
-    expect(html).toContain("Reiniciando a Secretária. Vai reiniciar; nada do que você aprovou se perde.");
-    expect(html).toContain('role="progressbar"');
-    expect(html).toContain('aria-valuenow="85"');
-    expect(html).toContain("animate-spin");
-    expect(botoes(html)).toEqual([]);
+  test("atualizando: o cartão do pé só diz atualizando na lista, sem repetir o aviso do canto", () => {
+    const html = lateral("atualizando");
+    expect(html).toContain("Secretária 0.1.0 · atualizando");
+    expect(html).not.toContain("Atualizando para a 0.2.0");
+    expect(html).not.toContain('role="progressbar"');
+    expect(botoes(html).map((botao) => botao.rotulo)).not.toContain("Atualizar");
   });
 
   test("atualizado: a versão nova, a linha do agente e os arquivos guardados, sem botão", () => {
@@ -176,11 +175,10 @@ describe("a lateral recolhida", () => {
     expect(html).not.toContain(">Atualizar<");
   });
 
-  test("atualizando: o ícone gira, sem ponto", () => {
+  test("atualizando: nenhum ícone acima de quem usa, porque o aviso do canto já está na tela", () => {
     lembrado["secretaria.navegacao-recolhida"] = "1";
     const html = lateral("atualizando");
-    expect(html).toContain('aria-label="Atualizando a Secretária"');
-    expect(html).toContain("animate-spin");
+    expect(html).not.toContain("animate-spin");
     expect(html).not.toContain('data-ponto="novidade"');
   });
 
@@ -207,5 +205,34 @@ describe("o Menu do celular", () => {
   test.each(["em_dia", "atualizando", "sem_internet"])("%s: o Menu sem ponto", (nome) => {
     expect(menu(nome)).not.toContain('data-ponto="novidade"');
     expect(menu(nome)).not.toContain("tem novidade");
+  });
+});
+
+describe("o aviso de Atualizando no canto da tela", () => {
+  const canto = (nome: string) => renderToStaticMarkup(<AvisoDeAtualizando andamento={controle(nome).andamento} />);
+
+  test("atualizando: Atualizando, o círculo que gira, o passo e a barra, fixo no canto inferior esquerdo", () => {
+    const html = canto("atualizando");
+    expect(html).toContain("Atualizando para a 0.2.0");
+    expect(html).toContain("Reiniciando a Secretária. Vai reiniciar; nada do que você aprovou se perde.");
+    expect(html).toContain('role="status"');
+    expect(html).toContain('role="progressbar"');
+    expect(html).toContain('aria-valuenow="85"');
+    expect(html).toMatch(/class="[^"]*\bfixed\b[^"]*\bbottom-3\b[^"]*\bleft-3\b/);
+    expect(botoes(html)).toEqual([]);
+  });
+
+  test("com prefers-reduced-motion, o círculo não gira e a barra não desliza", () => {
+    const html = canto("atualizando");
+    expect(html).toContain("motion-safe:animate-spin");
+    expect(html).not.toMatch(/(?<![\w:-])animate-spin/);
+    expect(html).toContain("motion-safe:transition-[width]");
+  });
+
+  test.each(["em_dia", "versao_nova", "falhou", "atualizado", "sem_internet"])("%s: a região aria-live fica montada e vazia", (nome) => {
+    const html = canto(nome);
+    expect(html).toBe(renderToStaticMarkup(<AvisoDeAtualizando andamento={null} />));
+    expect(html).toContain('aria-live="polite"');
+    expect(html).not.toContain("Atualizando");
   });
 });

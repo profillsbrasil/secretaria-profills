@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { EstadoDaAtualizacao, VersaoPublicada } from "../atualizacao";
-import { SEM_VOLTA, acompanharAVolta, lerNaVolta, sondarAVolta, vistaDaAtualizacao, type PortasDaSonda } from "./atualizacao";
+import { SEM_VOLTA, acompanharAVolta, deveAplicarSozinho, lerNaVolta, sondarAVolta, vistaDaAtualizacao, type PortasDaSonda } from "./atualizacao";
 
 const NOVA: VersaoPublicada = { versao: "0.2.0", data: "2026-11-20", bunMinimo: "1.4.4", oQueMuda: ["O painel avisa quando tem versão nova da Secretária."] };
 const EM = "2026-11-15T12:00:00.000Z";
@@ -28,7 +28,7 @@ const vista = (estado: EstadoDaAtualizacao, conferindo = false) => {
 
 describe("o cartão do pé por estado", () => {
   test("em dia: nada no cartão, só a linha da versão na lista das conexões, sem ponto", () => {
-    expect(vista(EM_DIA)).toEqual({ versao: "Secretária 0.1.0 · em dia", oQueMuda: [], aviso: null, recolhida: null, pontoNoMenu: false });
+    expect(vista(EM_DIA)).toEqual({ versao: "Secretária 0.1.0 · em dia", oQueMuda: [], aviso: null, andamento: null, recolhida: null, pontoNoMenu: false });
     expect(vista({ fase: "nao_conferida", instalada: "0.1.0" })).toMatchObject({ versao: "Secretária 0.1.0", aviso: null, pontoNoMenu: false });
   });
 
@@ -36,8 +36,9 @@ describe("o cartão do pé por estado", () => {
     expect(vista(VERSAO_NOVA)).toEqual({
       versao: "Secretária 0.1.0 · tem a 0.2.0",
       oQueMuda: NOVA.oQueMuda,
-      aviso: { icone: "versao_nova", titulo: "Tem versão nova", textos: [], progresso: null, botao: { rotulo: "Atualizar", acao: "aplicar", principal: true }, trava: null },
-      recolhida: { girando: false, ponto: true, rotulo: "Tem versão nova da Secretária" },
+      aviso: { icone: "versao_nova", titulo: "Tem versão nova", textos: [], botao: { rotulo: "Atualizar", acao: "aplicar", principal: true }, trava: null },
+      andamento: null,
+      recolhida: { rotulo: "Tem versão nova da Secretária" },
       pontoNoMenu: true,
     });
   });
@@ -48,7 +49,10 @@ describe("o cartão do pé por estado", () => {
   });
 
   test.each([
-    ["instalacao_de_desenvolvimento", "Esta pasta é de desenvolvimento e não se atualiza pelo painel. Peça ao seu agente para instalar a Secretária de novo pelo instalador."],
+    ["instalacao_de_desenvolvimento", "Esta pasta é de desenvolvimento, e a Secretária não conseguiu conferir se ela está pronta para atualizar. Peça ao seu agente para conferir a pasta."],
+    ["desenvolvimento_com_mudancas", "Esta pasta tem arquivos mudados que ainda não foram guardados, e a atualização não passa por cima deles. Peça ao seu agente para guardar ou desfazer as mudanças."],
+    ["desenvolvimento_fora_da_branch_padrao", "Esta pasta está numa versão de teste, fora da linha principal da Secretária. Peça ao seu agente para voltar à linha principal."],
+    ["desenvolvimento_sem_upstream", "Esta pasta não está ligada ao lugar de onde vêm as versões novas. Peça ao seu agente para ligar a pasta ao repositório da Secretária."],
     ["bun_antigo", "Esta versão pede uma atualização do instalador. Peça ao seu agente."],
   ] as const)("impedimento %s: mostra que tem versão nova e a frase, sem botão", (motivo, explicacao) => {
     const aviso = vista({ ...VERSAO_NOVA, impedimento: motivo, bloqueio: { motivo, explicacao } }).aviso;
@@ -59,12 +63,13 @@ describe("o cartão do pé por estado", () => {
     ["baixando", "Baixando a versão nova", 20],
     ["instalando", "Instalando a versão nova", 55],
     ["reiniciando", "Reiniciando a Secretária", 85],
-  ] as const)("atualizando, %s: o passo, a barra e nenhum botão; recolhida, o ícone gira sem ponto", (passo, texto, progresso) => {
+  ] as const)("atualizando, %s: o aviso do canto com o passo e a barra; o cartão do pé e a lateral recolhida não repetem", (passo, texto, progresso) => {
     expect(vista({ ...ATUALIZANDO, passo })).toEqual({
       versao: "Secretária 0.1.0 · atualizando",
       oQueMuda: [],
-      aviso: { icone: "girando", titulo: "Atualizando para a 0.2.0", textos: [`${texto}. Vai reiniciar; nada do que você aprovou se perde.`], progresso, botao: null, trava: null },
-      recolhida: { girando: true, ponto: false, rotulo: "Atualizando a Secretária" },
+      aviso: null,
+      andamento: { titulo: "Atualizando para a 0.2.0", texto: `${texto}. Vai reiniciar; nada do que você aprovou se perde.`, progresso },
+      recolhida: null,
       pontoNoMenu: false,
     });
   });
@@ -73,7 +78,8 @@ describe("o cartão do pé por estado", () => {
     expect(vista(ATUALIZADO)).toMatchObject({
       versao: "Secretária 0.2.0 · atualizada",
       aviso: { icone: "feito", titulo: "Atualizada para a 0.2.0", textos: ["O agente que já estava aberto segue com as regras antigas até você abrir uma conversa nova."], botao: null },
-      recolhida: { ponto: true },
+      andamento: null,
+      recolhida: { rotulo: "A Secretária foi atualizada" },
       pontoNoMenu: true,
     });
   });
@@ -113,7 +119,7 @@ describe("o cartão do pé por estado", () => {
         textos: ["Sem internet agora. A Secretária confere de novo quando você abrir o painel."],
         botao: { rotulo: "Tentar agora", acao: "conferir", principal: false },
       },
-      recolhida: { ponto: true },
+      recolhida: { rotulo: "Não deu para ver se tem versão nova" },
       pontoNoMenu: false,
     });
     expect(vista(SEM_INTERNET, true).aviso?.botao?.rotulo).toBe("Conferindo");
@@ -121,6 +127,43 @@ describe("o cartão do pé por estado", () => {
 
   test("antes da primeira leitura, nada aparece", () => {
     expect(vistaDaAtualizacao(null, false)).toBeNull();
+  });
+});
+
+describe("a atualização que começa sozinha", () => {
+  const BLOQUEADA: EstadoDaAtualizacao = { ...VERSAO_NOVA, bloqueio: { motivo: "sincronizando", explicacao: "A Secretária está lendo o CRM, o WhatsApp e o e-mail. Atualize depois que a leitura terminar." } };
+
+  test("versão nova sem bloqueio, canal aberto e nada andando: começa", () => {
+    expect(deveAplicarSozinho(VERSAO_NOVA, false, "aberto", false)).toBe(true);
+  });
+
+  test("uma vez por carga de página: depois de pedir, não pede de novo", () => {
+    expect(deveAplicarSozinho(VERSAO_NOVA, true, "aberto", false)).toBe(false);
+  });
+
+  test("falhou não dispara sozinho, para não entrar em laço: o Tentar de novo é do vendedor", () => {
+    expect(deveAplicarSozinho(FALHOU, false, "aberto", false)).toBe(false);
+  });
+
+  test("com algo ocupado agora, espera; quando o bloqueio some, começa", () => {
+    expect(deveAplicarSozinho(BLOQUEADA, false, "aberto", false)).toBe(false);
+    expect(deveAplicarSozinho(VERSAO_NOVA, false, "aberto", false)).toBe(true);
+  });
+
+  test("impedimento da máquina nunca dispara", () => {
+    const suja = { ...VERSAO_NOVA, impedimento: "desenvolvimento_com_mudancas", bloqueio: { motivo: "desenvolvimento_com_mudancas", explicacao: "x" } } as const;
+    expect(deveAplicarSozinho(suja, false, "aberto", false)).toBe(false);
+  });
+
+  test("antes da primeira leitura, com o canal fechado ou com outro pedido andando, espera", () => {
+    expect(deveAplicarSozinho(null, false, "aberto", false)).toBe(false);
+    expect(deveAplicarSozinho(VERSAO_NOVA, false, "conectando", false)).toBe(false);
+    expect(deveAplicarSozinho(VERSAO_NOVA, false, "sem_conexao", false)).toBe(false);
+    expect(deveAplicarSozinho(VERSAO_NOVA, false, "aberto", true)).toBe(false);
+  });
+
+  test.each([EM_DIA, ATUALIZANDO, ATUALIZADO, SEM_INTERNET])("fase $fase: nada a aplicar", (estado) => {
+    expect(deveAplicarSozinho(estado, false, "aberto", false)).toBe(false);
   });
 });
 
