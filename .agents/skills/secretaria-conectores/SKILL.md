@@ -1,6 +1,6 @@
 ---
 name: secretaria-conectores
-description: Explica o estado dos conectores da Secretária (WhatsApp, CRM e cada conta de e-mail) e lê conversas do WhatsApp e e-mails só para consulta. Use quando o vendedor perguntar se algo está conectado, quando um conector estiver em `atencao`, ou quando precisar achar uma conversa, um contato ou um e-mail.
+description: Explica o estado dos conectores da Secretária (WhatsApp, CRM e cada conta de e-mail) e lê conversas do WhatsApp e e-mails só para consulta. Use quando o vendedor perguntar se algo está conectado, quando um conector estiver em `atencao`, quando o vendedor colar uma mensagem pronta do painel ("Mande esta mensagem para o seu agente"), ou quando precisar achar uma conversa, um contato ou um e-mail.
 ---
 
 # Conectores da Secretária
@@ -12,7 +12,7 @@ description: Explica o estado dos conectores da Secretária (WhatsApp, CRM e cad
 
 ## Ler o estado
 
-`bun secretaria status --json` devolve `estado.fase` e `acoes` do WhatsApp e do CRM em `conectores`, e o e-mail em `email`: `pulado` e a lista `contas`, cada uma com `id`, `rotulo`, `provedor`, `config` (endereço, servidor, porta e segurança, sem senha), `janelaDias`, `estado`, `acoes` e `proximaTentativaEm`. `acoes` são os botões que valem agora no painel. Fases e problemas estão em `nucleo/dominio/tipos.ts` (`FASES` e `PROBLEMAS`). Cada problema traz `mensagem` e `acao`: conte a `acao` ao vendedor em palavras.
+`bun secretaria status --json` devolve `estado.fase` e `acoes` do WhatsApp e do CRM em `conectores`, e o e-mail em `email`: `pulado` e a lista `contas`, cada uma com `id`, `rotulo`, `provedor`, `config` (endereço, servidor, porta e segurança, sem senha), `janelaDias`, `estado`, `acoes` e `proximaTentativaEm`. `acoes` são os botões que valem agora no painel. Fases e problemas estão em `nucleo/dominio/tipos.ts` (`FASES` e `PROBLEMAS`). Cada problema traz `mensagem` e `acao`: conte a `acao` ao vendedor em palavras. No CLI, o problema cujo conserto é seu (como `whatsapp_binario_ausente`) já traz em `erro.acao` o seu passo, e não o do vendedor.
 
 Fale da conta de e-mail pelo rótulo ("a conta Pessoal"), nunca só por "o e-mail". O e-mail é opcional: sem conta, ou com `pulado: true`, não há nada a resolver, e você não insiste.
 
@@ -45,6 +45,21 @@ Saídas do CLI: 2 é comando errado, 3 é prazo vencido, 4 é servidor parado. C
 |---|---|
 | `servidor_preso` | `bun secretaria parar --forcar` e depois `bun secretaria abrir`. |
 | `cofre_indisponivel` | Peça ao vendedor para desbloquear o chaveiro do sistema e rode `bun secretaria abrir` de novo. |
+
+## Mensagem pronta do painel
+
+Quando o conserto passa por você, o painel mostra ao vendedor o passo, "Mande esta mensagem para o seu agente:" e uma mensagem pronta que ele copia e cola aqui. A mensagem é o pedido dele: faça o que ela pede, sem pedir confirmação de novo. Ela sai de `pedidoAoAgente` em `nucleo/dominio/tipos.ts` (`PROBLEMAS`), `nucleo/dominio/erros.ts` (`ERROS`) e `nucleo/atualizacao/aplicacao.ts` (bloqueio e falha da atualização).
+
+| A mensagem começa com | Faça |
+|---|---|
+| "Instale de novo a Secretária Profills nesta máquina: o programa do WhatsApp está faltando." | Rode `bun secretaria instalar --json` e confira em `bun secretaria diagnostico --json` que `wacli.existe` é `true`. Diga ao vendedor que pode clicar em Testar no cartão do WhatsApp. Se o passo `wacli` falhar, siga a skill `secretaria-setup`. |
+| "Instale de novo a Secretária Profills nesta máquina: a instalação não terminou." | Siga a skill `secretaria-setup`. |
+| "Abra de novo a Secretária Profills", "Abra a Secretária Profills de novo", "Abra o painel", "Abra de novo o painel" ou "A Secretária Profills estava se atualizando" | Rode `bun secretaria abrir --json`. Com `atualizacao_em_andamento`, siga a skill `secretaria-atualizar`. |
+| "Reinicie a Secretária Profills" | `bun secretaria parar --forcar --json` e depois `bun secretaria abrir --json`. |
+| "Reiniciei o computador." ou "Desbloqueei o chaveiro do sistema." | Rode `bun secretaria abrir --json`. |
+| "A Secretária Profills mostrou um erro" ou "A Secretária Profills não conseguiu se atualizar" | Siga a skill `pedir-ajuda`. |
+| "Instale a Secretária Profills nesta máquina pelo instalador" ou "Instale de novo a Secretária Profills nesta máquina pelo instalador" | Siga "Impedimento da máquina" na skill `secretaria-atualizar`. |
+| "Um comando da Secretária Profills veio com argumentos inválidos." | Rode `bun secretaria ajuda` e confira o comando que falhou. |
 
 ## Agir
 
