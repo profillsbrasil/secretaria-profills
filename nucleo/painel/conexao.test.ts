@@ -10,33 +10,39 @@ const conectado = montarCena("tudo-conectado", agora)!;
 
 describe("conexão com o SSE", () => {
   test("começa conectando, sem estado e sem ações", () => {
-    expect(CONEXAO_INICIAL).toEqual({ estado: null, canal: "conectando", mudancasDeTarefas: 0, sincronizacao: SINCRONIZACAO_PARADA, rodadasTerminadas: 0, atualizacao: null });
+    expect(CONEXAO_INICIAL).toEqual({ estado: null, canal: "conectando", mudancasDeTarefas: 0, sincronizacao: SINCRONIZACAO_PARADA, rodadasTerminadas: 0, atualizacao: null, chamadas: 0 });
     expect(podeAgir(CONEXAO_INICIAL)).toBe(false);
   });
 
   test("cada evento estado troca o snapshot inteiro", () => {
     const primeiro = reduzirConexao(CONEXAO_INICIAL, { tipo: "estado", estado: desconectado });
     const segundo = reduzirConexao(primeiro, { tipo: "estado", estado: conectado });
-    expect(segundo).toEqual({ estado: conectado, canal: "aberto", mudancasDeTarefas: 0, sincronizacao: SINCRONIZACAO_PARADA, rodadasTerminadas: 0, atualizacao: null });
+    expect(segundo).toEqual({ estado: conectado, canal: "aberto", mudancasDeTarefas: 0, sincronizacao: SINCRONIZACAO_PARADA, rodadasTerminadas: 0, atualizacao: null, chamadas: 0 });
     expect(podeAgir(segundo)).toBe(true);
   });
 
   test("queda mantém o último snapshot à vista, mas trava as ações", () => {
     const aberta = reduzirConexao(CONEXAO_INICIAL, { tipo: "estado", estado: desconectado });
     const caida = reduzirConexao(aberta, { tipo: "caiu" });
-    expect(caida).toEqual({ estado: desconectado, canal: "sem_conexao", mudancasDeTarefas: 0, sincronizacao: SINCRONIZACAO_PARADA, rodadasTerminadas: 0, atualizacao: null });
+    expect(caida).toEqual({ estado: desconectado, canal: "sem_conexao", mudancasDeTarefas: 0, sincronizacao: SINCRONIZACAO_PARADA, rodadasTerminadas: 0, atualizacao: null, chamadas: 0 });
     expect(podeAgir(caida)).toBe(false);
   });
 
   test("reabrir libera as ações de novo", () => {
-    const caida = reduzirConexao({ estado: desconectado, canal: "aberto", mudancasDeTarefas: 0, sincronizacao: SINCRONIZACAO_PARADA, rodadasTerminadas: 0, atualizacao: null }, { tipo: "caiu" });
+    const caida = reduzirConexao({ estado: desconectado, canal: "aberto", mudancasDeTarefas: 0, sincronizacao: SINCRONIZACAO_PARADA, rodadasTerminadas: 0, atualizacao: null, chamadas: 0 }, { tipo: "caiu" });
     expect(podeAgir(reduzirConexao(caida, { tipo: "aberto" }))).toBe(true);
+  });
+
+  test("cada event: chamar conta uma chamada e mantém o snapshot e o canal", () => {
+    const aberta = reduzirConexao(CONEXAO_INICIAL, { tipo: "estado", estado: conectado });
+    const chamada = reduzirConexao(reduzirConexao(aberta, { tipo: "chamada" }), { tipo: "chamada" });
+    expect(chamada).toEqual({ ...aberta, chamadas: 2 });
   });
 
   test("cada event: tarefas conta uma mudança e mantém o snapshot", () => {
     const aberta = reduzirConexao(CONEXAO_INICIAL, { tipo: "estado", estado: conectado });
     const mudou = reduzirConexao(reduzirConexao(aberta, { tipo: "tarefas" }), { tipo: "tarefas" });
-    expect(mudou).toEqual({ estado: conectado, canal: "aberto", mudancasDeTarefas: 2, sincronizacao: SINCRONIZACAO_PARADA, rodadasTerminadas: 0, atualizacao: null });
+    expect(mudou).toEqual({ estado: conectado, canal: "aberto", mudancasDeTarefas: 2, sincronizacao: SINCRONIZACAO_PARADA, rodadasTerminadas: 0, atualizacao: null, chamadas: 0 });
     expect(reduzirConexao(mudou, { tipo: "estado", estado: desconectado }).mudancasDeTarefas).toBe(2);
   });
 

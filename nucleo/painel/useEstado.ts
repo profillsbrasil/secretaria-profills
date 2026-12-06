@@ -29,6 +29,7 @@ export function useEstado(): Conexao {
         const estado = lerEstadoDaAtualizacao((evento as MessageEvent<string>).data);
         if (estado !== null) despachar({ tipo: "atualizacao", estado });
       });
+      fonte.addEventListener("chamar", () => despachar({ tipo: "chamada" }));
       fonte.addEventListener("error", () => {
         despachar({ tipo: "caiu" });
         // Depois de uma resposta que não é SSE (servidor reiniciando, 5xx) o navegador fecha e não tenta mais.

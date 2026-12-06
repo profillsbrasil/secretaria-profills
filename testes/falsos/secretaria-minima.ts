@@ -54,7 +54,7 @@ async function abrir(raiz: string, dirDados: string): Promise<number> {
   const comando = COMANDOS.find((candidato) => candidato.nome === "abrir");
   if (comando === undefined) throw new Error("o comando abrir sumiu");
   const resultado = await comando.executar(
-    { semNavegador: true },
+    { modo: "sem_navegador" },
     {
       ambiente: () => resolverAmbiente({ plataforma: process.platform, env: { SECRETARIA_DADOS: dirDados }, home: dirDados }, raiz),
       raizDoRepo: raiz,

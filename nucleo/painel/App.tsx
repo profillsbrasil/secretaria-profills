@@ -17,6 +17,7 @@ import { MeuDia } from "./telas/MeuDia";
 import { Tarefas } from "./telas/Tarefas";
 import { usePainelAberto } from "./telas/usePainelAberto";
 import { useEstado } from "./useEstado";
+import { useTituloDaAba } from "./useTituloDaAba";
 
 function AvisoDeConexao({ canal, temEstado }: { canal: "conectando" | "aberto" | "sem_conexao"; temEstado: boolean }) {
   if (canal === "sem_conexao") {
@@ -113,9 +114,7 @@ export function App() {
     if (lida === null && rota !== null) window.location.replace(hashDaRota(rota));
   }, [lida, rota]);
 
-  useEffect(() => {
-    document.title = secao === null ? "Secretária" : `Secretária · ${NOMES_DAS_SECOES[secao]}`;
-  }, [secao]);
+  useTituloDaAba(secao === null ? "Secretária" : `Secretária · ${NOMES_DAS_SECOES[secao]}`, conexao.chamadas);
 
   return (
     <TooltipProvider delayDuration={280} skipDelayDuration={300}>

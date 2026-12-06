@@ -107,7 +107,7 @@ Uma segunda Secretária, instalada em outra pasta da mesma máquina, usa a mesma
 
 ## O navegador não abre
 
-`bun secretaria abrir` entrega ao navegador um link de entrada que vale uma vez. O endereço do painel sozinho não serve: sem esse link, ele mostra só "Abra o painel pelo seu agente". Quando o programa do sistema não abre o navegador (`xdg-open` no Linux, `open` no macOS, `rundll32` no Windows), o comando responde `navegador_nao_abriu`.
+`bun secretaria abrir` entrega ao navegador um link de entrada que vale uma vez. O endereço do painel sozinho não serve: sem esse link, ele mostra só "Abra o painel pelo seu agente". Com o painel já aberto numa aba, o `abrir` não abre outra: o título dessa aba pisca por alguns segundos para você achá-la. Para abrir outra aba mesmo assim, `bun secretaria abrir --nova-aba`. Quando o programa do sistema não abre o navegador (`xdg-open` no Linux, `open` no macOS, `rundll32` no Windows), o comando responde `navegador_nao_abriu`.
 
 1. Rode `bun secretaria abrir` no seu terminal, nesta pasta. O agente às vezes roda num ambiente sem janela, e o seu terminal abre.
 2. Se também não abrir, diga à Secretária qual programa abre o navegador: crie o arquivo `ambiente.json` na pasta de dados, com o campo `navegador`. O campo é a lista do programa e dos argumentos dele; a Secretária põe o link no fim. No Linux, instalar o pacote `xdg-utils` também resolve.

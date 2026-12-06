@@ -21,6 +21,8 @@ export interface Conexao {
   readonly rodadasTerminadas: number;
   /** O último `event: atualizacao`. O SSE só o manda quando a atualização muda de passo: o resto vem de `GET /api/atualizacao`. */
   readonly atualizacao: EstadoDaAtualizacao | null;
+  /** Quantos `event: chamar` chegaram: o `abrir` achou esta aba viva e não abriu outra. O título pisca quando o número sobe. */
+  readonly chamadas: number;
 }
 
 export type EventoDaConexao =
@@ -29,9 +31,10 @@ export type EventoDaConexao =
   | { readonly tipo: "tarefas" }
   | { readonly tipo: "sincronizacao"; readonly andamento: AndamentoDaSincronizacao }
   | { readonly tipo: "atualizacao"; readonly estado: EstadoDaAtualizacao }
+  | { readonly tipo: "chamada" }
   | { readonly tipo: "caiu" };
 
-export const CONEXAO_INICIAL: Conexao = { estado: null, canal: "conectando", mudancasDeTarefas: 0, sincronizacao: SINCRONIZACAO_PARADA, rodadasTerminadas: 0, atualizacao: null };
+export const CONEXAO_INICIAL: Conexao = { estado: null, canal: "conectando", mudancasDeTarefas: 0, sincronizacao: SINCRONIZACAO_PARADA, rodadasTerminadas: 0, atualizacao: null, chamadas: 0 };
 
 export function reduzirConexao(atual: Conexao, evento: EventoDaConexao): Conexao {
   switch (evento.tipo) {
@@ -49,6 +52,8 @@ export function reduzirConexao(atual: Conexao, evento: EventoDaConexao): Conexao
       };
     case "atualizacao":
       return { ...atual, atualizacao: evento.estado };
+    case "chamada":
+      return { ...atual, chamadas: atual.chamadas + 1 };
     case "caiu":
       // Com o canal caído, o fim da rodada pode se perder: o botão não fica preso esperando por ele.
       return { ...atual, canal: "sem_conexao", sincronizacao: SINCRONIZACAO_PARADA };

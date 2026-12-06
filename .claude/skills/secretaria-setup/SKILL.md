@@ -31,7 +31,7 @@ Depois rode `bun secretaria instalar --json` e leia `passos`. A lista e o signif
 
 ## 2. Abrir o painel
 
-Rode `bun secretaria abrir --json`. O navegador do vendedor abre na tela de conexões, e o comando não mostra o link de entrada a você. Depois rode `bun secretaria status --json`.
+Rode `bun secretaria abrir --json`. O navegador do vendedor abre na tela de conexões, e o comando não mostra o link de entrada a você. Com `jaAberto: true`, o painel já estava aberto e nenhuma aba nova abriu: diga que o painel já está aberto, que o título da aba dele pisca para ele achar e que ele vai a Conexões nela. Se ele pedir outra aba, rode `bun secretaria abrir --nova-aba --json`. Depois rode `bun secretaria status --json`.
 
 | Resposta | Faça |
 |---|---|
