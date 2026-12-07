@@ -12,12 +12,13 @@ describe("rota por hash", () => {
     ["#/tarefas/nova", { tela: "nova" }],
     ["#/tarefas/3f2b-11", { tela: "tarefa", id: "3f2b-11" }],
     ["#/conexoes", { tela: "conexoes" }],
+    ["#/conexoes/transcricao", { tela: "conexoes", gaveta: { tipo: "transcricao" } }],
   ])("%s ida e volta", (hash, rota) => {
     expect(lerRota(hash)).toEqual(rota);
     expect(hashDaRota(rota)).toBe(hash);
   });
 
-  test.each(["", "#", "#/", "#/agenda", "#/tarefas/a/b", "#/meu-dia/x", "#/tarefas/%E0%A4%A"])("%s não é rota", (hash) => {
+  test.each(["", "#", "#/", "#/agenda", "#/tarefas/a/b", "#/meu-dia/x", "#/tarefas/%E0%A4%A", "#/conexoes/transcricao/x"])("%s não é rota", (hash) => {
     expect(lerRota(hash)).toBeNull();
   });
 

@@ -7,9 +7,10 @@ import { CartaoCrm } from "../cartoes/CartaoCrm";
 import { CartaoEmail, GavetaDoEmail } from "../cartoes/CartaoEmail";
 import { Selo } from "../cartoes/Cartao";
 import { CartaoWhatsapp } from "../cartoes/CartaoWhatsapp";
+import { Recursos } from "../cartoes/Recursos";
 import { podeAgir, type Conexao } from "../conexao";
 import { erroQueAcrescenta, NOMES_DOS_CONECTORES, progresso } from "../descrever";
-import { hashDaRota, type GavetaDoEmail as GavetaDaRota } from "../rota";
+import { hashDaRota, type GavetaDeConexoes as GavetaDaRota } from "../rota";
 import { CabecalhoDaTela } from "./comum";
 import { useQrAoAbrir } from "./useQrAoAbrir";
 
@@ -150,7 +151,19 @@ export function Conexoes({ conexao, gaveta }: { conexao: Conexao; gaveta: Gaveta
           <CartaoEmail email={estado.email} livre={aberto} aberta={gaveta?.tipo === "conta" ? gaveta.id : null} abrir={navegar.abrir} />
         </div>
       )}
-      {estado && <GavetaDoEmail gaveta={gaveta} email={estado.email} agora={agora} livre={aberto} ir={navegar.ir} fechar={navegar.fechar} />}
+      {estado && (
+        <GavetaDoEmail gaveta={gaveta?.tipo === "transcricao" ? undefined : gaveta} email={estado.email} agora={agora} livre={aberto} ir={navegar.ir} fechar={navegar.fechar} />
+      )}
+      {estado && (
+        <Recursos
+          estado={estado.transcricao}
+          agora={agora}
+          livre={aberto}
+          aberta={gaveta?.tipo === "transcricao"}
+          abrir={() => navegar.abrir({ tipo: "transcricao" })}
+          fechar={navegar.fechar}
+        />
+      )}
     </div>
   );
 }

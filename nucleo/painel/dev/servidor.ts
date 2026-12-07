@@ -20,6 +20,8 @@
  * a leitura sem nenhuma. Escolher o cliente, ignorar, criar tarefa, abrir a conversa e a mensagem em quarentena
  * respondem às rotas de verdade, sobre as conversas de mentira de `conversas.ts`. A conversa responde erro com
  * `&falha=1`, como o wacli que falha, e com o WhatsApp fora de `conectado`.
+ * `&transcricao=com-chave` abre Recursos, em Conexões, com a chave de transcrição adicionada. Salvar a chave confere
+ * por 1,5 s e aceita, menos a chave com `recusada` no meio. A gaveta abre por `#/conexoes/transcricao`.
  * `&fila=cheio` põe quatro cartões na fila de aprovação, e `&email=cheio`, uma conversa de e-mail em Responder,
  * para ver as gavetas deles (`extras.ts`). Decidir um cartão responde erro: as rotas de escrita não existem aqui.
  * Com `&email=cheio`, cada conta conectada foi lida no `verificadoEm` dela; com `&email=uma-lida`, só a primeira,
@@ -42,6 +44,7 @@ import {
   verEmail,
   type ContaEmailComEstado,
   type EntradaConectar,
+  type EstadoDaTranscricao,
   type EstadoDoEmail,
   type EstadoWhatsapp,
   type EventoWhatsapp,
@@ -103,6 +106,8 @@ interface Palco {
   readonly ouvintes: Set<(texto: string) => void>;
   readonly crm: CrmDeMentira;
   readonly conversas: ConversasDeMentira;
+  /** `&transcricao=com-chave` abre com a chave adicionada. */
+  transcricao: EstadoDaTranscricao;
 }
 
 const palcos = new Map<string, Palco>();
@@ -121,14 +126,23 @@ function palcoDoPedido(req: Request): Palco {
   if (palco === undefined) {
     const fixture = FIXTURES_DO_CRM.find((nome) => nome === parametros.get("crm")) ?? "sem-leitura";
     const conversas = FIXTURES_DE_CONVERSAS.find((nome) => nome === parametros.get("conversas")) ?? null;
-    palco = { retrato: retratoDaCena(parametros.get("cena") ?? CENA_PADRAO), assinantes: new Set(), ouvintes: new Set(), crm: criarCrmDeMentira(fixture), conversas: criarConversasDeMentira(conversas) };
+    const transcricao: EstadoDaTranscricao =
+      parametros.get("transcricao") === "com-chave" ? { fase: "com_chave", final: "7Q2K", adicionadaEm: instante(new Date(Date.now() - 3 * 86_400_000)) } : { fase: "sem_chave" };
+    palco = {
+      retrato: retratoDaCena(parametros.get("cena") ?? CENA_PADRAO),
+      assinantes: new Set(),
+      ouvintes: new Set(),
+      crm: criarCrmDeMentira(fixture),
+      conversas: criarConversasDeMentira(conversas),
+      transcricao,
+    };
     palcos.set(chave, palco);
   }
   return palco;
 }
 
 function estadoDoPalco(palco: Palco): EstadoPainel {
-  return montarEstadoPainel({ id: "painel-dev", versaoNucleo: "0.1.0", criadaEm: instante(new Date()) }, palco.retrato);
+  return montarEstadoPainel({ id: "painel-dev", versaoNucleo: "0.1.0", criadaEm: instante(new Date()) }, palco.retrato, palco.transcricao);
 }
 
 function mudarEmail(palco: Palco, email: EstadoDoEmail): void {
@@ -396,6 +410,20 @@ const servidor = Bun.serve({
       POST: async (req) => {
         const resultado = aplicar(req, emailDev.pular(palcoDoPedido(req).retrato.email, await corpoJson(req)));
         return responder(resultado.ok ? ok(verEmail(resultado.dados)) : resultado);
+      },
+    },
+    "/api/transcricao/chave": {
+      // Confere por 1,5 s, como o serviço de verdade. Chave com "recusada" no meio é recusada; o resto é aceito.
+      POST: async (req) => {
+        const corpo = (await corpoJson(req)) as { chave?: unknown } | undefined;
+        await registrarPedido(req, { chave: "[segredo]" });
+        await Bun.sleep(1500);
+        const chave = typeof corpo?.chave === "string" ? corpo.chave.trim() : "";
+        if (chave === "" || chave.includes("recusada")) return responder(falha("transcricao_chave_recusada"));
+        const palco = palcoDoPedido(req);
+        palco.transcricao = { fase: "com_chave", final: chave.slice(-4), adicionadaEm: instante(new Date()) };
+        for (const avisar of palco.assinantes) avisar();
+        return responder(ok(palco.transcricao));
       },
     },
     "/oauth/crm/iniciar": () =>
