@@ -249,7 +249,7 @@ describe("transcrever um áudio do WhatsApp", () => {
     const audioDe = (id: string) => lida.dados.mensagens.find((mensagem) => mensagem.id === id)?.audio;
     expect(audioDe(ID.audio)).toEqual({ situacao: "transcrita", texto: xai?.botoes.texto, cortado: false, idioma: "pt", duracaoS: 4 });
     expect(audioDe(ID.outro)).toEqual({ situacao: "pode_pedir", comando: `bun secretaria audio transcrever ${CLIENTE} ${ID.outro}` });
-    expect(audioDe(ID.antigo)).toEqual({ situacao: "antigo_demais" });
+    expect(lida.dados.mensagens.some((mensagem) => mensagem.id === ID.antigo)).toBe(false);
     expect(audioDe(ID.texto)).toBeUndefined();
   });
 
