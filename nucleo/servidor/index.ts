@@ -11,6 +11,7 @@ import { criarConectores, type Conectores } from "../conectores";
 import { CONECTORES_UNICOS, diaEm, falha, montarEstadoPainel, saida, type EstadoPainel, type Instalacao } from "../dominio";
 import { criarSupervisor, type Supervisor } from "../processos";
 import { criarRegistro, type Registro } from "../registro";
+import { criarServicoDeTranscricao } from "../transcricao";
 import { anunciarPid, apagarArquivoDoServidor, apagarPid, assumirPid, gravarArquivoDoServidor } from "./arquivo";
 import { criarAplicador } from "./aplicacao";
 import { FONTE_DAS_VERSOES, type FonteDasVersoes } from "../atualizacao";
@@ -171,7 +172,9 @@ export async function iniciarServidor(ambiente: Ambiente, opcoes: OpcoesDoServid
       ...(opcoes.intervaloEntreConexoesDeEmailMs === undefined ? {} : { limites: { intervaloEntreConexoesDeEmailMs: opcoes.intervaloEntreConexoesDeEmailMs } }),
     });
     conectores = ligados;
-    const retrato = (): EstadoPainel => montarEstadoPainel(instalacao, ligados.estado());
+    const transcricao = criarServicoDeTranscricao({ ambiente, banco: aberto, cofre, conectores: ligados, registro, aoMudar: () => publicador?.mudou() });
+    void transcricao.reconciliar();
+    const retrato = (): EstadoPainel => montarEstadoPainel(instalacao, ligados.estado(), transcricao.estado());
     const publicando = criarPublicador(retrato);
     publicador = publicando;
     ligados.assinar(() => publicando.mudou());
@@ -211,6 +214,7 @@ export async function iniciarServidor(ambiente: Ambiente, opcoes: OpcoesDoServid
             proximaTentativaEm: conta.proximaTentativaEm,
           })),
         },
+        transcricao: painelAtual.transcricao.fase === "com_chave" ? { fase: "com_chave", adicionadaEm: painelAtual.transcricao.adicionadaEm } : { fase: "sem_chave" },
         backup,
         atualizacao: atualizacaoNoDiagnostico(aplicador.estado(), descoberta.estado()),
         travas: lerTravas(ambiente.dirRepo),
@@ -227,6 +231,7 @@ export async function iniciarServidor(ambiente: Ambiente, opcoes: OpcoesDoServid
     const parar = (): Promise<void> => {
       parando ??= (async () => {
         registro.info("servidor.parando", {});
+        transcricao.parar();
         await ligados.parar();
         publicando.fechar();
         // Parada educada deixa a última resposta (a do pedido de parada) sair; depois de 2 s, força.
@@ -267,6 +272,7 @@ export async function iniciarServidor(ambiente: Ambiente, opcoes: OpcoesDoServid
       guarda,
       sessoes,
       conectores: ligados,
+      transcricao,
       publicador: publicando,
       painel,
       info,

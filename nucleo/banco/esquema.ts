@@ -563,3 +563,46 @@ export const conferenciaDeVersao = sqliteTable(
   },
   (t) => [check("conferencia_de_versao_unica", sql`${t.id} = 1`), check("conferencia_de_versao_resultado_json", sql`json_valid(${t.resultado})`)],
 );
+
+/**
+ * Uma linha por áudio transcrito, achado pelo canal, pela conversa e pelo id da mensagem. Só se insere: a segunda
+ * gravação do mesmo áudio não muda nada. O texto é o do serviço, inteiro; a quarentena se calcula na leitura.
+ * O áudio em si não fica: o arquivo baixado é apagado depois da transcrição.
+ */
+export const transcricao = sqliteTable(
+  "transcricao",
+  {
+    canal: text("canal", { enum: ["whatsapp"] }).notNull(),
+    /** No WhatsApp, o JID da conversa. */
+    conversa: text("conversa").notNull(),
+    mensagemId: text("mensagem_id").notNull(),
+    texto: text("texto").notNull(),
+    idioma: text("idioma").notNull(),
+    duracaoS: integer("duracao_s").notNull(),
+    modelo: text("modelo").notNull(),
+    transcritaEm: text("transcrita_em").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.canal, t.conversa, t.mensagemId] }),
+    check("transcricao_canal", sql`${t.canal} IN ('whatsapp')`),
+    check("transcricao_conversa", sql`length(${t.conversa}) BETWEEN 1 AND 128`),
+    check("transcricao_mensagem_id", sql`length(${t.mensagemId}) BETWEEN 1 AND 128`),
+    check("transcricao_idioma", sql`length(${t.idioma}) BETWEEN 1 AND 35`),
+    check("transcricao_duracao", sql`${t.duracaoS} >= 0`),
+    check("transcricao_modelo", sql`length(${t.modelo}) BETWEEN 1 AND 100`),
+  ],
+);
+
+/**
+ * Uma linha só, enquanto há chave de transcrição no cofre: os 4 últimos caracteres e quando foi adicionada. Sem a
+ * linha, o recurso está sem chave. A chave mora no cofre, em `transcricao.chave`; aqui não vai segredo.
+ */
+export const chaveDeTranscricao = sqliteTable(
+  "chave_de_transcricao",
+  {
+    id: integer("id").primaryKey(),
+    final: text("final").notNull(),
+    adicionadaEm: text("adicionada_em").notNull(),
+  },
+  (t) => [check("chave_de_transcricao_unica", sql`${t.id} = 1`), check("chave_de_transcricao_final", sql`length(${t.final}) BETWEEN 1 AND 4`)],
+);

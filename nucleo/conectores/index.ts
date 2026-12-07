@@ -46,6 +46,7 @@ import { criarPortao } from "./email/portao";
 import { criarSincronizador, esperaPedidaNaRodada, type AndamentoDaSincronizacao, type OpcoesDaSincronizacao, type ResultadoDaFonte, type Sincronizacao } from "./sincronizacao";
 import { temporizadorPadrao, type Temporizador } from "./motor";
 import { criarCascaWhatsapp, type JanelaDeMensagens, type MensagensLidas, type OpcoesDasConversas } from "./whatsapp/casca";
+import type { MidiaBaixada } from "./whatsapp/wacli";
 
 export { CAMINHO_DE_RETORNO } from "./crm/oauth";
 export { FERRAMENTAS_DE_LEITURA, type ArgumentosDe, type FerramentaDeLeitura, type LeitorDoCrm, type RespostaDe } from "./crm/leitura";
@@ -59,7 +60,7 @@ export type {
   ResultadoDaFonte,
   Sincronizacao,
 } from "./sincronizacao";
-export { LEITURAS_PERMITIDAS } from "./whatsapp/wacli";
+export { LEITURAS_PERMITIDAS, type MidiaBaixada } from "./whatsapp/wacli";
 export { LIMITE_DAS_LEITURAS, type JanelaDeMensagens, type MensagensLidas, type OpcoesDasConversas } from "./whatsapp/casca";
 export type { Temporizador } from "./motor";
 
@@ -168,6 +169,11 @@ export interface Conectores {
   resolverIdentidades(entradas: readonly string[]): Promise<Resultado<readonly ParDeIdentidade[]>>;
   /** Uma mensagem pelo JID da conversa e pelo id. `nao_encontrado` quando o wacli não a tem. O texto vem sem limpeza: só o painel o lê. */
   lerMensagem(conversa: string, id: string): Promise<Resultado<Mensagem>>;
+  /**
+   * Baixa a mídia de uma mensagem para `pasta`, que já existe, por `wacli media download`, com a store gravável: só a
+   * transcrição de áudio pede, nunca o agente. O arquivo é de quem pediu, que o apaga.
+   */
+  baixarMidia(conversa: string, id: string, pasta: string): Promise<Resultado<MidiaBaixada>>;
   /** Para processos, prazos e pedidos de rede. Depois dele nenhum processo filho está vivo. */
   parar(): Promise<void>;
 }
@@ -502,6 +508,7 @@ export function criarConectores(ambiente: Ambiente, banco: BancoAberto, cofre: C
     mensagensEntre: (conversa, janela) => seguro("whatsapp.mensagens_entre", () => whatsapp.mensagensEntre(conversa, janela)),
     resolverIdentidades: (entradas) => seguro("whatsapp.identidades", () => whatsapp.identidades(entradas)),
     lerMensagem: (conversa, id) => seguro("whatsapp.mensagem", () => whatsapp.mensagem(conversa, id)),
+    baixarMidia: (conversa, id, pasta) => seguro("whatsapp.baixar_midia", () => whatsapp.baixarMidia(conversa, id, pasta)),
     parar() {
       parando ??= (async () => {
         for (const motor of motores()) motor.encerrar();

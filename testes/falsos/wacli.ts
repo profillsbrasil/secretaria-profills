@@ -109,6 +109,22 @@ export interface LeiturasDoWacliFalso {
   readonly identidades?: readonly IdentidadeDoWacli[];
   /** O `data` do envelope, no lugar da resposta calculada, para testar formato quebrado. A chave é o comando, como `chats list`. */
   readonly respostaCrua?: Readonly<Record<string, unknown>>;
+  /** O que `media download` entrega, pelo id da mensagem. Mensagem sem entrada aqui responde que a mídia não veio. */
+  readonly midias?: Readonly<Record<string, MidiaDoWacliFalso>>;
+}
+
+/** A mídia de uma mensagem no WhatsApp falso. */
+export interface MidiaDoWacliFalso {
+  /** O conteúdo do arquivo gravado. Sem ele, um OGG de mentira. */
+  readonly conteudo?: string;
+  /** O `bytes` da resposta, quando o teste quer um arquivo maior do que o gravado. */
+  readonly bytes?: number;
+  /** `media_type`. Sem ele, `audio`. */
+  readonly tipo?: string;
+  /** Falha com este texto de erro, como o wacli quando o WhatsApp não entrega mais a mídia. */
+  readonly erro?: string;
+  /** Espera antes de responder, para o teste pedir o mesmo áudio duas vezes ao mesmo tempo. */
+  readonly pausaMs?: number;
 }
 
 export function chatDoWacli(parcial: Partial<ChatDoWacli> & Pick<ChatDoWacli, "jid">): ChatDoWacli {
@@ -436,6 +452,24 @@ async function principal(argv: readonly string[]): Promise<number> {
     return codigo;
   }
   if (primeiro === "send") return falhar(globais.somenteLeitura ? escreve : "o wacli falso não envia");
+  if (primeiro === "media" && segundo === "download") {
+    // Como o wacli real: baixar grava na store, então não roda em modo só leitura. Não pega o lock do espelho.
+    if (globais.somenteLeitura) return falhar(escreve);
+    const { valores } = lerFlags(comando.slice(2));
+    const conversa = valores.get("chat") ?? "";
+    const id = valores.get("id") ?? "";
+    const saida = valores.get("output") ?? "";
+    const leituras = roteiro.leituras ?? {};
+    if (!(leituras.mensagens ?? []).some((m) => m.ChatJID === conversa && m.MsgID === id)) return falhar("sql: no rows in result set");
+    const midia = leituras.midias?.[id];
+    if (midia?.pausaMs !== undefined) await new Promise((resolver) => setTimeout(resolver, midia.pausaMs));
+    if (midia === undefined || midia.erro !== undefined) return falhar(midia?.erro ?? "media download failed: 404 Not Found");
+    if (saida === "" || !existsSync(saida)) return falhar("output directory does not exist");
+    const arquivo = join(saida, `${id}.ogg`);
+    const conteudo = midia.conteudo ?? "OggS-falso";
+    writeFileSync(arquivo, conteudo);
+    return responder({ path: arquivo, bytes: midia.bytes ?? Buffer.byteLength(conteudo), media_type: midia.tipo ?? "audio", mime_type: "audio/ogg; codecs=opus", chat_jid: conversa, msg_id: id });
+  }
   const leitura = `${primeiro} ${segundo}`;
   if (LEITURAS.includes(leitura)) {
     const resposta = lerDoRoteiro(leitura, comando.slice(2), roteiro.leituras ?? {});

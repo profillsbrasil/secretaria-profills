@@ -1,4 +1,5 @@
 import type { Segredo } from "../cofre";
+import type { EstadoDaTranscricao, EstadoDaTranscricaoDoAgente } from "./transcricao";
 
 declare const marca: unique symbol;
 type Marca<T, N extends string> = T & { readonly [marca]: N };
@@ -438,6 +439,8 @@ export interface EstadoPainel {
   readonly instalacao: Instalacao;
   readonly conectores: VisaoDosConectores<RetratoDosConectores>;
   readonly email: VisaoDoEmail;
+  /** A transcrição de áudio, opcional: com ou sem a chave. O painel mostra os 4 últimos caracteres dela. */
+  readonly transcricao: EstadoDaTranscricao;
   /** Pronto com o WhatsApp e o CRM de pé. O e-mail é opcional e não conta. Derivado, nunca gravado. */
   readonly onboardingCompleto: boolean;
 }
@@ -456,6 +459,8 @@ export interface EstadoAgente {
     readonly crm: EstadoCrm;
   }>;
   readonly email: VisaoDoEmail;
+  /** Só a fase: o agente não vê nada da chave. */
+  readonly transcricao: EstadoDaTranscricaoDoAgente;
   readonly onboardingCompleto: boolean;
 }
 
@@ -472,7 +477,7 @@ export function verEmail(email: EstadoDoEmail): VisaoDoEmail {
   return { pulado: email.pulado, contas: email.contas.map((conta) => ({ ...conta, acoes: acoesPossiveis(conta.estado) })) };
 }
 
-export function montarEstadoPainel(instalacao: Instalacao, estados: RetratoDosConectores): EstadoPainel {
+export function montarEstadoPainel(instalacao: Instalacao, estados: RetratoDosConectores, transcricao: EstadoDaTranscricao = { fase: "sem_chave" }): EstadoPainel {
   return {
     instalacao,
     conectores: {
@@ -480,6 +485,7 @@ export function montarEstadoPainel(instalacao: Instalacao, estados: RetratoDosCo
       crm: { estado: estados.crm, acoes: acoesPossiveis(estados.crm) },
     },
     email: verEmail(estados.email),
+    transcricao,
     onboardingCompleto: onboardingCompleto(estados.whatsapp, estados.crm),
   };
 }
@@ -507,5 +513,6 @@ export function verComoAgente(painel: EstadoPainel): EstadoAgente {
     ...painel,
     conectores: { whatsapp: { estado, acoes: whatsapp.acoes }, crm: { estado: comDetalheCitado(crm.estado), acoes: crm.acoes } },
     email: { ...painel.email, contas: painel.email.contas.map(verContaComoAgente) },
+    transcricao: { fase: painel.transcricao.fase },
   };
 }

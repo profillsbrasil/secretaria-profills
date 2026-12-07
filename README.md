@@ -62,6 +62,7 @@ Os dados (banco, conexões, senhas) ficam na pasta de dados do sistema, fora des
 | WhatsApp | lê o QR com o celular do trabalho e confirma que o número é o dele |
 | CRM | entra com o login do CRM na aba que abre |
 | E-mail, opcional | adiciona até 5 contas, cada uma com um nome curto (o campo "Como chamar esta conta", como "Profills" ou "Pessoal"), o provedor, o endereço, a senha e quantos dias ler (30, 60 ou 90), ou pula por enquanto |
+| Transcrição de áudio, opcional, em Recursos | cola a chave de transcrição que o administrador do time entrega, uma vez; Trocar chave troca por outra |
 
 A Secretária fica pronta para o dia com o WhatsApp e o CRM. O e-mail é opcional: o agente oferece uma vez, e o vendedor adiciona, conecta, desconecta e remove cada conta no cartão E-mail, em Conexões. Quem não quer e-mail por enquanto escolhe "Pular por enquanto" e conecta depois.
 
@@ -86,6 +87,8 @@ No painel, o Meu dia mostra um bloco por vez, escolhido na lateral: Fazer hoje, 
 Para registrar um atendimento, marcar um compromisso ou cadastrar um contato no CRM, o vendedor pede ao agente. O agente redige, e o cartão aparece na Fila de aprovação, no painel. O vendedor lê o texto inteiro, edita se quiser e aprova. Só então a Secretária grava no CRM, e grava exatamente o que ele aprovou. Se o CRM não confirmar a gravação, o cartão pede para o vendedor conferir no CRM antes de decidir. Enquanto o CRM não liberar o aplicativo da Secretária, nada é gravado: a Secretária recusa o OK e o cartão fica como estava.
 
 O vendedor também pode pedir ao agente para revisar as conversas do WhatsApp de um período, como "revisa de ontem para cá". O agente lê só as mensagens que ainda não revisou e propõe, como cartões na Fila de aprovação, os atendimentos que faltam no CRM. A Secretária guarda o que já foi revisado: pedir de novo não relê nem repete sugestão, e o que o vendedor descartou não volta. O cartão mostra de qual conversa saiu, com o botão Ver conversa, que abre as mensagens desse trecho, inclusive as que a Secretária escondeu do agente.
+
+Com a chave de transcrição, o agente transforma em texto os áudios do WhatsApp que importam para o atendimento, como os de um trecho que ele revisa. A transcrição é a pedido e fica guardada no banco: o mesmo áudio não é baixado nem transcrito de novo, e o arquivo de áudio é apagado depois. O áudio vai ao serviço de transcrição da xAI, fora da máquina. A chave entra só no painel, nunca no chat com o agente.
 
 Para saber o que fez, o vendedor pede "me mostra o relatório da semana" (no Claude Code, `/relatorio`; no Codex, `$relatorio`), ou o relatório de um período, como "de 1 a 31 de outubro". O agente conta, em frases curtas, os atendimentos que ele registrou no CRM e as tarefas que concluiu na Secretária. Sem datas, é a semana, de segunda a hoje. O relatório lê o CRM na hora, não guarda nada, e sem o CRM conectado traz só as tarefas.
 

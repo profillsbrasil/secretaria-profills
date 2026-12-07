@@ -61,6 +61,11 @@ import {
   lerJid,
   lerMotivo,
   leituraParaOAgente,
+  mensagensDaLeitura,
+  audioNaLeitura,
+  chaveDoAudio,
+  transcricaoDoAgente,
+  transcricaoDoPainel,
   ERROS,
   linhasDoPedido,
   mensagemParaOPainel,
@@ -130,6 +135,7 @@ import {
   type Tarefa,
   type TarefaComNotas,
 } from "../tarefas";
+import type { ServicoDeTranscricao } from "../transcricao";
 import type { Aplicador } from "./aplicacao";
 import { montarRotasDeAtualizacao, type AtualizacaoNoDiagnostico, type Descoberta } from "./atualizacao";
 import { blocoAprovar, montarRotasDeEscritas } from "./escritas";
@@ -161,6 +167,8 @@ export interface Diagnostico {
   readonly processos: readonly number[];
   readonly conectores: { readonly [C in IdConectorUnico]: { readonly fase: string; readonly acoes: readonly Acao[] } };
   readonly email: { readonly pulado: boolean; readonly contas: readonly ContaNoDiagnostico[] };
+  /** A transcrição de áudio: a fase e quando a chave foi adicionada. Nada da chave. */
+  readonly transcricao: { readonly fase: "sem_chave" } | { readonly fase: "com_chave"; readonly adicionadaEm: Instante };
   readonly backup: EstadoDoBackup;
   readonly atualizacao: AtualizacaoNoDiagnostico;
   /** As regras do `.claude/settings.json` do repo que mandam o agente pelo cartão. Guarda, não fronteira. */
@@ -199,6 +207,7 @@ export interface DependenciasDasRotas {
   readonly guarda: ContextoDaGuarda;
   readonly sessoes: Sessoes;
   readonly conectores: Conectores;
+  readonly transcricao: ServicoDeTranscricao;
   readonly publicador: Publicador;
   readonly painel: ReadonlyMap<string, ArquivoDoPainel>;
   readonly info: Info;
@@ -490,6 +499,12 @@ const INSTANTE_DO_TRECHO = z.iso
 const consultaDaConversa = z
   .object({ conversa: consultaDaQuarentena.shape.conversa, de: INSTANTE_DO_TRECHO, ate: INSTANTE_DO_TRECHO })
   .refine(({ de, ate }) => (de === null ? ate === null : ate !== null && Date.parse(de) <= Date.parse(ate)));
+
+const corpoDoAudio = z.strictObject({ conversa: consultaDaQuarentena.shape.conversa, id: consultaDaQuarentena.shape.id });
+/** A chave chega em texto só na viagem do painel: vira `Segredo` aqui e nunca volta. */
+const corpoDaChave = z.strictObject({ chave: z.string().trim().min(8).max(512).regex(/^[\x21-\x7e]+$/) });
+const SO_O_VENDEDOR_SALVA_A_CHAVE =
+  "A chave de transcrição entra só no painel, pelo vendedor, em Conexões, em Recursos. Nunca peça nem receba a chave no chat.";
 
 const SO_O_VENDEDOR_ABRE_A_CONVERSA =
   "A conversa inteira, com as mensagens em quarentena, só o vendedor abre, no painel. Para ler o WhatsApp, use `bun secretaria wa`.";
@@ -1127,7 +1142,38 @@ export function montarRotas(deps: DependenciasDasRotas): readonly Rota[] {
         const lido = corpoDaLeitura.safeParse(corpo.valor);
         if (!lido.success) return respostaJson(falha("entrada_invalida", 'Mande {"args":["chats","list"]}.'), chamador);
         const leitura = await conectores.lerWhatsapp(lido.data.args);
-        return respostaJson(leitura.ok ? ok(leituraParaOAgente(leitura.dados)) : leitura, chamador);
+        if (!leitura.ok) return respostaJson(leitura, chamador);
+        // A mensagem de áudio leva a transcrição guardada, para o agente não gastar outra chamada.
+        const guardadas = deps.transcricao.guardadas(mensagensDaLeitura(leitura.dados).filter((mensagem) => mensagem.midia === "audio"));
+        const agora = deps.agora();
+        return respostaJson(ok(leituraParaOAgente(leitura.dados, (mensagem) => audioNaLeitura(mensagem, guardadas.get(chaveDoAudio(mensagem.conversa, mensagem.id)), agora))), chamador);
+      },
+    },
+    {
+      metodo: "POST",
+      caminho: "/api/whatsapp/audio/transcrever",
+      quem: ["painel", "agente"],
+      async tratar({ req, chamador }) {
+        const corpo = await lerCorpo(req);
+        if (!corpo.ok) return respostaJson(falha(corpo.codigo), chamador);
+        const lido = corpoDoAudio.safeParse(corpo.valor);
+        if (!lido.success) return respostaJson(falha("entrada_invalida", 'Mande {"conversa":"<jid da conversa>","id":"<id da mensagem de áudio>"}.'), chamador);
+        const feita = await deps.transcricao.transcrever(lido.data.conversa, lido.data.id);
+        if (!feita.ok) return respostaJson(feita, chamador);
+        return respostaJson(ok(chamador === "agente" ? transcricaoDoAgente(feita.dados) : transcricaoDoPainel(feita.dados)), chamador);
+      },
+    },
+    {
+      metodo: "POST",
+      caminho: "/api/transcricao/chave",
+      quem: ["painel", "agente"],
+      async tratar({ req, chamador }) {
+        if (chamador !== "painel") return respostaJson(falha("so_no_painel", SO_O_VENDEDOR_SALVA_A_CHAVE), chamador);
+        const corpo = await lerCorpo(req);
+        if (!corpo.ok) return respostaJson(falha(corpo.codigo), chamador);
+        const lido = corpoDaChave.safeParse(corpo.valor);
+        if (!lido.success) return respostaJson(falha("transcricao_chave_recusada", "A chave veio vazia, curta demais ou com espaço no meio."), chamador);
+        return respostaJson(await deps.transcricao.salvarChave(Segredo.de(lido.data.chave)), chamador);
       },
     },
     {

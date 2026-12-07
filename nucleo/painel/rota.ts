@@ -7,6 +7,9 @@ import { lerListaDoDia, type ListaDoDia } from "./meu-dia";
  */
 export type GavetaDoEmail = { readonly tipo: "conta"; readonly id: IdContaEmail } | { readonly tipo: "nova"; readonly provedor: ProvedorEmail | null };
 
+/** As gavetas de Conexões: as do e-mail e a da chave de transcrição, em Recursos. */
+export type GavetaDeConexoes = GavetaDoEmail | { readonly tipo: "transcricao" };
+
 /**
  * As telas do painel. `tarefa` é a tela Tarefas com a gaveta de uma aberta; `nova`, com o formulário aberto.
  * No Meu dia, `lista` é o bloco escolhido ou os ignorados, que abrem na gaveta por cima do bloco; sem ela, a tela escolhe e grava no hash.
@@ -16,7 +19,7 @@ export type Rota =
   | { readonly tela: "tarefas" }
   | { readonly tela: "nova" }
   | { readonly tela: "tarefa"; readonly id: string }
-  | { readonly tela: "conexoes"; readonly gaveta?: GavetaDoEmail };
+  | { readonly tela: "conexoes"; readonly gaveta?: GavetaDeConexoes };
 
 export type Secao = "meu-dia" | "tarefas" | "conexoes";
 
@@ -34,6 +37,7 @@ export function hashDaRota(rota: Rota): string {
     case "conexoes": {
       const gaveta = rota.gaveta;
       if (gaveta === undefined) return "#/conexoes";
+      if (gaveta.tipo === "transcricao") return "#/conexoes/transcricao";
       if (gaveta.tipo === "conta") return `#/conexoes/email/${gaveta.id}`;
       return gaveta.provedor === null ? "#/conexoes/email/nova" : `#/conexoes/email/nova/${gaveta.provedor}`;
     }
@@ -68,6 +72,7 @@ export function lerRota(hash: string): Rota | null {
 function lerConexoes(partes: readonly string[]): Rota | null {
   const [email, alvo, provedor, ...resto] = partes;
   if (email === undefined) return { tela: "conexoes" };
+  if (email === "transcricao") return alvo === undefined ? { tela: "conexoes", gaveta: { tipo: "transcricao" } } : null;
   if (email !== "email" || alvo === undefined || resto.length > 0) return null;
   if (alvo === "nova") {
     if (provedor === undefined) return { tela: "conexoes", gaveta: { tipo: "nova", provedor: null } };

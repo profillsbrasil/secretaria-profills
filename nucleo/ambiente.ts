@@ -25,11 +25,14 @@ export interface Ambiente {
   readonly crmClientId: URL | null;
   /** CA extra em PEM para o IMAP falso com TLS. Não existe opção de desligar a verificação. */
   readonly caExtra: string | null;
+  /** Raiz da API do serviço de transcrição de áudio (xAI). O teste aponta para um falso. */
+  readonly xai: URL;
   readonly agora: () => Instante;
 }
 
 export const PORTA_PADRAO = 47115;
 export const CRM_RECURSO_PADRAO = "https://mcp.profills.com/mcp";
+export const XAI_PADRAO = "https://api.x.ai";
 /**
  * A URL do CIMD, que é o `client_id` e tem de ser igual ao `client_id` de `cliente-oauth.json`.
  * Enquanto o CRM não publicar o documento nem aceitar o endereço, o login cai em `crm_app_nao_liberado`.
@@ -53,6 +56,8 @@ export function caminhosDosDados(ambiente: Pick<Ambiente, "dirDados" | "platafor
     /** Pid do servidor desde antes de abrir o banco. É a saída de quem travou antes do `servidor.json`. */
     pid: em("servidor.pid"),
     ambiente: em("ambiente.json"),
+    /** Onde o áudio baixado espera a transcrição. Cada pedido usa uma subpasta, apagada no fim, também na falha. */
+    audios: em("audios"),
   } as const;
 }
 
@@ -151,6 +156,7 @@ const arquivoDeAmbiente = z
     crmClientId: urlSegura,
     /** Caminho de um arquivo PEM. */
     caExtra: z.string().min(1),
+    xai: urlSegura,
   })
   .partial()
   .strict();
@@ -223,6 +229,7 @@ export function resolverAmbiente(
     crmRecurso: extra.crmRecurso ?? new URL(CRM_RECURSO_PADRAO),
     crmClientId: extra.crmClientId ?? clientIdPadrao,
     caExtra: extra.caExtra === undefined ? null : readFileSync(extra.caExtra, "utf8"),
+    xai: extra.xai ?? new URL(XAI_PADRAO),
     agora: () => instante(new Date()),
   };
 }

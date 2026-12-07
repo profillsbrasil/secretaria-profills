@@ -9,6 +9,7 @@
  * | POST   | /api/email/contas           | `CorpoDeAdicionarEmail`             | `Saida<VisaoDaContaEmail>`                 |
  * | POST   | /api/email/contas/:id/:acao | `CorpoDaAcaoDoEmail[acao]` ou nenhum | `Saida<VisaoDaContaEmail>`; `remover` dá `Saida<{ removida }>` |
  * | POST   | /api/email/pular            | `{ pulado: boolean }`               | `Saida<VisaoDoEmail>`                      |
+ * | POST   | /api/transcricao/chave      | `{ chave }`                         | `Saida<EstadoDaTranscricao>`, depois de o serviço aceitar a chave |
  * | GET    | /api/meu-dia                |                                     | `Saida<MeuDiaDoPainel>`, com `todos_os_ignorados` e `email_lido_em_por_conta` |
  * | GET    | /api/tarefas?estado=        |                                     | `Saida<{ tarefas: Tarefa[] }>`             |
  * | POST   | /api/tarefas                | `CorpoDeCriar`                      | `Saida<RespostaDaTarefa>`                  |
@@ -49,6 +50,7 @@ import {
   type Acao,
   type ConfigEmail,
   type DecisaoAutomatica,
+  type EstadoDaTranscricao,
   type EntradaConectar,
   type ErroOperacao,
   type EstadoPorConector,
@@ -283,6 +285,16 @@ export function criarApiDoEmail(buscar: Buscar = (url, init) => fetch(url, init)
     agir: (id, pedido) => pedir(buscar, rotaDaContaEmail(id, pedido.acao), pedido.corpo, "POST"),
     pular: (pulado) => pedir(buscar, "/api/email/pular", { pulado }),
   };
+}
+
+/** A chave de transcrição. A resposta chega só depois de o serviço conferir a chave; o estado novo também vem pelo SSE. */
+export interface ApiDaTranscricao {
+  /** Adiciona ou troca a chave. A chave viaja em texto só neste pedido: o servidor a guarda no cofre e nunca a devolve. */
+  salvarChave(chave: string): Promise<Resposta<EstadoDaTranscricao>>;
+}
+
+export function criarApiDaTranscricao(buscar: Buscar = (url, init) => fetch(url, init)): ApiDaTranscricao {
+  return { salvarChave: (chave) => pedir(buscar, "/api/transcricao/chave", { chave }) };
 }
 
 export function criarApiDeTarefas(buscar: Buscar = (url, init) => fetch(url, init)): ApiDeTarefas {

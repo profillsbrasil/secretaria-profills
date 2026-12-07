@@ -60,6 +60,8 @@ const PRAZO_DA_REVISAO_MS = 150_000;
 const INTERVALO_DA_SONDA_MS = 100;
 /** A leitura de um corpo abre uma conexão IMAP, e o servidor espera até 45 s por ela. */
 const PRAZO_DA_LEITURA_DE_EMAIL_MS = 60_000;
+/** O servidor baixa o áudio em até 2 min e espera o serviço de transcrição por até 3 min. */
+const PRAZO_DA_TRANSCRICAO_MS = 330_000;
 
 export interface ContextoDoCli {
   /** Resolvido só quando o comando precisa; `ambiente.json` inválido vira erro do comando. */
@@ -134,8 +136,17 @@ function contasDoEstado(email: VisaoDoEmail) {
   return { pulado: email.pulado, contas: email.contas.map((conta) => ({ ...conta, endereco: conta.config.endereco, fase: conta.estado.fase })) };
 }
 
+const LINHA_DA_TRANSCRICAO: { readonly [F in EstadoAgente["transcricao"]["fase"]]: string } = {
+  sem_chave: "Transcrição de áudio: sem_chave. É opcional: o vendedor adiciona a chave no painel, em Conexões, em Recursos.",
+  com_chave: "Transcrição de áudio: com_chave. Use `audio transcrever <JID> <id>` nos áudios do WhatsApp.",
+};
+
 function descreverEstado(estado: EstadoAgente): string {
-  const linhas = [...CONECTORES_UNICOS.map((id) => linhaDoConector(id, estado.conectores[id])), ...linhasDoEmail(contasDoEstado(estado.email))];
+  const linhas = [
+    ...CONECTORES_UNICOS.map((id) => linhaDoConector(id, estado.conectores[id])),
+    ...linhasDoEmail(contasDoEstado(estado.email)),
+    LINHA_DA_TRANSCRICAO[estado.transcricao.fase],
+  ];
   if (estado.onboardingCompleto) linhas.push("WhatsApp e CRM prontos: o Meu dia já serve.");
   return linhas.join("\n");
 }
@@ -1293,7 +1304,7 @@ export const COMANDOS: readonly Comando[] = [
   definir<null, Diagnostico | DiagnosticoSemServidor>({
     nome: "diagnostico",
     uso: "diagnostico",
-    resumo: "Mostra instalação, sistema, cofre, wacli, processos, conectores, contas de e-mail com rótulo e as travas do agente no CRM, sem segredo. Sem servidor, mostra só versão, sistema e wacli, com `servidor: null`.",
+    resumo: "Mostra instalação, sistema, cofre, wacli, processos, conectores, contas de e-mail com rótulo, a fase da transcrição de áudio e as travas do agente no CRM, sem segredo. Sem servidor, mostra só versão, sistema e wacli, com `servidor: null`.",
     semServidor: true,
     interpretar: semArgumentos("diagnostico"),
     async executar(_args, ctx) {
@@ -1324,6 +1335,7 @@ export const COMANDOS: readonly Comando[] = [
         `Processos filhos: ${d.processos.length === 0 ? "nenhum" : d.processos.join(", ")}.`,
         ...CONECTORES_UNICOS.map((id) => linhaDoConector(id, { estado: { fase: d.conectores[id].fase }, acoes: d.conectores[id].acoes })),
         ...linhasDoEmail(d.email),
+        LINHA_DA_TRANSCRICAO[d.transcricao.fase],
         d.backup.aviso ?? `Backup do dia: ${d.backup.arquivo ?? "nenhum ainda"}.`,
         linhaDaAtualizacao(d.atualizacao),
         ...linhasDasTravas(d.travas),
@@ -1460,6 +1472,23 @@ export const COMANDOS: readonly Comando[] = [
       return servidor.pedir("POST", "/api/ignorados", { ...alvo, motivo: pedido.motivo });
     },
     descrever: descreverIgnorar,
+  }),
+  definir<{ conversa: string; id: string }, unknown>({
+    nome: "audio",
+    uso: "audio transcrever <JID> <id da mensagem>",
+    resumo:
+      "Transcreve um áudio do WhatsApp e guarda o texto: o mesmo áudio volta na hora, sem baixar de novo. Precisa da chave de transcrição, que o vendedor adiciona no painel. Transcrição que parece falar com um assistente vem em quarentena, só com o id e o aviso.",
+    semServidor: false,
+    interpretar(args) {
+      const [sub, conversa, id, ...resto] = args.posicionais;
+      if (sub !== "transcrever" || conversa === undefined || id === undefined || resto.length > 0) return errado("Use `audio transcrever <JID da conversa> <id da mensagem>`, com o id de `wa messages list --chat <JID>`.");
+      if (lerJid(conversa) === null || lerIdDeMensagem(id) === null) return errado("Confira o JID da conversa e o id da mensagem, como vêm em `wa messages list`.");
+      return certo({ conversa, id });
+    },
+    executar: async (pedido, _ctx, servidor) =>
+      servidor === null ? falha("servidor_fora_do_ar") : servidor.pedir("POST", "/api/whatsapp/audio/transcrever", pedido, PRAZO_DA_TRANSCRICAO_MS),
+    // A transcrição é dado para o agente, como a leitura do `wa`: sai como o servidor a mandou.
+    descrever: (dados) => JSON.stringify(dados, null, 2),
   }),
   definir<{ args: readonly string[] }, unknown>({
     nome: "wa",

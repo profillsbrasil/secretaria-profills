@@ -136,7 +136,7 @@ describe("migrações 0019 e 0020", () => {
       `INSERT INTO escrita_crm (id, tool, payload, hash, sinais, estado, versao, criada_em, atualizada_em, ordem) VALUES ('velho', 'criar_compromisso', '{"inicio":"2026-11-16 09:00","titulo":"Visita"}', '${"a".repeat(64)}', '{}', 'rascunho', 1, '${T0}', '${T0}', 1)`,
     );
 
-    expect(migrar(banco.sqlite, { ...comum, pasta: PASTA_DO_NUCLEO }).aplicadas).toEqual(["0019_revisao_de_conversa", "0020_revisao_so_insercao"]);
+    expect(migrar(banco.sqlite, { ...comum, pasta: PASTA_DO_NUCLEO }).aplicadas).toEqual(["0019_revisao_de_conversa", "0020_revisao_so_insercao", "0021_transcricao_de_audio"]);
     expect(lerCartao(banco, "velho")).toMatchObject({ id: "velho", estado: "rascunho", origem: null });
     expect(listarRevisoes(banco, "whatsapp")).toEqual([]);
     const gatilhos = (banco.sqlite.query("SELECT name FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'revisao_%'").all() as { name: string }[]).map((t) => t.name).sort();

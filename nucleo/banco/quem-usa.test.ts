@@ -38,7 +38,7 @@ describe("nome de quem usa no banco", () => {
     migrar(banco.sqlite, { ...comum, pasta: antigas });
     banco.sqlite.run(`INSERT INTO instalacao (id, id_instalacao, criada_em) VALUES (1, 'base-antiga', '${T0}')`);
 
-    expect(migrar(banco.sqlite, { ...comum, pasta: PASTA_DO_NUCLEO }).aplicadas).toEqual(["0013_nome_de_quem_usa", "0014_conferencia_de_versao", "0015_conversa_da_tarefa", "0016_conversa_da_tarefa_fixa", "0017_espera_do_servidor_de_email", "0018_servidor_do_email_da_profills", "0019_revisao_de_conversa", "0020_revisao_so_insercao"]);
+    expect(migrar(banco.sqlite, { ...comum, pasta: PASTA_DO_NUCLEO }).aplicadas).toEqual(["0013_nome_de_quem_usa", "0014_conferencia_de_versao", "0015_conversa_da_tarefa", "0016_conversa_da_tarefa_fixa", "0017_espera_do_servidor_de_email", "0018_servidor_do_email_da_profills", "0019_revisao_de_conversa", "0020_revisao_so_insercao", "0021_transcricao_de_audio"]);
     expect(garantirInstalacao(banco, T1).id).toBe("base-antiga");
     expect(lerNomesGuardados(banco)).toEqual({ digitado: null, perguntadoEm: null, doCrm: null, doCrmLidoEm: null });
   });

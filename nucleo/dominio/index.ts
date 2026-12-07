@@ -22,3 +22,4 @@ export * from "./relatorio";
 export * from "./sincronizacao-automatica";
 export * from "./quem-usa";
 export * from "./trecho";
+export * from "./transcricao";

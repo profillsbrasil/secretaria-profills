@@ -10,6 +10,7 @@ import {
   type TipoDeConversa,
 } from "./whatsapp-leitura";
 import { textoExterno, type Instante, type Telefone, type TextoExterno } from "./tipos";
+import type { AudioNaLeitura } from "./transcricao";
 
 /**
  * O WhatsApp como o agente o recebe. O texto de cliente chega saneado, e a mensagem que acende
@@ -54,6 +55,8 @@ export interface MensagemLimpa {
   readonly remetente: string | null;
   readonly nomeDoRemetente: TextoExterno | null;
   readonly nomeEmQuarentena: boolean;
+  /** Só na mensagem de áudio: a transcrição guardada, ou o que fazer para tê-la. */
+  readonly audio?: AudioNaLeitura;
 }
 
 export type MensagemDoAgente = MensagemLimpa | MensagemEmQuarentena;
@@ -116,7 +119,10 @@ export function limitarTexto(texto: string): { readonly texto: string; readonly 
 
 const comoTexto = (texto: TextoDeMensagem | null) => (texto === null ? { texto: null, cortado: false } : limitarTexto(texto));
 
-export function mensagemParaOAgente(mensagem: Mensagem): MensagemDoAgente {
+/** O que a leitura sabe de cada áudio. Sem ele, a mensagem de áudio sai sem o campo `audio`. */
+export type AudioDaLeitura = (mensagem: Mensagem) => AudioNaLeitura | null;
+
+export function mensagemParaOAgente(mensagem: Mensagem, audioDe?: AudioDaLeitura): MensagemDoAgente {
   const { id, conversa, daConta, em, especie } = mensagem;
   if (mensagem.sinais.length > 0) return { id, conversa, daConta, em, especie, quarentena: { sinais: mensagem.sinais, aviso: AVISO_DA_QUARENTENA } };
   const texto = comoTexto(mensagem.texto);
@@ -137,7 +143,14 @@ export function mensagemParaOAgente(mensagem: Mensagem): MensagemDoAgente {
     remetente: mensagem.remetente,
     nomeDoRemetente: nomeEmQuarentena ? null : mensagem.nomeDoRemetente,
     nomeEmQuarentena,
+    ...comAudio(mensagem, audioDe),
   };
+}
+
+function comAudio(mensagem: Mensagem, audioDe: AudioDaLeitura | undefined): { readonly audio?: AudioNaLeitura } {
+  if (audioDe === undefined || mensagem.especie !== "midia" || mensagem.midia !== "audio") return {};
+  const audio = audioDe(mensagem);
+  return audio === null ? {} : { audio };
 }
 
 export function conversaParaOAgente(conversa: Conversa): ConversaDoAgente {
@@ -158,12 +171,22 @@ export function contatoParaOAgente(contato: Contato): ContatoDoAgente {
   return { jid: contato.jid, telefone: contato.telefone, nome: emQuarentena ? null : contato.nome, nomeEmQuarentena: emQuarentena };
 }
 
-function contextoParaOAgente(contexto: ContextoDaBusca): ContextoDaBuscaDoAgente {
-  return { conversa: contexto.conversa, id: contexto.id, mensagens: contexto.mensagens.map(mensagemParaOAgente) };
+function contextoParaOAgente(contexto: ContextoDaBusca, audioDe: AudioDaLeitura | undefined): ContextoDaBuscaDoAgente {
+  return { conversa: contexto.conversa, id: contexto.id, mensagens: contexto.mensagens.map((mensagem) => mensagemParaOAgente(mensagem, audioDe)) };
 }
 
-/** A leitura tipada como o agente a recebe (`RespostaDaLeituraDoAgente`). `doctor` sai como o wacli o escreveu: não tem texto de cliente. */
-export function leituraParaOAgente(leitura: LeituraDeWhatsapp): unknown {
+/** As mensagens de uma leitura, inclusive as do contexto da busca: quem guarda transcrições procura por elas. */
+export function mensagensDaLeitura(leitura: LeituraDeWhatsapp): readonly Mensagem[] {
+  if (leitura.tipo === "mensagens") return leitura.mensagens;
+  if (leitura.tipo === "busca") return [...leitura.mensagens, ...leitura.contexto.flatMap((bloco) => bloco.mensagens)];
+  return [];
+}
+
+/**
+ * A leitura tipada como o agente a recebe (`RespostaDaLeituraDoAgente`). `doctor` sai como o wacli o escreveu: não tem texto de cliente.
+ * `audioDe` diz, de cada mensagem de áudio, a transcrição guardada ou como pedi-la.
+ */
+export function leituraParaOAgente(leitura: LeituraDeWhatsapp, audioDe?: AudioDaLeitura): unknown {
   if (leitura.tipo === "diagnostico") return leitura.dados;
   const ilegiveis = leitura.ilegiveis ?? 0;
   const cabecalho: CabecalhoDaLeitura = { aviso: AVISO_DA_LEITURA, ilegiveis, ...(ilegiveis > 0 ? { avisoDosIlegiveis: AVISO_DOS_ILEGIVEIS } : {}) };
@@ -173,15 +196,15 @@ export function leituraParaOAgente(leitura: LeituraDeWhatsapp): unknown {
     case "mensagens":
       return {
         ...cabecalho,
-        mensagens: leitura.mensagens.map(mensagemParaOAgente),
+        mensagens: leitura.mensagens.map((mensagem) => mensagemParaOAgente(mensagem, audioDe)),
         temMais: leitura.pagina.temMais,
         cursor: leitura.pagina.cursor,
       } satisfies RespostaDaLeituraDoAgente;
     case "busca":
       return {
         ...cabecalho,
-        mensagens: leitura.mensagens.map(mensagemParaOAgente),
-        contexto: leitura.contexto.map(contextoParaOAgente),
+        mensagens: leitura.mensagens.map((mensagem) => mensagemParaOAgente(mensagem, audioDe)),
+        contexto: leitura.contexto.map((bloco) => contextoParaOAgente(bloco, audioDe)),
         temMais: leitura.pagina.temMais,
         cursor: leitura.pagina.cursor,
       } satisfies RespostaDaLeituraDoAgente;
