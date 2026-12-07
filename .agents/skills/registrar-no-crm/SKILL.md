@@ -25,6 +25,7 @@ Na primeira resposta ao pedido, diga como funciona, junto com o que falta saber:
    - Sem achar, siga "Cliente que você não acha", abaixo.
 4. Se o vendedor citou uma pessoa ("o comprador", "a Ana"), procure em `contatos` de `ver_cliente`. Com um contato, use o `id` dele em `contato_id`. Com nenhum ou com dois ou mais, pergunte.
 5. Escreva só o que o vendedor disse. Não acrescente fato, prazo nem valor.
+6. Se o atendimento veio de uma conversa do WhatsApp com áudio, transcreva os áudios dela antes de propor, como manda a skill `transcrever-audio`, e diga ao vendedor que parte do texto veio de um áudio, para ele conferir antes de aprovar. Sem a chave de transcrição, proponha só com o que ele disse.
 
 ## Os campos
 

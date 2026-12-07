@@ -14,6 +14,7 @@ Leia só as seções da área que você muda.
 | CRM e Meu dia | "Leitura do CRM", "Relatório de atividade" |
 | Ignorar e Criar tarefa no Meu dia (CRM, WhatsApp e e-mail) | "Ignorar por 7 dias" e "Criar tarefa do Meu dia", dentro de "Leitura do CRM" |
 | WhatsApp | "Leitura do WhatsApp e quarentena", "Conversas do WhatsApp no Meu dia" |
+| Transcrição de áudio (chave, download do áudio, serviço da xAI, Recursos em Conexões) | "Transcrição de áudio", "Segredos", "O que é fronteira e o que não é" |
 | Fila de aprovação | "Fila de aprovação" |
 | Revisão de conversas (pendentes, trecho revisado, origem do cartão) | "Revisão de conversas", "Fila de aprovação", "A revisão no painel" |
 | Telas do painel (blocos, listas, botões da linha, gaveta, selo da leitura) | "O painel do Meu dia", "Lateral do painel" |
@@ -29,7 +30,8 @@ Leia só as seções da área que você muda.
 | `secretaria.db` (SQLite) | `nucleo/banco`, dentro do servidor | `abrirBanco` usa `locking_mode=EXCLUSIVE` com WAL; um segundo processo recebe `BancoEmUso` |
 | Segredos | `nucleo/cofre` | só ele chama `Bun.secrets` |
 | Processos externos | `nucleo/processos` | só ele chama `Bun.spawn` e `node:child_process`; o filho do supervisor recebe uma lista curta de variáveis de ambiente |
-| Flags e formatos do wacli | `nucleo/conectores/whatsapp/wacli.ts` (flags, eventos) e `leitura.ts` (schemas das leituras) | `UsoDoWacli` não tem variante de envio; a leitura do agente aceita só as flags listadas por comando |
+| Flags e formatos do wacli | `nucleo/conectores/whatsapp/wacli.ts` (flags, eventos) e `leitura.ts` (schemas das leituras) | `UsoDoWacli` não tem variante de envio; a leitura do agente aceita só as flags listadas por comando; `baixar_midia` (`media download`) só o servidor pede, para a transcrição |
+| Áudio baixado para transcrever | `nucleo/transcricao` | cada pedido baixa numa subpasta de `<dados>/audios` e a apaga num `finally`; o boot apaga a pasta inteira |
 
 `testes/conferencias/fronteiras.test.ts` reprova `bun:sqlite`, `Bun.spawn`, `node:child_process`, `Bun.secrets`, `imapflow`, `.revelar(` e `console.` fora dos donos, e import que fura o `index.ts` de outro módulo. São duas exceções. `nucleo/atualizador/main.ts` usa `bun:sqlite` e `node:child_process` direto: ele roda com o servidor parado, enquanto as pastas do núcleo mudam de lugar, e por isso não importa o banco nem os processos (seção "O atualizador"). `nucleo/atualizacao/instalacao.ts`, o instalador embutido, usa `Bun.spawn` direto: ele roda dentro do script de instalação, antes de a Secretária existir, e só leva `nucleo/atualizacao` (seção "Instalação").
 
@@ -70,9 +72,9 @@ O painel pede o QR sozinho. Ao abrir Conexões com o WhatsApp `desconectado`, o 
 
 ## Segredos
 
-Os segredos são o refresh token do CRM, a chave de sessão do painel e a senha de cada conta de e-mail. As chaves fixas estão numa lista fechada (`CHAVES_DO_COFRE`); a senha de uma conta mora em `email.conta.<id>.senha`, e `ehChaveDoCofre` só aceita esse formato com o UUID da conta. `email.senha` é a chave da conta única antiga e só a migração a lê. Moram no chaveiro do sistema por `Bun.secrets`. Sem chaveiro, moram em `<dados>/cofre.json` com modo 0600. O instalador sonda o chaveiro uma vez e grava o backend em `instalacao.cofre_backend`; o servidor nunca troca de backend sozinho.
+Os segredos são o refresh token do CRM, a chave de sessão do painel, a senha de cada conta de e-mail e a chave de transcrição de áudio (`transcricao.chave`). As chaves fixas estão numa lista fechada (`CHAVES_DO_COFRE`); a senha de uma conta mora em `email.conta.<id>.senha`, e `ehChaveDoCofre` só aceita esse formato com o UUID da conta. `email.senha` é a chave da conta única antiga e só a migração a lê. Moram no chaveiro do sistema por `Bun.secrets`. Sem chaveiro, moram em `<dados>/cofre.json` com modo 0600. O instalador sonda o chaveiro uma vez e grava o backend em `instalacao.cofre_backend`; o servidor nunca troca de backend sozinho.
 
-Em memória, todo segredo é um `Segredo`: `JSON.stringify`, template string e log devolvem `[segredo]`. O valor só sai por `revelar()`, permitido no cofre e nos três arquivos que falam com a rede. A API do agente não entrega QR nem código de pareamento, e a API só aceita a senha de uma conta de e-mail vinda do painel. Essas travas barram o agente que segue as regras e a página web; a seção "O que é fronteira e o que não é" diz o que elas não barram.
+Em memória, todo segredo é um `Segredo`: `JSON.stringify`, template string e log devolvem `[segredo]`. O valor só sai por `revelar()`, permitido no cofre e nos quatro arquivos que falam com a rede (`crm/oauth.ts`, `crm/mcp.ts`, `email/imap.ts` e `transcricao/xai.ts`). A API do agente não entrega QR nem código de pareamento, e a API só aceita a senha de uma conta de e-mail e a chave de transcrição vindas do painel. Essas travas barram o agente que segue as regras e a página web; a seção "O que é fronteira e o que não é" diz o que elas não barram.
 
 A API exige quem chama: o painel por cookie de sessão obtido com bilhete, o agente por Bearer, guardado no `servidor.json` da pasta de dados. `Host`, `Origin` e `Sec-Fetch-Site` errados recebem 403 antes do roteamento (`nucleo/servidor/guarda.ts`). Bearer e sessão são comparados em tempo constante. A sessão vence em 30 dias e só as 5 mais novas valem.
 
@@ -93,11 +95,13 @@ Nenhum item abaixo segura um processo que decide contornar.
 | Bearer do agente e cookie do painel | separa o que o CLI faz do que o vendedor decide | o Bearer está em `servidor.json`, na pasta de dados |
 | `abrir --sem-navegador` devolve só o endereço, sem bilhete | o agente não mostra no chat o link que dá a sessão do vendedor | `POST /api/sessoes/bilhete` responde ao Bearer do agente |
 | `/entrar` só com os cabeçalhos de navegação de topo | o CLI não vira painel por acidente, e página web nenhuma troca o bilhete | um programa local escreve os cabeçalhos `Sec-Fetch-*` |
-| `so_no_painel` (confirmar a conta do WhatsApp, ler uma mensagem em quarentena ou uma conversa inteira do WhatsApp (`GET /api/whatsapp/quarentena`, `GET /api/whatsapp/conversa`), senha e remoção de conta de e-mail, Criar tarefa do Meu dia, escolher o cliente de um número, desfazer ou regravar o que o vendedor ignorou, aprovar, editar e descartar um cartão da fila, e decidir o que fazer com o que ficou incerto) e `perto_do_bloqueio` (ignorar proposta perto do bloqueio do CRM) | o agente que segue as regras não decide pelo vendedor | um processo se passa pelo painel, ou lê a pasta de dados sem a API |
+| `so_no_painel` (salvar a chave de transcrição, confirmar a conta do WhatsApp, ler uma mensagem em quarentena ou uma conversa inteira do WhatsApp (`GET /api/whatsapp/quarentena`, `GET /api/whatsapp/conversa`), senha e remoção de conta de e-mail, Criar tarefa do Meu dia, escolher o cliente de um número, desfazer ou regravar o que o vendedor ignorou, aprovar, editar e descartar um cartão da fila, e decidir o que fazer com o que ficou incerto) e `perto_do_bloqueio` (ignorar proposta perto do bloqueio do CRM) | o agente que segue as regras não decide pelo vendedor | um processo se passa pelo painel, ou lê a pasta de dados sem a API |
 | Lista de aceite do `secretaria wa` | o agente lê sem flag que troca store ou conta | o binário está em `<dados>/bin` |
 | `Segredo` e a resposta ao agente sem QR | segredo não vaza em log nem em resposta ao agente | o valor está no cofre do mesmo usuário, e a sessão do painel recebe o QR |
 
 Quem precisa de isolamento de verdade roda o agente com outro usuário do sistema, sem acesso à pasta de dados.
+
+O áudio que o vendedor manda transcrever sai da máquina: vai ao serviço de transcrição da xAI (`api.x.ai`), com a chave que a empresa distribui. Só o áudio pedido vai, um por pedido; o texto volta e fica no `secretaria.db`, e o arquivo baixado é apagado.
 
 ## E-mail: contas opcionais
 
@@ -576,7 +580,7 @@ Todo campo vem em português, com os nomes dos tipos de domínio. Cada resposta 
 | `contacts search` | `{ aviso, contatos: [{ jid, telefone, nome, nomeEmQuarentena }] }` |
 | `doctor` | o JSON do wacli, sem `aviso` |
 
-A mensagem limpa tem `id`, `conversa`, `daConta`, `em`, `especie`, `midia`, `texto`, `cortado`, `arquivo`, `botoes`, `trecho`, `remetente`, `nomeDoRemetente` e `nomeEmQuarentena`. O `texto` vem inteiro, sem caractere de controle (quebra de linha vira espaço), até 4000 caracteres, com `cortado: true` quando passa. As mensagens vêm na ordem do wacli: da mais nova para a mais antiga, salvo `--asc`.
+A mensagem limpa tem `id`, `conversa`, `daConta`, `em`, `especie`, `midia`, `texto`, `cortado`, `arquivo`, `botoes`, `trecho`, `remetente`, `nomeDoRemetente` e `nomeEmQuarentena`, e a de áudio também `audio` (seção "Transcrição de áudio"). O `texto` vem inteiro, sem caractere de controle (quebra de linha vira espaço), até 4000 caracteres, com `cortado: true` quando passa. As mensagens vêm na ordem do wacli: da mais nova para a mais antiga, salvo `--asc`.
 
 ### O vendedor abre o texto
 
@@ -587,6 +591,60 @@ A mensagem limpa tem `id`, `conversa`, `daConta`, `em`, `especie`, `midia`, `tex
 Com `&de=<instante>&ate=<instante>`, os dois juntos e o começo não depois do fim, a rota lê o trecho de onde saiu um cartão: as mensagens de `de` a `ate`, os dois inclusive, até 200 (`MENSAGENS_DO_TRECHO_NO_MAXIMO`), da mais antiga para a mais nova, no mesmo `ConversaParaLer`. O servidor lê por `wacli messages list --chat --after --before --asc --limit=200`, a leitura dos pendentes da revisão, com um segundo de folga em cada ponta, porque o wacli compara em segundos e deixa os extremos de fora (`janelaDoTrecho`, `nucleo/revisao/regras.ts`). Só um dos dois, instante fora do formato ou o começo depois do fim é `entrada_invalida`, sem chamar o wacli. O agente segue recebendo `so_no_painel`, com ou sem trecho.
 
 No painel, toda conversa do WhatsApp em Responder e em Esperando cliente tem o botão Ver conversa, que abre esta leitura na gaveta (`ConteudoDaConversa`, `nucleo/painel/telas/GavetasDasConversas.tsx`). Com o Ver conversa da origem de um cartão (seção "A revisão no painel"), é o caminho do painel para o texto do WhatsApp, o da quarentena inclusive: não há mais Ver mensagem, porque a conversa mostra as mensagens retidas no meio das outras, e a linha em quarentena segue com o selo "Em quarentena". A retida que a sincronização marcou e as 20 últimas não trazem, porque chegaram mais de 20 depois dela, é aberta à parte por `GET /api/whatsapp/quarentena` e entra na ordem (`retidasQueFaltam`, `nucleo/painel/conversas.ts`). Cada mensagem diz quem escreveu, o cliente do CRM (o telefone, sem cliente) à esquerda e "Você" à direita, e o dia e a hora ("hoje às 9h05"). Sem texto, diz o motivo: Foto, Áudio, Vídeo, Documento, Arquivo, Figurinha, Mensagem apagada, Reação ou Aviso do WhatsApp. A retida traz "A Secretária escondeu este texto do agente. Você pode ler. Ele não." e os sinais com nome acima do texto. `ilegiveis` acima de zero vira uma linha no fim, e "A Secretária só lê. Para responder, abra o WhatsApp." fecha o corpo. O cabeçalho tem os selos da linha ("Qual cliente?", "Em quarentena"). O rodapé leva Ignorar por 7 dias no canto esquerdo e Criar tarefa à direita. No número sem cliente, a escolha fica nesta mesma gaveta: embaixo das mensagens vem "Qual cliente é este?", com o motivo da dúvida e um cartão por candidato, e o rodapé leva Ignorar por 7 dias e Não é cliente à esquerda e Confirmar cliente à direita, apagado até o vendedor marcar um. Escolher cliente, na linha, abre esta gaveta; a gaveta de escolher à parte não existe mais. A leitura que falha mostra o erro com Tentar de novo; com o WhatsApp fora de `conectado`, diz que ele não está conectado, com Abrir Conexões. O texto fica só no estado da gaveta e some quando ela fecha: não vai a título de tarefa, link, registro nem armazenamento do navegador.
+
+## Transcrição de áudio
+
+O vendedor adiciona no painel, uma vez, a chave de transcrição que o administrador do time entrega. Com ela, o agente pede o texto de um áudio do WhatsApp, e a Secretária o transcreve pela API de voz da xAI e o guarda. A transcrição é a pedido: a sincronização não transcreve nada, e o `bom-dia` também não. O mesmo áudio nunca é baixado nem transcrito duas vezes.
+
+| Peça | Onde |
+|---|---|
+| `EstadoDaTranscricao`, `Transcricao`, o limite de 92 dias, o teto de 25 MB, o modelo, o idioma e os termos, e o que o agente e o painel recebem | `nucleo/dominio/transcricao.ts` |
+| As tabelas `transcricao` e `chave_de_transcricao` (migração `0021`) | `nucleo/banco/esquema.ts`, `nucleo/banco/transcricoes.ts` |
+| `wacli media download` (`UsoDoWacli` `baixar_midia`) e `baixarMidia` | `nucleo/conectores/whatsapp/wacli.ts`, `casca.ts`, a fachada `Conectores` |
+| O serviço: cache, pedidos em andamento, pasta temporária, chave | `nucleo/transcricao/index.ts` |
+| A API da xAI, único arquivo que revela a chave | `nucleo/transcricao/xai.ts` |
+| Recursos em Conexões e a gaveta da chave | `nucleo/painel/cartoes/Recursos.tsx`, `nucleo/painel/transcricao.ts` |
+
+### O estado e a chave
+
+`EstadoDaTranscricao` é `{ fase: "sem_chave" }` ou `{ fase: "com_chave", final, adicionadaEm }`, com `final` os 4 últimos caracteres da chave. "Conferindo" é só da tela, enquanto o pedido de salvar anda, e não vai ao banco. A chave mora no cofre, em `transcricao.chave`; o banco guarda só a linha de `chave_de_transcricao` (uma só, `id = 1`), e sem ela o recurso está sem chave. O estado vai em `EstadoPainel.transcricao`, pelo SSE como o dos conectores. O agente recebe só a fase, no `status` e no SSE (`verComoAgente`); o `diagnostico` traz a fase e o `adicionadaEm`.
+
+`POST /api/transcricao/chave` com `{ chave }` é só do painel: o Bearer do agente recebe `so_no_painel`. A mesma rota adiciona e troca. O servidor confere a chave em `GET /v1/models` da xAI, autenticado e sem custo de uso (a referência REST "Models" de docs.grok.com, conferida em 07/12/2026). 401 e 403 são `transcricao_chave_recusada`, e nada muda: na troca, a chave de antes segue valendo. Rede fora ou outro status é `transcricao_fora_do_ar`, e também nada muda. Aceita, a chave vai ao cofre e só depois a linha vai ao banco, então uma queda entre os dois deixa a chave no cofre sem a linha, que o próximo salvar sobrescreve. No boot, `reconciliar` confere o cofre: com a linha e sem a chave no cofre, apaga a linha. Um salvar por vez.
+
+### Transcrever
+
+`POST /api/whatsapp/audio/transcrever` com `{ conversa, id }`, do painel e do agente; o CLI é `bun secretaria audio transcrever <JID> <id>`. Os passos:
+
+1. Transcrição guardada para `(whatsapp, conversa, id)`: volta na hora, sem chamar nada de fora.
+2. Pedido do mesmo áudio já andando: recebe a mesma promessa (mapa de pedidos em andamento). Dois pedidos ao mesmo tempo baixam e transcrevem uma vez.
+3. Sem chave: `transcricao_sem_chave`.
+4. `lerMensagem` (o `messages show` do servidor) confere que a mensagem existe (`nao_encontrado`), que é áudio (`especie` `midia` e `midia` `audio`, senão `mensagem_nao_e_audio`) e que tem até 92 dias (`audio_antigo_demais`).
+5. WhatsApp fora de `conectado`: `whatsapp_desconectado`, sem baixar.
+6. Lê a chave do cofre; sem ela, apaga a linha e responde `transcricao_sem_chave`.
+7. Baixa numa subpasta nova de `<dados>/audios` com `wacli --json media download --chat --id --output`, sem `--read-only` nem `WACLI_READONLY`, porque o download grava na store e precisa de conexão (medido no wacli 0.26.0 com o servidor e o espelho ligados: `{path, bytes, media_type, mime_type}`). Prazo de 2 min. Erro do wacli é `audio_indisponivel` (o WhatsApp não entrega mais a mídia, ou a rede caiu); `no rows` é `nao_encontrado`; arquivo fora da pasta pedida é recusado.
+8. Mais de 25 MB (`TAMANHO_MAXIMO_DO_AUDIO_BYTES`): `audio_grande_demais`. Um áudio de voz de uma hora em Opus fica perto de 7 MB; o serviço aceita até 500 MB.
+9. `POST /v1/stt` com `model=grok-voice-transcribe-2.0`, `language=pt-BR`, `format=true`, `keyterm=Profills` e `file` por último, prazo de 3 min. 401 e 403 são `transcricao_chave_recusada`; 413, `audio_grande_demais`; 429, 5xx, rede e resposta fora do formato, `transcricao_fora_do_ar`, com `erro.esperaS` quando veio `Retry-After`.
+10. Grava a transcrição (`texto`, `idioma`, `duracao_s` arredondada, `modelo`, `transcrita_em`) e a devolve. A subpasta do áudio sai num `finally`, também na falha.
+
+A tabela `transcricao` tem chave primária `(canal, conversa, mensagem_id)` e CHECKs no estilo de `revisao_de_conversa`; a inserção é `ON CONFLICT DO NOTHING`, então a segunda gravação do mesmo áudio não muda a primeira. O texto fica inteiro. O `secretaria.db` mora na pasta de dados, que a atualização nunca move (seção "O atualizador", "A troca"): as transcrições ficam de uma versão para a outra, e só a volta de uma atualização que falhou devolve o banco da cópia de antes.
+
+### O que o agente recebe
+
+A transcrição é texto de fora, como uma mensagem. Ao agente, `transcricaoDoAgente` calcula a quarentena na hora, com `sinaisDe`: com sinal, sai só `{ id, conversa, quarentena: { sinais, aviso } }`; sem, `{ id, conversa, aviso, texto, cortado, idioma, duracaoS, transcritaEm }`, o texto sem caractere de controle e até 4000 caracteres. O painel recebe `transcricaoDoPainel`: o texto inteiro, com os invisíveis marcados, e os sinais.
+
+Na leitura do agente (`messages list` e `messages search`, contexto incluído), toda mensagem de áudio leva o campo `audio`, com uma consulta ao banco por conversa: `transcrita` (o texto, pela mesma regra), `em_quarentena`, `pode_pedir` (com o comando pronto) ou `antigo_demais`. Assim o agente não gasta outra chamada com o áudio já transcrito. Mensagem em quarentena não leva o campo.
+
+### No painel
+
+Em Conexões, abaixo dos três cartões, a seção Recursos ("Opcionais. Cada um pede uma chave, que o administrador do seu time entrega.") é uma lista em colunas (`ListaEmColunas`, `recursos` em `COLUNAS`): Recurso (ícone, "Transcrição de áudio" e "Transforma em texto os áudios do WhatsApp."), Situação (o selo "Sem chave", "Conferindo" ou "Chave adicionada") e Chave ("Termina em XXXX" e "Adicionada hoje às 9h05", ou "Peça a chave ao administrador do seu time."), com Adicionar chave ou Trocar chave na coluna das ações. O botão abre a gaveta pelo hash `#/conexoes/transcricao`: o campo de senha "Chave de transcrição" com Mostrar e Esconder, "A chave atual continua valendo até você salvar a nova." na troca, o erro da chave recusada e o aviso "Não tem a chave? Peça ao administrador do seu time na Profills. A chave entra só aqui: não mande a chave pelo chat do seu agente.". O rodapé tem Cancelar à esquerda e Salvar chave ou Salvar a chave nova à direita; durante a conferência, "Conferindo a chave…" e tudo apagado. A chave fica só no campo, nunca no estado da tela, e o campo se esvazia ao salvar. Com chave digitada ou conferência andando, Esc e o véu não fecham. O servidor de cenas mostra a chave adicionada com `&transcricao=com-chave`.
+
+### Teste
+
+`testes/servidor/transcricao.test.ts` roda contra o wacli falso, que ganhou `media download` (`midias` no roteiro, com erro, tamanho e pausa), e contra o serviço falso (`testes/falsos/xai.ts`), que confere a chave e lê o formulário. Nenhum teste chama `api.x.ai`: o `Ambiente` ganhou `xai`, que a bancada e o `ambiente.json` dos testes do CLI apontam para um falso ou para uma porta morta. Cobre o `so_no_painel` da chave, o estado no painel e no agente, a chave recusada e o serviço fora sem salvar nada, a chave depois do restart e o boot sem a chave no cofre, o cache (a segunda chamada não baixa nem chama o serviço), os pedidos simultâneos, o arquivo apagado no sucesso e na falha, sem chave, não é áudio, 92 dias, mensagem que não existe, mídia que não vem, áudio grande demais, WhatsApp desconectado, a quarentena e o campo `audio` na leitura.
+
+### Não verificado
+
+A chamada real à xAI e o `media download` contra o WhatsApp de verdade foram medidos na sessão que planejou o recurso, não pelos testes. Os textos de erro do wacli quando o WhatsApp não entrega mais a mídia não foram vistos: todo erro do download vira `audio_indisponivel`.
 
 ## Conversas do WhatsApp no Meu dia
 

@@ -34,6 +34,7 @@ Siga "Servidor que cai" na skill `secretaria-setup`. No meio da revisão, o que 
 
 1. Rode o `ler.comando` do item exatamente como vem, com `--json` no fim. Ele traz o trecho e nada antes dele: não leia a conversa por outro comando, nem antes do trecho para ter contexto. O que vem antes já foi revisado.
 2. Em cada mensagem, `daConta: true` é do vendedor, e o resto é do cliente. Reação, figurinha, mensagem apagada e aviso do sistema não são atendimento.
+   - Mensagem de áudio (`midia: "audio"`) traz o campo `audio`. Antes de decidir o trecho, transcreva os áudios dele como manda a skill `transcrever-audio`: `audio.situacao` `transcrita` já traz o texto; `pode_pedir` traz o comando. Sem a chave de transcrição, decida pelo resto, não tente transcrever os outros áudios desta revisão e diga no resumo, uma vez, quantos áudios ficaram sem ouvir e que ele adiciona a chave no painel, em Conexões, em Recursos. Trecho só com áudio sem transcrição você não marca: ele volta na próxima revisão.
 3. Decida um de três desfechos:
 
 | Desfecho | Quando | Como |
@@ -91,7 +92,7 @@ Em poucas linhas, com os números que você contou:
 - quantos cartões esperam na Fila de aprovação, com o nome de cada cliente, e a frase da fase do CRM de "O que dizer ao vendedor" da skill `registrar-no-crm`, uma vez para todos;
 - quantas já estavam no CRM e quantas não tinham nada a registrar;
 - os cartões que você propôs em dúvida, com o motivo;
-- o que depende dele: escolher o cliente (os telefones), abrir mensagem retida (o cliente e o id), conferir no WhatsApp ou no CRM;
+- o que depende dele: escolher o cliente (os telefones), abrir mensagem retida (o cliente e o id), ouvir o áudio que não deu para transcrever, conferir no WhatsApp ou no CRM;
 - com `cortado: true` no topo da resposta ou algum `trecho.mais_depois: true`, que há mais e que, pedindo de novo, a revisão continua de onde parou.
 
 ## Regras
