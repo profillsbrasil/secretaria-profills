@@ -52,6 +52,7 @@ export {
 } from "./escritas";
 export { listarRevisoes, marcarTrecho } from "./revisoes";
 export { listarTarefas, lerTarefa, inserirTarefa, mudarTarefa } from "./tarefas";
+export { apagarChaveDeTranscricao, gravarChaveDeTranscricao, gravarTranscricao, lerChaveDeTranscricao, lerTranscricao, lerTranscricoes } from "./transcricoes";
 export { apagarCache, gravarCache, lerCache, listarCache, type LinhaDoCache, type RecursoDoCache } from "./cache";
 export { desfazerIgnorado, ignorarItem, ignoradosValendo } from "./ignorados";
 export {

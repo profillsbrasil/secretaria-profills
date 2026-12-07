@@ -3,8 +3,9 @@ import type { Segredo } from "./segredo";
 /**
  * Lista única de chaves fixas. Não existe chave livre: segredo novo entra aqui primeiro.
  * `email.senha` é a chave da conta única de antes das várias contas: só a migração a lê e apaga.
+ * `transcricao.chave` é a chave do serviço de transcrição de áudio, que o vendedor adiciona no painel.
  */
-export const CHAVES_DO_COFRE = ["crm.refresh_token", "email.senha", "servidor.chave_de_sessao"] as const;
+export const CHAVES_DO_COFRE = ["crm.refresh_token", "email.senha", "servidor.chave_de_sessao", "transcricao.chave"] as const;
 export type ChaveFixaDoCofre = (typeof CHAVES_DO_COFRE)[number];
 
 /** Senha de uma conta de e-mail. O meio é o UUID da conta. */
