@@ -1,4 +1,5 @@
 import { rmSync } from "node:fs";
+import { relative, isAbsolute } from "node:path";
 import { z } from "zod";
 import { caminhosDosDados } from "../../ambiente";
 import { gravarConector, lerConector } from "../../banco";
@@ -36,13 +37,15 @@ import {
   lerDoctor,
   lerErroDaResposta,
   lerLeitura,
+  lerMidiaBaixada,
   lerResposta,
   limitarLeituraDoAgente,
+  type MidiaBaixada,
   type UsoDoWacli,
 } from "./wacli";
 import { lerConversas, lerIdentidades, lerLeituraDoAgente, lerMensagemUnica, lerMensagens } from "./leitura";
 
-const LIMITES_MS = { sondagem: 15_000, encerrar: 30_000, leitura: 60_000 } as const;
+const LIMITES_MS = { sondagem: 15_000, encerrar: 30_000, leitura: 60_000, download: 120_000 } as const;
 
 const RODADA = z.iso.datetime().transform((texto) => texto as Instante);
 
@@ -81,6 +84,8 @@ export interface CascaWhatsapp {
   mensagensEntre(conversa: string, janela: JanelaDeMensagens): Promise<Resultado<MensagensLidas>>;
   identidades(entradas: readonly string[]): Promise<Resultado<readonly ParDeIdentidade[]>>;
   mensagem(conversa: string, id: string): Promise<Resultado<Mensagem>>;
+  /** Baixa a mídia de uma mensagem para `pasta`, que já existe. O arquivo é de quem pediu: ele o apaga. */
+  baixarMidia(conversa: string, id: string, pasta: string): Promise<Resultado<MidiaBaixada>>;
 }
 
 /** As mensagens que deu para ler e quantos itens da resposta do wacli ficaram de fora por estarem fora do formato. */
@@ -128,8 +133,9 @@ export function criarCascaWhatsapp(deps: Dependencias, aoMudar: () => void): Cas
 
   function comando(pedido: UsoDoWacli): Comando | null {
     if (executavel === undefined) return null;
-    // O wacli escreve o erro em stderr: só `messages show` precisa dele, para dizer "não achei".
-    const comErro = pedido.uso === "leitura_do_servidor" && pedido.leitura.comando === "messages show" ? ({ capturarStderr: true } as const) : {};
+    // O wacli escreve o erro em stderr: só `messages show` e `media download` precisam dele, para dizer "não achei".
+    const precisaDoErro = (pedido.uso === "leitura_do_servidor" && pedido.leitura.comando === "messages show") || pedido.uso === "baixar_midia";
+    const comErro = precisaDoErro ? ({ capturarStderr: true } as const) : {};
     return { argv: [executavel, ...prefixo, ...argumentosDoWacli(pedido)], env: ambienteDoWacli(dirStore, pedido), ...comErro };
   }
 
@@ -334,6 +340,22 @@ export function criarCascaWhatsapp(deps: Dependencias, aoMudar: () => void): Cas
       if (!dados.ok) return dados;
       const lida = lerMensagemUnica(dados.dados);
       return lida.ok && lida.dados.id !== id ? falha("nao_encontrado", "O WhatsApp não tem esta mensagem nesta conversa.") : lida;
+    },
+    async baixarMidia(conversa, id, pasta) {
+      if (lerJid(conversa) === null || lerIdDeMensagem(id) === null) return falha("entrada_invalida", "Confira o JID da conversa e o id da mensagem.");
+      const saida = await rodar({ uso: "baixar_midia", conversa, id, pasta }, LIMITES_MS.download);
+      if (!saida.iniciou) return falha("whatsapp_binario_ausente");
+      if (saida.estourouOLimite) return falha("audio_indisponivel", "O WhatsApp não entregou o áudio no prazo de 2 minutos.");
+      const midia = lerMidiaBaixada(saida.stdout);
+      if (midia !== null) {
+        // O caminho vem do wacli: só serve o arquivo que ficou dentro da pasta pedida.
+        const dentro = relative(pasta, midia.caminho);
+        return dentro === "" || dentro.startsWith("..") || isAbsolute(dentro) ? falha("audio_indisponivel", "O wacli gravou o áudio fora da pasta pedida.") : ok(midia);
+      }
+      const erro = lerErroDaResposta(saida.stdout, saida.stderr ?? "") ?? "";
+      if (NAO_ACHADA.test(erro)) return falha("nao_encontrado", "O WhatsApp não tem esta mensagem nesta conversa.");
+      registro.aviso("whatsapp.midia_nao_baixou", { codigo: saida.codigo ?? -1 });
+      return falha("audio_indisponivel");
     },
   };
 }

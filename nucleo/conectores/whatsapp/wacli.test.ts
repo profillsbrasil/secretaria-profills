@@ -133,6 +133,7 @@ describe("argv do wacli", () => {
     ...(leitura === null ? [] : [{ uso: "leitura" as const, leitura }]),
     { uso: "leitura_do_servidor", leitura: { comando: "contacts resolve", identidades: ["+5511900000001", "198765432109876@lid", "--store=/outra"] } },
     { uso: "leitura_do_servidor", leitura: { comando: "messages show", conversa: "5511900000001@s.whatsapp.net", id: "3EB0CANARIO01" } },
+    { uso: "baixar_midia", conversa: "5511900000001@s.whatsapp.net", id: "3EB0CANARIO02", pasta: "/dados/audios/x" },
   ];
 
   test("cada uso tem o argv esperado", () => {
@@ -146,12 +147,13 @@ describe("argv do wacli", () => {
       "--read-only --json chats list --limit=5 --",
       "--read-only --json contacts resolve -- +5511900000001 198765432109876@lid --store=/outra",
       "--read-only --json messages show --chat=5511900000001@s.whatsapp.net --id=3EB0CANARIO01",
+      "--json media download --chat=5511900000001@s.whatsapp.net --id=3EB0CANARIO02 --output=/dados/audios/x",
     ]);
   });
 
-  test("nenhum uso produz comando de envio, e só três usos escrevem", () => {
+  test("nenhum uso produz comando de envio, e só quatro usos escrevem", () => {
     const escrevem = usos.filter((uso) => ambienteDoWacli("/store", uso).WACLI_READONLY !== "1").map((uso) => uso.uso);
-    expect(escrevem).toEqual(["pareamento", "pareamento", "espelho", "encerrar_sessao"]);
+    expect(escrevem).toEqual(["pareamento", "pareamento", "espelho", "encerrar_sessao", "baixar_midia"]);
     for (const uso of usos) {
       const args = argumentosDoWacli(uso);
       expect(args).not.toContain("send");
@@ -160,8 +162,9 @@ describe("argv do wacli", () => {
     }
   });
 
-  test("contacts resolve é uso do servidor: não está na lista do agente", () => {
+  test("contacts resolve e media download são usos do servidor: não estão na lista do agente", () => {
     expect(lerLeitura(["contacts", "resolve", "198765432109876@lid"])).toBeNull();
+    expect(lerLeitura(["media", "download", "--chat", "x", "--id", "y"])).toBeNull();
     expect(lerLeitura(["messages", "show", "--chat", "x", "--id", "y"])).toBeNull();
     expect(lerLeitura(["chats", "list"])?.comando).toBe("chats list");
     expect(lerLeitura(["messages", "search", "oi"])?.comando).toBe("messages search");

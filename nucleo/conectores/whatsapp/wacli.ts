@@ -31,7 +31,8 @@ const TETO_DO_BANCO = "2GB";
 
 /**
  * Tudo o que a Secretária faz com o wacli. Não existe variante de envio: o tipo não tem
- * como pedir que uma mensagem saia.
+ * como pedir que uma mensagem saia. `baixar_midia` é só do servidor, para a transcrição de um áudio:
+ * fica fora da lista do agente.
  */
 export type UsoDoWacli =
   | { readonly uso: "pareamento"; readonly entrada: EntradaConectar["whatsapp"] }
@@ -40,7 +41,8 @@ export type UsoDoWacli =
   | { readonly uso: "sondar_doctor" }
   | { readonly uso: "encerrar_sessao" }
   | { readonly uso: "leitura"; readonly leitura: LeituraPermitida }
-  | { readonly uso: "leitura_do_servidor"; readonly leitura: LeituraDoServidor };
+  | { readonly uso: "leitura_do_servidor"; readonly leitura: LeituraDoServidor }
+  | { readonly uso: "baixar_midia"; readonly conversa: string; readonly id: string; readonly pasta: string };
 
 /**
  * Leituras que só o servidor pede, fora da lista do agente: ele não escolhe flag nem argumento.
@@ -75,12 +77,15 @@ export function argumentosDoWacli(pedido: UsoDoWacli): readonly string[] {
       if (leitura.comando === "contacts resolve") return [...SOMENTE_LEITURA, "contacts", "resolve", "--", ...leitura.identidades];
       return [...SOMENTE_LEITURA, "messages", "show", `--chat=${leitura.conversa}`, `--id=${leitura.id}`];
     }
+    case "baixar_midia":
+      // Baixa a mídia do WhatsApp para a pasta: precisa da store gravável e de conexão, então vai sem `--read-only`.
+      return ["--json", "media", "download", `--chat=${pedido.conversa}`, `--id=${pedido.id}`, `--output=${pedido.pasta}`];
   }
 }
 
 export function ambienteDoWacli(dirStore: string, pedido: UsoDoWacli): Record<string, string> {
   const base = { WACLI_STORE_DIR: dirStore, WACLI_SYNC_MAX_DB_SIZE: TETO_DO_BANCO };
-  const escreve = pedido.uso === "pareamento" || pedido.uso === "espelho" || pedido.uso === "encerrar_sessao";
+  const escreve = pedido.uso === "pareamento" || pedido.uso === "espelho" || pedido.uso === "encerrar_sessao" || pedido.uso === "baixar_midia";
   return escreve ? base : { ...base, WACLI_READONLY: "1" };
 }
 
@@ -298,6 +303,24 @@ export function lerAuthStatus(stdout: string): AuthStatus | null {
   if (!lido.data.authenticated) return { autenticado: false };
   const telefone = telefoneDe(lido.data.phone) ?? telefoneDe(lido.data.linked_jid);
   return { autenticado: true, conta: telefone === null ? null : { telefone } };
+}
+
+const midiaBaixada = z.object({ path: z.string().min(1), bytes: z.number().int().min(0), media_type: z.string(), mime_type: z.string().nullish() });
+
+/** O arquivo que `media download` gravou. Medido no wacli 0.26.0: `{path, bytes, media_type, mime_type, ...}`. */
+export interface MidiaBaixada {
+  readonly caminho: string;
+  readonly bytes: number;
+  /** `audio`, `image`, ...: o tipo que o wacli diz que baixou. */
+  readonly tipo: string;
+  readonly mime: string | null;
+}
+
+/** `wacli --json media download`. `null` quando o wacli respondeu erro ou algo fora do formato. */
+export function lerMidiaBaixada(stdout: string): MidiaBaixada | null {
+  const lido = midiaBaixada.safeParse(dadosDoEnvelope(stdout));
+  if (!lido.success) return null;
+  return { caminho: lido.data.path, bytes: lido.data.bytes, tipo: lido.data.media_type, mime: lido.data.mime_type ?? null };
 }
 
 const doctor = z.object({
