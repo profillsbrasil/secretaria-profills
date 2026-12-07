@@ -528,6 +528,20 @@ O agente lê o WhatsApp por `bun secretaria wa`, que chama `POST /api/whatsapp/l
 | Schemas e os erros de formato | `nucleo/conectores/whatsapp/leitura.ts` |
 | Leituras do servidor: `listarConversas`, `ultimasMensagens`, `resolverIdentidades`, `lerMensagem` | `Conectores`, em `nucleo/conectores/index.ts` |
 
+### Só os últimos 92 dias
+
+O agente lê mensagens só dos últimos 92 dias, hoje incluído (`DIAS_NO_MAXIMO_DA_LEITURA_DO_WHATSAPP_PELO_AGENTE`, `nucleo/dominio/whatsapp-leitura.ts`). O limite é fixo e nada o amplia: histórico velho gasta token e polui o trabalho, e o vendedor vê a mensagem mais antiga no próprio WhatsApp. Ele começa na meia-noite de Brasília do 92º dia (`inicioDaLeituraDoAgente`) e fica igual o dia todo.
+
+Vale para `messages list` e `messages search` pedidos em `POST /api/whatsapp/ler` (`limitarLeituraDoAgente`, `nucleo/conectores/whatsapp/wacli.ts`):
+
+- sem `--after`, o servidor põe `--after` no começo do limite, em RFC 3339 sem fração;
+- `--after` ou `--before` antes do começo é `entrada_invalida`, com a data do limite, sem chamar o wacli;
+- `--after` ou `--before` que o wacli 0.26.0 não lê como data (`parseTime`: RFC 3339 ou `AAAA-MM-DD` à meia-noite de UTC) também é `entrada_invalida`, porque o wacli ignora `--after` vazio;
+- o cursor não fura: o wacli guarda no cursor o hash dos filtros, `--after` incluído, recusa a página com outros filtros e aplica o `--after` na consulta de toda página. Como o começo é o mesmo o dia todo, repetir o comando com `--cursor` dá o mesmo `--after`. Na virada do dia, o cursor de ontem é recusado pelo wacli, como já acontece quando o arquivo muda;
+- o contexto da busca (`--context-before`) vem da conversa inteira, sem o filtro de data: o servidor tira da resposta toda mensagem de antes do limite (`semMensagemAntesDe`), da lista e do contexto.
+
+`chats list`, `contacts search` e `doctor` não mudam. As leituras do servidor e do painel (`listarConversas`, `ultimasMensagens`, `mensagensEntre`, a conversa e a quarentena do painel) não passam pelo limite: o vendedor lê a conversa dele inteira. O limite da revisão (`DIAS_NO_MAXIMO_DA_REVISAO`) é outro número: o tamanho do período pedido, igual ao do relatório, que lê o CRM, e não a distância até hoje. Um período de revisão que começa antes do limite do agente dá trechos com comando de leitura que o servidor recusa.
+
 ### Telefone e `@lid`
 
 Só o JID `@s.whatsapp.net` vira telefone. Os dígitos de um `@lid` são um identificador interno do WhatsApp, não um número: `telefoneDoJid` devolve `null` para ele, e o campo `phone` do wacli não é usado para um contato `@lid`. O par telefone e `@lid` só vem de `contacts resolve` (`resolverIdentidades`), que lê o mapa verificado da sessão. `contacts resolve` e `messages show` são leituras do servidor, fora da lista do agente.
