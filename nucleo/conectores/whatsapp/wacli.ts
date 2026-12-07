@@ -171,7 +171,7 @@ export function limitarLeituraDoAgente(leitura: LeituraPermitida, inicio: Instan
   if (!LEITURAS_DE_MENSAGEM.includes(leitura.comando)) return ok(leitura);
   const separador = leitura.args.indexOf("--");
   const flags = leitura.args.slice(0, separador);
-  const limite = new Date(Date.parse(inicio)).toISOString().replace(".000Z", "Z");
+  const limite = inicio.replace(".000Z", "Z");
   for (const flag of flags) {
     const prefixo = FLAGS_DE_DATA.find((nome) => flag.startsWith(nome));
     if (prefixo === undefined) continue;
