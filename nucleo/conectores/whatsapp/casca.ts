@@ -4,10 +4,12 @@ import { caminhosDosDados } from "../../ambiente";
 import { gravarConector, lerConector } from "../../banco";
 import {
   falha,
+  inicioDaLeituraDoAgente,
   lerIdDeMensagem,
   lerJid,
   lerTelefone,
   ok,
+  semMensagemAntesDe,
   transicionarWhatsapp,
   type Acao,
   type EfeitoWhatsapp,
@@ -35,6 +37,7 @@ import {
   lerErroDaResposta,
   lerLeitura,
   lerResposta,
+  limitarLeituraDoAgente,
   type UsoDoWacli,
 } from "./wacli";
 import { lerConversas, lerIdentidades, lerLeituraDoAgente, lerMensagemUnica, lerMensagens } from "./leitura";
@@ -263,8 +266,13 @@ export function criarCascaWhatsapp(deps: Dependencias, aoMudar: () => void): Cas
     if (leitura === null) {
       return falha("entrada_invalida", "Este comando do WhatsApp não está na lista de leituras permitidas.");
     }
-    const dados = dadosDaSaida(await rodar({ uso: "leitura", leitura }, LIMITES_MS.leitura));
-    return dados.ok ? lerLeituraDoAgente(leitura.comando, dados.dados) : dados;
+    const inicio = inicioDaLeituraDoAgente(ambiente.agora());
+    const limitada = limitarLeituraDoAgente(leitura, inicio);
+    if (!limitada.ok) return limitada;
+    const dados = dadosDaSaida(await rodar({ uso: "leitura", leitura: limitada.dados }, LIMITES_MS.leitura));
+    if (!dados.ok) return dados;
+    const lida = lerLeituraDoAgente(leitura.comando, dados.dados);
+    return lida.ok ? ok(semMensagemAntesDe(lida.dados, inicio)) : lida;
   }
 
   function reconciliar(): Promise<void> {
