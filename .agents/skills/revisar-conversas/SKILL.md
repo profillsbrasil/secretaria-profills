@@ -16,7 +16,7 @@ A Secretária guarda cada trecho de conversa que você revisou. A lista de pende
 
 1. Rode a lista de pendentes.
    - Sem período: `bun secretaria revisao pendentes --json`. Cada conversa vem desde a última revisão dela, até 7 dias atrás.
-   - Com período: `bun secretaria revisao pendentes --de AAAA-MM-DD --ate AAAA-MM-DD --json`, as duas datas, até 92 dias. "De ontem para cá" é de ontem a hoje; "os últimos 15 dias", de 14 dias atrás a hoje. Diga as datas que você usou.
+   - Com período: `bun secretaria revisao pendentes --de AAAA-MM-DD --ate AAAA-MM-DD --json`, as duas datas, até 92 dias, com `de` dentro dos últimos 92 dias. Mais antigo é `entrada_invalida`: diga ao vendedor que essa conversa ele vê no próprio WhatsApp. "De ontem para cá" é de ontem a hoje; "os últimos 15 dias", de 14 dias atrás a hoje. Diga as datas que você usou.
    - Conversa já revisada fica de fora, com ou sem período. `--incluir-revisadas` só entra quando ele pede, com essas palavras, para revisar de novo o que já foi revisado: siga "Revisar de novo".
    - O JID da conversa e os ids das mensagens vêm na resposta. Nunca peça ao vendedor id de conversa nem de mensagem.
    - O comando espera até 150 s. Com `entrada_invalida`, corrija as datas e rode uma vez mais. Com `whatsapp_desconectado`, diga que o WhatsApp não está conectado, siga a skill `secretaria-conectores` e pare. Com `servidor_fora_do_ar`, siga "Servidor que cai", abaixo.
