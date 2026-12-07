@@ -1145,8 +1145,7 @@ export function montarRotas(deps: DependenciasDasRotas): readonly Rota[] {
         if (!leitura.ok) return respostaJson(leitura, chamador);
         // A mensagem de áudio leva a transcrição guardada, para o agente não gastar outra chamada.
         const guardadas = deps.transcricao.guardadas(mensagensDaLeitura(leitura.dados).filter((mensagem) => mensagem.midia === "audio"));
-        const agora = deps.agora();
-        return respostaJson(ok(leituraParaOAgente(leitura.dados, (mensagem) => audioNaLeitura(mensagem, guardadas.get(chaveDoAudio(mensagem.conversa, mensagem.id)), agora))), chamador);
+        return respostaJson(ok(leituraParaOAgente(leitura.dados, (mensagem) => audioNaLeitura(mensagem, guardadas.get(chaveDoAudio(mensagem.conversa, mensagem.id))))), chamador);
       },
     },
     {

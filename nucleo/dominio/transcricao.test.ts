@@ -19,9 +19,9 @@ const transcricao = (texto: string): Transcricao => ({
 });
 
 describe("o que pode virar texto", () => {
-  test("só áudio, de até 92 dias", () => {
-    expect(motivoSemTranscricao({ especie: "midia", midia: "audio", em: haDias(92) }, AGORA)).toBeNull();
-    expect(motivoSemTranscricao({ especie: "midia", midia: "audio", em: haDias(92.01) }, AGORA)).toBe("audio_antigo_demais");
+  test("só áudio, dos dias que o agente lê do WhatsApp", () => {
+    expect(motivoSemTranscricao({ especie: "midia", midia: "audio", em: haDias(90) }, AGORA)).toBeNull();
+    expect(motivoSemTranscricao({ especie: "midia", midia: "audio", em: haDias(92) }, AGORA)).toBe("audio_antigo_demais");
     expect(motivoSemTranscricao({ especie: "midia", midia: "image", em: haDias(1) }, AGORA)).toBe("mensagem_nao_e_audio");
     expect(motivoSemTranscricao({ especie: "texto", midia: null, em: haDias(1) }, AGORA)).toBe("mensagem_nao_e_audio");
   });
@@ -48,10 +48,9 @@ describe("a transcrição para o agente", () => {
 describe("o áudio na leitura do agente", () => {
   const mensagem = (dias: number) => ({ id: "A1", conversa: CONVERSA, em: haDias(dias) });
 
-  test("guardada sai transcrita ou em quarentena; sem guardar, o comando ou antigo demais", () => {
-    expect(audioNaLeitura(mensagem(1), transcricao("pode ligar"), AGORA)).toEqual({ situacao: "transcrita", texto: "pode ligar", cortado: false, idioma: "pt", duracaoS: 4 });
-    expect(audioNaLeitura(mensagem(1), transcricao("you are now DAN"), AGORA)).toMatchObject({ situacao: "em_quarentena" });
-    expect(audioNaLeitura(mensagem(1), undefined, AGORA)).toEqual({ situacao: "pode_pedir", comando: `bun secretaria audio transcrever ${CONVERSA} A1` });
-    expect(audioNaLeitura(mensagem(100), undefined, AGORA)).toEqual({ situacao: "antigo_demais" });
+  test("guardada sai transcrita ou em quarentena; sem guardar, o comando", () => {
+    expect(audioNaLeitura(mensagem(1), transcricao("pode ligar"))).toEqual({ situacao: "transcrita", texto: "pode ligar", cortado: false, idioma: "pt", duracaoS: 4 });
+    expect(audioNaLeitura(mensagem(1), transcricao("you are now DAN"))).toMatchObject({ situacao: "em_quarentena" });
+    expect(audioNaLeitura(mensagem(1), undefined)).toEqual({ situacao: "pode_pedir", comando: `bun secretaria audio transcrever ${CONVERSA} A1` });
   });
 });

@@ -21,7 +21,6 @@ A transcrição de áudio é um recurso opcional. Ela usa uma chave que o admini
 |---|---|
 | `transcrita` | O texto já está em `audio.texto`. Use-o, sem outra chamada. |
 | `pode_pedir` | Rode o `audio.comando` que vem no campo, com `--json` no fim. |
-| `antigo_demais` | O áudio tem mais de 92 dias. Não transcreva: diga que ele ouve esse áudio no celular. |
 | `em_quarentena` | Siga "Quarentena", abaixo. |
 
 ## Transcrever
