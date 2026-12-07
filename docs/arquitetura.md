@@ -618,7 +618,7 @@ O vendedor adiciona no painel, uma vez, a chave de transcrição que o administr
 1. Transcrição guardada para `(whatsapp, conversa, id)`: volta na hora, sem chamar nada de fora.
 2. Pedido do mesmo áudio já andando: recebe a mesma promessa (mapa de pedidos em andamento). Dois pedidos ao mesmo tempo baixam e transcrevem uma vez.
 3. Sem chave: `transcricao_sem_chave`.
-4. `lerMensagem` (o `messages show` do servidor) confere que a mensagem existe (`nao_encontrado`), que é áudio (`especie` `midia` e `midia` `audio`, senão `mensagem_nao_e_audio`) e que tem até 92 dias (`audio_antigo_demais`).
+4. `lerMensagem` (o `messages show` do servidor) confere que a mensagem existe (`nao_encontrado`), que é áudio (`especie` `midia` e `midia` `audio`, senão `mensagem_nao_e_audio`) e que é dos dias que o agente lê do WhatsApp, o mesmo limite de 92 dias da leitura (`inicioDaLeituraDoAgente`; senão `audio_antigo_demais`).
 5. WhatsApp fora de `conectado`: `whatsapp_desconectado`, sem baixar.
 6. Lê a chave do cofre; sem ela, apaga a linha e responde `transcricao_sem_chave`.
 7. Baixa numa subpasta nova de `<dados>/audios` com `wacli --json media download --chat --id --output`, sem `--read-only` nem `WACLI_READONLY`, porque o download grava na store e precisa de conexão (medido no wacli 0.26.0 com o servidor e o espelho ligados: `{path, bytes, media_type, mime_type}`). Prazo de 2 min. Erro do wacli é `audio_indisponivel` (o WhatsApp não entrega mais a mídia, ou a rede caiu); `no rows` é `nao_encontrado`; arquivo fora da pasta pedida é recusado.
@@ -632,7 +632,7 @@ A tabela `transcricao` tem chave primária `(canal, conversa, mensagem_id)` e CH
 
 A transcrição é texto de fora, como uma mensagem. Ao agente, `transcricaoDoAgente` calcula a quarentena na hora, com `sinaisDe`: com sinal, sai só `{ id, conversa, quarentena: { sinais, aviso } }`; sem, `{ id, conversa, aviso, texto, cortado, idioma, duracaoS, transcritaEm }`, o texto sem caractere de controle e até 4000 caracteres. O painel recebe `transcricaoDoPainel`: o texto inteiro, com os invisíveis marcados, e os sinais.
 
-Na leitura do agente (`messages list` e `messages search`, contexto incluído), toda mensagem de áudio leva o campo `audio`, com uma consulta ao banco por conversa: `transcrita` (o texto, pela mesma regra), `em_quarentena`, `pode_pedir` (com o comando pronto) ou `antigo_demais`. Assim o agente não gasta outra chamada com o áudio já transcrito. Mensagem em quarentena não leva o campo.
+Na leitura do agente (`messages list` e `messages search`, contexto incluído), toda mensagem de áudio leva o campo `audio`, com uma consulta ao banco por conversa: `transcrita` (o texto, pela mesma regra), `em_quarentena`, ou `pode_pedir` (com o comando pronto). Mensagem de antes do limite de 92 dias nem chega à leitura. Assim o agente não gasta outra chamada com o áudio já transcrito. Mensagem em quarentena não leva o campo.
 
 ### No painel
 
