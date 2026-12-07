@@ -27,6 +27,8 @@ export interface Alvos {
   readonly crmRecurso?: URL;
   readonly crmClientId?: URL | null;
   readonly caExtra?: string | null;
+  /** O serviço de transcrição falso. Sem ele, um endereço morto: nenhum teste fala com o xAI. */
+  readonly xai?: URL;
   readonly porta?: number;
   /** A pasta da Secretária. Sem ela, é o próprio repo. */
   readonly dirRepo?: string;
@@ -82,6 +84,7 @@ export function montarAmbiente(dirDados: string, dirFalso: string, alvos: Alvos,
     crmRecurso: alvos.crmRecurso ?? new URL("http://127.0.0.1:9/mcp"),
     crmClientId: alvos.crmClientId ?? null,
     caExtra: alvos.caExtra ?? null,
+    xai: alvos.xai ?? new URL("http://127.0.0.1:9"),
     agora,
   };
 }

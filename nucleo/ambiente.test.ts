@@ -125,7 +125,7 @@ describe("resolverAmbiente", () => {
     [
       "dois campos desconhecidos",
       escrever('{"desligarTls":true,"xyz":1}'),
-      "O ambiente.json da pasta de dados tem os campos `desligarTls`, `xyz`, que não existem. Os campos que existem são porta, wacli, navegador, crmRecurso, crmClientId e caExtra.",
+      "O ambiente.json da pasta de dados tem os campos `desligarTls`, `xyz`, que não existem. Os campos que existem são porta, wacli, navegador, crmRecurso, crmClientId, caExtra e xai.",
     ],
     ["JSON quebrado", escrever('{"porta":'), "O ambiente.json da pasta de dados não é um JSON válido."],
     ["porta fora da faixa", escrever('{"porta":70000}'), "O campo `porta` do ambiente.json da pasta de dados não serve."],

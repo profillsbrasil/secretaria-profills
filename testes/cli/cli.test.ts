@@ -105,7 +105,7 @@ describe("CLI com o servidor parado", () => {
           ok: false,
           erro: {
             codigo: "ambiente_invalido",
-            mensagem: "O ambiente.json da pasta de dados tem o campo `xyz`, que não existe. Os campos que existem são porta, wacli, navegador, crmRecurso, crmClientId e caExtra.",
+            mensagem: "O ambiente.json da pasta de dados tem o campo `xyz`, que não existe. Os campos que existem são porta, wacli, navegador, crmRecurso, crmClientId, caExtra e xai.",
             acao: "Diga ao vendedor qual campo tirar ou corrigir no `ambiente.json` da pasta de dados dele, com as palavras da mensagem. Quem edita o arquivo é ele; você não lê a pasta de dados.",
           },
         },
@@ -120,7 +120,7 @@ describe("CLI com o servidor parado", () => {
     expect(saida.codigo).toBe(0);
     expect(saida.envelope?.ok).toBe(true);
     const usos = (saida.envelope?.dados as { uso: string }[]).map((item) => item.uso.split(" ")[2]);
-    expect(usos).toEqual(["servidor", "abrir", "parar", "status", "esperar", "email", "conector", "diagnostico", "atualizacao", "tarefa", "escrita", "sincronizar", "relatorio", "revisao", "meu-dia", "ignorar", "wa", "instalar", "ajuda"]);
+    expect(usos).toEqual(["servidor", "abrir", "parar", "status", "esperar", "email", "conector", "diagnostico", "atualizacao", "tarefa", "escrita", "sincronizar", "relatorio", "revisao", "meu-dia", "ignorar", "audio", "wa", "instalar", "ajuda"]);
   });
 
   test.each([
@@ -151,6 +151,9 @@ describe("CLI com o servidor parado", () => {
     [["relatorio", "--de", "2026-11-01"]],
     [["relatorio", "--ate", "2026-11-01"]],
     [["relatorio", "semana"]],
+    [["audio", "ouvir", "5511900000001@s.whatsapp.net", "3EB0AUDIO1"]],
+    [["audio", "transcrever", "5511900000001@s.whatsapp.net"]],
+    [["audio", "transcrever", "nao-e-jid", "3EB0AUDIO1"]],
   ])("uso errado %p sai com 2 sem tocar no servidor", async (args) => {
     const saida = await rodar(pasta.bancada.dirDados, [...args, "--json"]);
     expect(saida.codigo).toBe(2);

@@ -52,6 +52,8 @@ export function prepararPasta(alvos: Alvos = {}): { readonly bancada: Bancada; a
   const arquivo: ArquivoDeAmbiente = { porta: 0, wacli: [...bancada.ambiente.wacli] };
   // Com o `client_id` real no padrão, a pasta de teste nunca aponta o CRM real: sem falso, o recurso é uma porta morta.
   arquivo.crmRecurso = (alvos.crmRecurso ?? new URL("http://127.0.0.1:9/mcp")).href;
+  // Do mesmo jeito, o serviço de transcrição: nenhum teste fala com o xAI de verdade.
+  arquivo.xai = (alvos.xai ?? new URL("http://127.0.0.1:9")).href;
   if (alvos.crmClientId) arquivo.crmClientId = alvos.crmClientId.href;
   if (alvos.caExtra) {
     const pem = join(bancada.dirFalso, "ca.pem");

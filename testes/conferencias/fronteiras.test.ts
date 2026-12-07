@@ -24,7 +24,13 @@ const DONOS_DE_API: readonly { readonly padrao: RegExp; readonly nome: string; r
   {
     padrao: /\.revelar\(/,
     nome: ".revelar(",
-    donos: ["nucleo/cofre/", "nucleo/conectores/crm/oauth.ts", "nucleo/conectores/crm/mcp.ts", "nucleo/conectores/email/imap.ts"],
+    donos: [
+      "nucleo/cofre/",
+      "nucleo/conectores/crm/oauth.ts",
+      "nucleo/conectores/crm/mcp.ts",
+      "nucleo/conectores/email/imap.ts",
+      "nucleo/transcricao/xai.ts",
+    ],
   },
   { padrao: /\bconsole\./, nome: "console.", donos: ["nucleo/registro/", "nucleo/cli/main.ts"] },
 ];
