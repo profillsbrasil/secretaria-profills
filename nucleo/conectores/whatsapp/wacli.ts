@@ -1,12 +1,19 @@
 import { z } from "zod";
 import {
+  DIAS_NO_MAXIMO_DA_LEITURA_DO_WHATSAPP_PELO_AGENTE,
+  diaEm,
+  falha,
+  lerInstanteDoWacli,
   lerTelefone,
+  ok,
   payloadQr,
   telefoneDoJid,
   textoExterno,
   type ContaWhatsapp,
   type EntradaConectar,
   type EventoWhatsapp,
+  type Instante,
+  type Resultado,
 } from "../../dominio";
 
 /**
@@ -149,6 +156,36 @@ export function lerLeitura(args: readonly string[]): LeituraPermitida | null {
   }
   if (posicionais.length !== leitura.posicionais) return null;
   return { args: [...leitura.comando, ...flags, "--", ...posicionais], comando: leitura.comando.join(" ") } as unknown as LeituraPermitida;
+}
+
+/** As leituras que trazem mensagem. Só nelas vale o limite de dias do agente. */
+const LEITURAS_DE_MENSAGEM = ["messages list", "messages search"];
+const FLAGS_DE_DATA = ["--after=", "--before="];
+
+/**
+ * Prende a leitura de mensagens do agente aos dias de `inicio` para cá. Sem `--after`, põe `--after=inicio`;
+ * `--after` ou `--before` antes de `inicio`, ou fora do formato do wacli, é recusado. O cursor do wacli guarda
+ * os filtros e a consulta da página seguinte repete o `--after`, então paginar não passa do limite.
+ */
+export function limitarLeituraDoAgente(leitura: LeituraPermitida, inicio: Instante): Resultado<LeituraPermitida> {
+  if (!LEITURAS_DE_MENSAGEM.includes(leitura.comando)) return ok(leitura);
+  const separador = leitura.args.indexOf("--");
+  const flags = leitura.args.slice(0, separador);
+  const limite = inicio.replace(".000Z", "Z");
+  for (const flag of flags) {
+    const prefixo = FLAGS_DE_DATA.find((nome) => flag.startsWith(nome));
+    if (prefixo === undefined) continue;
+    const instante = lerInstanteDoWacli(flag.slice(prefixo.length));
+    if (instante === null) return falha("entrada_invalida", "Mande `--after` e `--before` como AAAA-MM-DD ou no formato 2026-12-01T09:00:00Z.");
+    if (instante < Date.parse(inicio)) {
+      return falha(
+        "entrada_invalida",
+        `O agente lê do WhatsApp só os últimos ${DIAS_NO_MAXIMO_DA_LEITURA_DO_WHATSAPP_PELO_AGENTE} dias: desde ${diaEm(inicio)} (${limite}). Mande \`--after\` e \`--before\` a partir daí, ou leia sem \`--after\`. Mensagem mais antiga o vendedor vê no próprio WhatsApp.`,
+      );
+    }
+  }
+  if (flags.some((flag) => flag.startsWith("--after="))) return ok(leitura);
+  return ok({ ...leitura, args: [...flags, `--after=${limite}`, ...leitura.args.slice(separador)] });
 }
 
 const linha = z.object({ event: z.string(), data: z.record(z.string(), z.unknown()).optional() });

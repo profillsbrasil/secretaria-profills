@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { caminhosDosDados } from "../../nucleo/ambiente";
 import { historico, lerConector } from "../../nucleo/banco";
 import type { Conectores, Temporizador } from "../../nucleo/conectores";
-import { PRAZOS_MS, acoesPossiveis, type EstadoWhatsapp } from "../../nucleo/dominio";
+import { PRAZOS_MS, acoesPossiveis, inicioDaLeituraDoAgente, instante, type EstadoWhatsapp } from "../../nucleo/dominio";
 import { WACLI_FALSO, efeitosAssentados, esperar, montarBancada, sondar, vivo, type Bancada } from "../falsos/bancada";
 import { chatDoWacli, contatoDoWacli, mensagemDoWacli, type LeiturasDoWacliFalso, type PassoDoWacliFalso } from "../falsos/wacli";
 
@@ -526,7 +526,7 @@ describe("WhatsApp: leitura para o agente", () => {
     const busca = await conectores.lerWhatsapp(["messages", "search", "pedido 123", "--limit", "5"]);
     expect(busca).toEqual({ ok: true, dados: { tipo: "busca", mensagens: [], contexto: [], pagina: { temMais: false, cursor: null } } });
     expect(b.chamadas().at(-1)).toMatchObject({
-      args: ["--read-only", "--json", "messages", "search", "--limit=5", "--", "pedido 123"],
+      args: ["--read-only", "--json", "messages", "search", "--limit=5", `--after=${inicioDaLeituraDoAgente(instante(new Date())).replace(".000Z", "Z")}`, "--", "pedido 123"],
       env: { WACLI_READONLY: "1" },
     });
     for (const args of [["messages", "list"], ["chats", "list"], ["contacts", "search", "ana"]]) {

@@ -7,9 +7,11 @@ import {
   conversaParaOAgente,
   contatoParaOAgente,
   especieDaMensagem,
+  inicioDaLeituraDoAgente,
   leituraParaOAgente,
   lerCursor,
   lerIdDeMensagem,
+  lerInstanteDoWacli,
   lerJid,
   mensagemParaOAgente,
   mensagemParaOPainel,
@@ -314,4 +316,30 @@ describe("leituraParaOAgente e a mensagem no painel", () => {
     expect(Array.from(visto.texto)).toHaveLength(TAMANHO_MAXIMO_DO_TEXTO);
     expect(visto.texto.endsWith("…")).toBe(true);
   });
+});
+
+describe("o limite de dias da leitura do agente", () => {
+  test("começa à meia-noite de Brasília do 92º dia, hoje incluído, e não muda ao longo do dia", () => {
+    const inicio = (agora: string): string => inicioDaLeituraDoAgente(agora as Instante);
+    expect(inicio("2026-12-07T03:00:00.000Z")).toBe("2026-09-07T03:00:00.000Z");
+    expect(inicio("2026-12-08T02:59:59.000Z")).toBe("2026-09-07T03:00:00.000Z");
+    expect(inicio("2026-12-08T03:00:00.000Z")).toBe("2026-09-08T03:00:00.000Z");
+  });
+
+  test.each([
+    ["2026-09-07", "2026-09-07T00:00:00.000Z"],
+    ["2026-09-07T03:00:00Z", "2026-09-07T03:00:00.000Z"],
+    ["2026-09-07T00:00:00-03:00", "2026-09-07T03:00:00.000Z"],
+    ["2026-09-07T05:30:00+02:30", "2026-09-07T03:00:00.000Z"],
+    ["2026-09-07T03:00:00.250Z", "2026-09-07T03:00:00.250Z"],
+  ])("o wacli lê %p como %p", (texto, esperado) => {
+    expect(new Date(lerInstanteDoWacli(texto) ?? Number.NaN).toISOString()).toBe(esperado);
+  });
+
+  test.each(["", "2026-02-30", "2026-09-07T24:00:00Z", "2026-09-07T03:00:00", "2026-09-07t03:00:00z", "0050-01-01", "2026-09-07T03:00:00+24:00", " 2026-09-07"])(
+    "%p não é instante que o wacli lê",
+    (texto) => {
+      expect(lerInstanteDoWacli(texto)).toBeNull();
+    },
+  );
 });

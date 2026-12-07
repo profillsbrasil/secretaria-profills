@@ -1,3 +1,5 @@
+import { somarAoDia } from "./crm-leitura";
+import { diaEm, inicioDoDia } from "./dia";
 import { sinaisDe, sinaisDeInjecao, type Sinal } from "./injecao";
 import { lerTelefone, textoExterno, type Instante, type Telefone, type TextoExterno } from "./tipos";
 
@@ -279,3 +281,53 @@ export type LeituraDeWhatsapp =
   | ({ readonly tipo: "contatos"; readonly contatos: readonly Contato[] } & ComIlegiveis)
   /** `doctor` não tem texto de cliente: segue como o wacli o escreveu. */
   | { readonly tipo: "diagnostico"; readonly dados: unknown };
+
+/**
+ * Quantos dias para trás o agente lê mensagens do WhatsApp, hoje incluído. Fixo, sem opção de ampliar:
+ * histórico velho gasta token e polui o trabalho. Mensagem mais antiga o vendedor vê no próprio WhatsApp.
+ */
+export const DIAS_NO_MAXIMO_DA_LEITURA_DO_WHATSAPP_PELO_AGENTE = 92;
+
+/**
+ * A meia-noite de Brasília que abre o primeiro dos dias que o agente lê. O mesmo instante o dia todo: o cursor
+ * do wacli guarda os filtros, e um `--after` que mudasse a cada pedido invalidaria a página seguinte.
+ */
+export function inicioDaLeituraDoAgente(agora: Instante): Instante {
+  return inicioDoDia(somarAoDia(diaEm(agora), 1 - DIAS_NO_MAXIMO_DA_LEITURA_DO_WHATSAPP_PELO_AGENTE));
+}
+
+const INSTANTE_DO_WACLI = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}):(\d{2})(\.\d+)?(Z|[+-]\d{2}:\d{2}))?$/;
+
+/**
+ * O instante, em milissegundos, que o wacli 0.26.0 lê em `--after` e `--before` (`parseTime`, `cmd/wacli/helpers.go`):
+ * RFC 3339, ou `AAAA-MM-DD` à meia-noite de UTC. `null` para o resto e para data ou hora que não existe, que o
+ * `Date.parse` aceitaria virando o mês.
+ */
+export function lerInstanteDoWacli(texto: string): number | null {
+  const partes = INSTANTE_DO_WACLI.exec(texto);
+  if (partes === null) return null;
+  const [, ano, mes, dia, hora = "0", minuto = "0", segundo = "0", fracao = "", fuso = "Z"] = partes;
+  const [a, m, d, h, mi, s] = [ano, mes, dia, hora, minuto, segundo].map(Number) as [number, number, number, number, number, number];
+  const data = new Date(Date.UTC(a, m - 1, d, h, mi, s));
+  const existe = data.getUTCFullYear() === a && data.getUTCMonth() === m - 1 && data.getUTCDate() === d && data.getUTCHours() === h && data.getUTCMinutes() === mi && data.getUTCSeconds() === s;
+  const [horasDoFuso, minutosDoFuso] = fuso === "Z" ? [0, 0] : [Number(fuso.slice(1, 3)), Number(fuso.slice(4, 6))];
+  if (!existe || horasDoFuso > 23 || minutosDoFuso > 59) return null;
+  const desvio = (fuso.startsWith("-") ? -1 : 1) * (horasDoFuso * 60 + minutosDoFuso) * 60_000;
+  return data.getTime() - desvio + Math.floor(Number(`0${fracao}`) * 1000);
+}
+
+/**
+ * A leitura do agente sem mensagem de antes de `inicio`. O servidor já manda `--after`, mas o contexto da busca
+ * (`--context-before`) vem da conversa inteira, sem o filtro de data.
+ */
+export function semMensagemAntesDe(leitura: LeituraDeWhatsapp, inicio: Instante): LeituraDeWhatsapp {
+  const recente = (mensagem: Mensagem) => Date.parse(mensagem.em) >= Date.parse(inicio);
+  switch (leitura.tipo) {
+    case "mensagens":
+      return { ...leitura, mensagens: leitura.mensagens.filter(recente) };
+    case "busca":
+      return { ...leitura, mensagens: leitura.mensagens.filter(recente), contexto: leitura.contexto.map((bloco) => ({ ...bloco, mensagens: bloco.mensagens.filter(recente) })) };
+    default:
+      return leitura;
+  }
+}

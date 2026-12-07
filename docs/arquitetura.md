@@ -528,6 +528,20 @@ O agente lê o WhatsApp por `bun secretaria wa`, que chama `POST /api/whatsapp/l
 | Schemas e os erros de formato | `nucleo/conectores/whatsapp/leitura.ts` |
 | Leituras do servidor: `listarConversas`, `ultimasMensagens`, `resolverIdentidades`, `lerMensagem` | `Conectores`, em `nucleo/conectores/index.ts` |
 
+### Só os últimos 92 dias
+
+O agente lê mensagens só dos últimos 92 dias, hoje incluído (`DIAS_NO_MAXIMO_DA_LEITURA_DO_WHATSAPP_PELO_AGENTE`, `nucleo/dominio/whatsapp-leitura.ts`). O limite é fixo e nada o amplia: histórico velho gasta token e polui o trabalho, e o vendedor vê a mensagem mais antiga no próprio WhatsApp. Ele começa na meia-noite de Brasília do 92º dia (`inicioDaLeituraDoAgente`) e fica igual o dia todo.
+
+Vale para `messages list` e `messages search` pedidos em `POST /api/whatsapp/ler` (`limitarLeituraDoAgente`, `nucleo/conectores/whatsapp/wacli.ts`):
+
+- sem `--after`, o servidor põe `--after` no começo do limite, em RFC 3339 sem fração;
+- `--after` ou `--before` antes do começo é `entrada_invalida`, com a data do limite, sem chamar o wacli;
+- `--after` ou `--before` que o wacli 0.26.0 não lê como data (`parseTime`: RFC 3339 ou `AAAA-MM-DD` à meia-noite de UTC) também é `entrada_invalida`, porque o wacli ignora `--after` vazio;
+- o cursor não fura: o wacli guarda no cursor o hash dos filtros, `--after` incluído, recusa a página com outros filtros e aplica o `--after` na consulta de toda página. Como o começo é o mesmo o dia todo, repetir o comando com `--cursor` dá o mesmo `--after`. Na virada do dia, o cursor de ontem é recusado pelo wacli, como já acontece quando o arquivo muda;
+- o contexto da busca (`--context-before`) vem da conversa inteira, sem o filtro de data: o servidor tira da resposta toda mensagem de antes do limite (`semMensagemAntesDe`), da lista e do contexto.
+
+`chats list`, `contacts search` e `doctor` não mudam. As leituras do servidor e do painel (`listarConversas`, `ultimasMensagens`, `mensagensEntre`, a conversa e a quarentena do painel) não passam pelo limite: o vendedor lê a conversa dele inteira. O limite da revisão (`DIAS_NO_MAXIMO_DA_REVISAO`) é outro número: o tamanho do período pedido, igual ao do relatório, que lê o CRM, e não a distância até hoje. A revisão também respeita o limite do agente: `de` antes do primeiro dos 92 dias é `entrada_invalida` (seção "Revisão de conversas").
+
 ### Telefone e `@lid`
 
 Só o JID `@s.whatsapp.net` vira telefone. Os dígitos de um `@lid` são um identificador interno do WhatsApp, não um número: `telefoneDoJid` devolve `null` para ele, e o campo `phone` do wacli não é usado para um contato `@lid`. O par telefone e `@lid` só vem de `contacts resolve` (`resolverIdentidades`), que lê o mapa verificado da sessão. `contacts resolve` e `messages show` são leituras do servidor, fora da lista do agente.
@@ -1128,7 +1142,7 @@ A resposta é `{ canal, conversa, revisada_em, desfecho, escrita_id, de, ate, no
 
 `GET /api/revisao/pendentes` é só do agente. A query leva `de` e `ate` (`AAAA-MM-DD`, as duas ou nenhuma) e `incluir_revisadas=1`. A rota chama `server.timeout(req, 0)`: ela lê uma conversa por vez no wacli e o CRM por até 60 s.
 
-**Período.** Sem datas, cada conversa é lida desde a marca dela, até 7 dias atrás (`DIAS_DO_PERIODO_PADRAO`), até agora. Com datas, da meia-noite de Brasília de `de` à de depois de `ate` (`inicioDoDia`), e depois da marca quando ela cai dentro. O período pedido vai até 92 dias, o mesmo do relatório (`DIAS_NO_MAXIMO_DA_REVISAO`), porque os dois leem os atendimentos do CRM do período. `incluir_revisadas` lê do início do período, ignorando a marca. As recusas do cartão continuam valendo.
+**Período.** Sem datas, cada conversa é lida desde a marca dela, até 7 dias atrás (`DIAS_DO_PERIODO_PADRAO`), até agora. Com datas, da meia-noite de Brasília de `de` à de depois de `ate` (`inicioDoDia`), e depois da marca quando ela cai dentro. O período pedido vai até 92 dias, o mesmo do relatório (`DIAS_NO_MAXIMO_DA_REVISAO`), porque os dois leem os atendimentos do CRM do período. E `de` não vem antes do primeiro dos 92 dias que o agente lê do WhatsApp (`inicioDaLeituraDoAgente`, seção "Leitura do WhatsApp e quarentena"): um trecho mais antigo daria um comando de leitura que o servidor recusa. Com `de` anterior, a resposta é `entrada_invalida`, com o dia em que o limite começa e que o vendedor vê a conversa mais antiga no próprio WhatsApp, sem ler o wacli. Sem datas, nada muda. `incluir_revisadas` lê do início do período, ignorando a marca. As recusas do cartão continuam valendo.
 
 **De onde vem "mensagem depois da marca".** O cache `conversas_cache` só tem as conversas do Meu dia, então não serve para uma revisão de ontem. O servidor lê o espelho do wacli, sem guardar nada:
 

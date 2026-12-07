@@ -173,6 +173,19 @@ describe("revisão de conversas: pendentes e marcar", () => {
     expect(await envelope(p.agente("/api/revisao/pendentes?de=2026-11-12"))).toMatchObject({ status: 400, erro: { codigo: "entrada_invalida" } });
   });
 
+  test("o período que começa antes dos 92 dias da leitura do WhatsApp é recusado sem ler o wacli; dentro do limite, passa", async () => {
+    const { p } = await subirSincronizado();
+    // O relógio está em 13/11/2026: o primeiro dos 92 dias é 14/08/2026.
+    const antesDaRecusa = p.bancada.chamadas().length;
+    const recusa = await envelope(p.agente("/api/revisao/pendentes?de=2026-08-13&ate=2026-08-20"));
+    expect(recusa).toMatchObject({ status: 400, erro: { codigo: "entrada_invalida" } });
+    expect(recusa.ok ? "" : recusa.erro.mensagem).toContain("só os últimos 92 dias: desde 2026-08-14");
+    expect(recusa.ok ? "" : recusa.erro.mensagem).toContain("o vendedor vê no próprio WhatsApp");
+    expect(p.bancada.chamadas().length).toBe(antesDaRecusa);
+    const noLimite = await pendentes(p, "?de=2026-08-14&ate=2026-11-13");
+    expect(noLimite.periodo).toEqual({ de: "2026-08-14", ate: "2026-11-13", padrao: false, incluir_revisadas: false });
+  });
+
   test("CRM fora do ar: as conversas vêm, com os atendimentos como não lidos", async () => {
     const { p, falso } = await subirSincronizado();
     falso.botoes.ferramentasForaDoAr.add("meus_atendimentos");

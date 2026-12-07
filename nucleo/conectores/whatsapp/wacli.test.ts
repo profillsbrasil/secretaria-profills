@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { Telefone } from "../../dominio";
+import type { Instante, Telefone } from "../../dominio";
 import {
   ambienteDoWacli,
   argumentosDoWacli,
@@ -9,6 +9,7 @@ import {
   lerErroDaResposta,
   lerLeitura,
   lerResposta,
+  limitarLeituraDoAgente,
   type UsoDoWacli,
 } from "./wacli";
 
@@ -213,5 +214,56 @@ describe("argv do wacli", () => {
       ["doctor", "x"],
     ];
     for (const args of recusados) expect({ args, lida: lerLeitura(args) }).toEqual({ args, lida: null });
+  });
+});
+
+describe("o limite de dias da leitura do agente", () => {
+  const INICIO = "2026-09-07T03:00:00.000Z" as Instante;
+  const limitar = (...args: string[]) => {
+    const leitura = lerLeitura(args);
+    if (leitura === null) throw new Error(`fora da lista: ${args.join(" ")}`);
+    const limitada = limitarLeituraDoAgente(leitura, INICIO);
+    return limitada.ok ? limitada.dados.args.join(" ") : limitada.erro;
+  };
+
+  test("sem --after, a leitura de mensagens sai com --after no início do limite", () => {
+    expect(limitar("messages", "list", "--chat", "5511900000001@s.whatsapp.net")).toBe("messages list --chat=5511900000001@s.whatsapp.net --after=2026-09-07T03:00:00Z --");
+    expect(limitar("messages", "search", "proposta", "--limit", "5")).toBe("messages search --limit=5 --after=2026-09-07T03:00:00Z -- proposta");
+  });
+
+  test("a página seguinte leva o mesmo --after que a primeira, e o cursor segue igual", () => {
+    expect(limitar("messages", "list", "--cursor", "eyJ2IjoxfQ")).toBe("messages list --cursor=eyJ2IjoxfQ --after=2026-09-07T03:00:00Z --");
+    expect(limitar("messages", "list", "--after", "2026-10-01", "--cursor", "eyJ2IjoxfQ")).toBe("messages list --after=2026-10-01 --cursor=eyJ2IjoxfQ --");
+  });
+
+  test("--after e --before dentro do limite passam como vieram", () => {
+    expect(limitar("messages", "list", "--after", "2026-09-07T03:00:00Z", "--before", "2026-12-01")).toBe("messages list --after=2026-09-07T03:00:00Z --before=2026-12-01 --");
+    expect(limitar("messages", "search", "oi", "--after=2026-09-07T00:00:00-03:00")).toBe("messages search --after=2026-09-07T00:00:00-03:00 -- oi");
+  });
+
+  test.each([
+    ["--after", "2026-09-06"],
+    ["--after", "2026-09-07T02:59:59Z"],
+    ["--after", "2026-09-07T00:00:00+00:00"],
+    ["--before", "2026-01-01"],
+  ])("%s %s, antes do limite, é recusado e diz o limite", (flag, valor) => {
+    const recusa = limitar("messages", "list", "--after", "2026-10-01", flag, valor);
+    expect(recusa).toMatchObject({ codigo: "entrada_invalida" });
+    expect(JSON.stringify(recusa)).toContain("92 dias: desde 2026-09-07 (2026-09-07T03:00:00Z)");
+    expect(JSON.stringify(recusa)).toContain("o vendedor vê no próprio WhatsApp");
+  });
+
+  test("--after repetido não fura: basta um antes do limite para recusar", () => {
+    expect(limitar("messages", "list", "--after", "2026-10-01", "--after", "2020-01-01")).toMatchObject({ codigo: "entrada_invalida" });
+  });
+
+  test.each(["", "ontem", "2026-02-30", "2026-09-07 03:00:00", "2026-09-07t03:00:00z", " 2026-10-01", "1794414452"])("--after=%p fora do formato é recusado", (valor) => {
+    expect(limitar("messages", "list", `--after=${valor}`)).toMatchObject({ codigo: "entrada_invalida" });
+  });
+
+  test("chats list, contacts search e doctor não mudam", () => {
+    expect(limitar("chats", "list", "--limit", "5")).toBe("chats list --limit=5 --");
+    expect(limitar("contacts", "search", "ana")).toBe("contacts search -- ana");
+    expect(limitar("doctor")).toBe("doctor --");
   });
 });

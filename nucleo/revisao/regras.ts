@@ -1,10 +1,12 @@
 import {
+  DIAS_NO_MAXIMO_DA_LEITURA_DO_WHATSAPP_PELO_AGENTE,
   DIAS_NO_MAXIMO_DO_RELATORIO,
   diaEm,
   diasEntre,
   ehConteudo,
   ESCOLHER_O_CLIENTE_NO_PAINEL,
   falha,
+  inicioDaLeituraDoAgente,
   inicioDoDia,
   instante,
   lerDia,
@@ -167,6 +169,13 @@ export function periodoDaRevisao(pedido: { readonly de?: string | undefined; rea
   if (de === null || ate === null) return falha("entrada_invalida", "Mande `de` e `ate` como AAAA-MM-DD, dias que existem no calendário.");
   if (de > ate) return falha("entrada_invalida", "A data `de` não pode vir depois de `ate`.");
   if (diasEntre(de, ate) + 1 > DIAS_NO_MAXIMO_DA_REVISAO) return falha("entrada_invalida", `O período vai até ${DIAS_NO_MAXIMO_DA_REVISAO} dias. Mande um período menor.`);
+  const primeiroDia = diaEm(inicioDaLeituraDoAgente(agora));
+  if (de < primeiroDia) {
+    return falha(
+      "entrada_invalida",
+      `O agente lê do WhatsApp só os últimos ${DIAS_NO_MAXIMO_DA_LEITURA_DO_WHATSAPP_PELO_AGENTE} dias: desde ${primeiroDia}. Mande \`de\` a partir daí. Conversa mais antiga o vendedor vê no próprio WhatsApp.`,
+    );
+  }
   return ok({ de, ate, padrao: false, inicio: inicioDoDia(de), fim: inicioDoDia(somarAoDia(ate, 1)) });
 }
 
