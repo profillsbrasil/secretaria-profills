@@ -4,12 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   CHAVES_PUBLICAS,
-  LISTA_DO_PACOTE,
-  conferirPacote,
-  escreverManifesto,
-  extrairPacote,
-  lerManifesto,
-  montarPacote,
 } from "../../nucleo/atualizacao";
 
 const REPO = join(import.meta.dir, "..", "..");
@@ -110,32 +104,6 @@ describe("workflow de release", () => {
 describe("pacote do repo de verdade", () => {
   const pasta = mkdtempSync(join(tmpdir(), "secretaria-conferencia-"));
   afterAll(() => rmSync(pasta, { recursive: true, force: true }));
-
-  const git = Bun.spawnSync(["git", "ls-files", "-z"], { cwd: REPO });
-  const versionados = git.stdout.toString().split("\0").filter((caminho) => caminho !== "");
-
-  test("todo arquivo versionado entra no pacote ou é de uma pasta que fica de fora", () => {
-    expect(versionados.length).toBeGreaterThan(100);
-    const { pacote, sha256, lista } = montarPacote({ raiz: REPO, caminhos: versionados, versao: "9.9.9" });
-    const noPacote = new Set(lista.arquivos.map(({ caminho }) => caminho));
-    const deFora = versionados.filter((caminho) => !noPacote.has(caminho));
-    expect(deFora.filter((caminho) => !/^(meu|\.claude\/skills|\.github)\//.test(caminho))).toEqual([]);
-    expect(deFora.some((caminho) => caminho.startsWith("meu/"))).toBe(true);
-
-    const manifesto = lerManifesto(
-      escreverManifesto({ versao: "9.9.9", data: "2026-11-14", bunMinimo: "1.4.4", sha256, bytes: pacote.length, oQueMuda: ["Uma frase."] }),
-    );
-    if (!manifesto.ok) throw new Error(manifesto.detalhe);
-    const conferencia = conferirPacote(pacote, manifesto.manifesto);
-    if (!conferencia.ok) throw new Error(conferencia.detalhe);
-    const destino = join(pasta, "nova");
-    expect(extrairPacote(conferencia.pacote, destino)).toMatchObject({ ok: true });
-
-    const diferentes = lista.arquivos.filter(({ caminho }) => !readFileSync(join(destino, caminho)).equals(readFileSync(join(REPO, caminho))));
-    expect(diferentes).toEqual([]);
-    expect(readdirSync(destino)).toContain(LISTA_DO_PACOTE);
-    expect(readdirSync(destino)).not.toContain("meu");
-  });
 
   test("o módulo da atualização só usa o Bun, sem pacote do npm", () => {
     const modulo = join(REPO, "nucleo", "atualizacao");

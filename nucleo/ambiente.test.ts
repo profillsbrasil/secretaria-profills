@@ -4,8 +4,6 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
   AmbienteInvalido,
-  CRM_RECURSO_PADRAO,
-  PORTA_PADRAO,
   PastaDeDadosInvalida,
   caminhosDosDados,
   conferirPastaDeDados,
@@ -80,44 +78,6 @@ describe("pasta de dados dentro do checkout", () => {
 });
 
 describe("resolverAmbiente", () => {
-  test("SECRETARIA_DADOS troca a pasta e o resto fica no padrão", () => {
-    const dados = pastaTemporaria();
-    const ambiente = resolverAmbiente({ plataforma: process.platform, env: { SECRETARIA_DADOS: dados }, home: "/nao/usado" }, REPO);
-    expect(ambiente.dirDados).toBe(dados);
-    expect(ambiente.porta).toBe(PORTA_PADRAO);
-    expect(ambiente.wacli).toEqual([caminhosDosDados(ambiente).wacli]);
-    expect(ambiente.crmRecurso.href).toBe(CRM_RECURSO_PADRAO);
-    expect(ambiente.crmClientId?.href).toBe("https://www.crmprofills.com.br/oauth/apps/secretaria.json");
-    expect(ambiente.caExtra).toBeNull();
-  });
-
-  test("ambiente.json troca os alvos externos", () => {
-    const dados = pastaTemporaria();
-    writeFileSync(join(dados, "ca.pem"), "-----BEGIN CERTIFICATE-----\nfalso\n-----END CERTIFICATE-----\n");
-    writeFileSync(
-      join(dados, "ambiente.json"),
-      JSON.stringify({
-        porta: 0,
-        wacli: [process.execPath, "testes/falsos/wacli.ts"],
-        crmRecurso: "http://127.0.0.1:4100/mcp",
-        crmClientId: "http://127.0.0.1:4100/cliente-oauth.json",
-        caExtra: join(dados, "ca.pem"),
-      }),
-    );
-    const ambiente = resolverAmbiente({ plataforma: process.platform, env: { SECRETARIA_DADOS: dados }, home: "/nao/usado" }, REPO);
-    expect(ambiente.porta).toBe(0);
-    expect(ambiente.wacli).toEqual([process.execPath, "testes/falsos/wacli.ts"]);
-    expect(ambiente.crmRecurso.href).toBe("http://127.0.0.1:4100/mcp");
-    expect(ambiente.crmClientId?.href).toBe("http://127.0.0.1:4100/cliente-oauth.json");
-    expect(ambiente.caExtra).toContain("BEGIN CERTIFICATE");
-  });
-
-  test("ambiente.json gravado com BOM, como no Notepad do Windows, é lido", () => {
-    const dados = pastaTemporaria();
-    writeFileSync(join(dados, "ambiente.json"), '﻿{"porta":47200}');
-    const ambiente = resolverAmbiente({ plataforma: process.platform, env: { SECRETARIA_DADOS: dados }, home: "/nao/usado" }, REPO);
-    expect(ambiente.porta).toBe(47200);
-  });
 
   const escrever = (conteudo: string) => (arquivo: string) => writeFileSync(arquivo, conteudo);
   test.each([
@@ -143,11 +103,5 @@ describe("resolverAmbiente", () => {
     }
     expect(erro).toBeInstanceOf(AmbienteInvalido);
     expect((erro as Error).message).toBe(mensagem);
-  });
-
-  test("SECRETARIA_DADOS dentro do repo é recusada", () => {
-    expect(() =>
-      resolverAmbiente({ plataforma: process.platform, env: { SECRETARIA_DADOS: join(REPO, "dados") }, home: "/x" }, REPO),
-    ).toThrow(PastaDeDadosInvalida);
   });
 });

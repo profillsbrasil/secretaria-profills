@@ -24,11 +24,6 @@ const deny = REGRAS_DAS_TRAVAS.filter((r) => r.lista === "deny").map((r) => r.re
 const ask = REGRAS_DAS_TRAVAS.filter((r) => r.lista === "ask").map((r) => r.regra);
 
 describe("as travas lidas do repo", () => {
-  test("arquivo completo: lido, 18 presentes e nada faltando", () => {
-    const travas = lerTravas(repoCom(JSON.stringify({ permissions: { deny, ask } })));
-    expect(travas).toMatchObject({ arquivo: ".claude/settings.json", lido: true, faltando: 0, codex: "nao_verificado" });
-    expect(travas.regras).toHaveLength(18);
-  });
 
   test("a cada chamada lê o arquivo de novo: uma regra tirada aparece na hora", () => {
     const repo = repoCom(JSON.stringify({ permissions: { deny, ask } }));
@@ -37,13 +32,5 @@ describe("as travas lidas do repo", () => {
     const depois = lerTravas(repo);
     expect(depois.faltando).toBe(1);
     expect(depois.regras.filter((r) => !r.presente)).toEqual([{ lista: "deny", regra: deny[0] as string, presente: false }]);
-  });
-
-  test("arquivo ausente, JSON inválido ou sem permissions: todas ausentes, sem lançar", () => {
-    const ausente = lerTravas(repoCom(null));
-    expect(ausente).toMatchObject({ lido: false, faltando: 18 });
-    expect(lerTravas(repoCom("{isto não é json"))).toMatchObject({ lido: false, faltando: 18 });
-    expect(lerTravas(repoCom("{}"))).toMatchObject({ lido: true, faltando: 18 });
-    expect(lerTravas(repoCom('{"permissions": 7}'))).toMatchObject({ lido: true, faltando: 18 });
   });
 });

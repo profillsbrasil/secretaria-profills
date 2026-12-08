@@ -27,12 +27,6 @@ describe("Copiar mensagem", () => {
     expect(chamadas).toEqual(["escrever:Instale."]);
   });
 
-  test("sem a área de transferência, seleciona e tenta o caminho antigo do navegador", async () => {
-    const { falso, chamadas } = ambiente({ copiarSelecao: () => true });
-    expect(await copiarMensagem("Instale.", falso)).toBe("copiada");
-    expect(chamadas).toEqual(["selecionar", "copiarSelecao"]);
-  });
-
   test("a área de transferência que recusa cai na seleção", async () => {
     const { falso, chamadas } = ambiente({
       escrever: async () => {

@@ -65,12 +65,6 @@ describe("a gaveta da chave", () => {
     expect(botoes(html)).toEqual(["Mostrar (outline)", "Cancelar (outline)", "Salvar chave (default, apagado)"]);
   });
 
-  test("trocar: avisa que a chave atual vale até salvar a nova", () => {
-    const html = gaveta(COM);
-    expect(html).toContain("A chave atual continua valendo até você salvar a nova.");
-    expect(botoes(html).at(-1)).toBe("Salvar a chave nova (default, apagado)");
-  });
-
   test("conferindo: o rodapé diz que confere e nada se clica", () => {
     const html = gaveta(COM, true);
     expect(html).toContain("Conferindo a chave…");

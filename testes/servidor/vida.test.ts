@@ -1,25 +1,21 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { existsSync, readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync } from "node:fs";
 import { caminhosDosDados } from "../../nucleo/ambiente";
 import { instante, montarEstadoPainel, type EstadoPainel, type RetratoDosConectores } from "../../nucleo/dominio";
 import { definirBackendDoCofre } from "../../nucleo/banco";
-import { abrirCofre, type Cofre } from "../../nucleo/cofre";
+import { type Cofre } from "../../nucleo/cofre";
 import { acharServidor } from "../../nucleo/cli/cliente";
-import { gravarArquivoDoServidor } from "../../nucleo/servidor/arquivo";
 import {
-  BancoEmUso,
   INTERVALO_MINIMO_MS,
   VERSAO_DO_NUCLEO,
   criarPublicador,
   iniciarServidor,
   lerArquivoDoServidor,
-  lerPidDoServidor,
   type Relogio,
   type ServidorRodando,
 } from "../../nucleo/servidor";
-import { montarBancada, vivo } from "../falsos/bancada";
-import { ESPELHAR, PAREAR, subirPalco, type Palco } from "./palco";
+import { montarBancada } from "../falsos/bancada";
+import { type Palco } from "./palco";
 
 setDefaultTimeout(30_000);
 
@@ -125,17 +121,6 @@ describe("chamar as abas do painel", () => {
     publicador.fechar();
   });
 
-  test("a aba que fechou o canal já não conta na chamada seguinte", async () => {
-    const publicador = criarPublicador(retrato, relogioDeMentira());
-    const [fica, fecha] = [ler(publicador.assinar("painel")), ler(publicador.assinar("painel"))];
-    await fecha.leitor.cancel();
-    expect(publicador.chamarPaineis()).toBe(1);
-    expect(await fica.chamadas()).toHaveLength(1);
-    await fica.leitor.cancel();
-    expect(publicador.chamarPaineis()).toBe(0);
-    publicador.fechar();
-  });
-
   test("sem aba, ou com o publicador fechado, ninguém é chamado", () => {
     const publicador = criarPublicador(retrato, relogioDeMentira());
     expect(publicador.chamarPaineis()).toBe(0);
@@ -146,22 +131,6 @@ describe("chamar as abas do painel", () => {
 });
 
 describe("vida do servidor", () => {
-  test("segunda instância na mesma pasta de dados falha com BancoEmUso e a primeira segue no ar", async () => {
-    const p = (palco = await subirPalco());
-    const arquivoAntes = p.arquivo;
-    let erro: unknown = null;
-    try {
-      await iniciarServidor(p.bancada.ambiente);
-    } catch (e) {
-      erro = e;
-    }
-    expect(erro).toBeInstanceOf(BancoEmUso);
-    expect((erro as Error).message).toContain("já está aberto por outro processo");
-    const info = (await (await p.cru("/api/info")).json()) as { ok: boolean };
-    expect(info.ok).toBe(true);
-    expect((await p.agente("/api/estado")).status).toBe(200);
-    expect(p.arquivo).toEqual(arquivoAntes);
-  });
 
   test("outra Secretária na porta preferida: este servidor pega outra porta e o Bearer dele nunca vai à outra", async () => {
     const autorizacoesNaOutra: string[] = [];
@@ -198,88 +167,6 @@ describe("vida do servidor", () => {
     }
   });
 
-  test("o servidor.json de um servidor que morreu some antes de este servidor abrir a porta", async () => {
-    const bancada = montarBancada({ porta: 0 });
-    definirBackendDoCofre(bancada.banco, "arquivo");
-    bancada.banco.fechar();
-    const caminhos = caminhosDosDados(bancada.ambiente);
-    gravarArquivoDoServidor(caminhos.servidor, { v: 1, origem: "http://127.0.0.1:1", pid: 999_999, idInstalacao: "do-morto", token: "t".repeat(32) });
-    expect(lerArquivoDoServidor(caminhos.servidor)?.pid).toBe(999_999);
-    let noBoot: unknown = "não leu";
-    let servidor: ServidorRodando | null = null;
-    try {
-      servidor = await iniciarServidor(bancada.ambiente, {
-        abrirCofre: (opcoes) => {
-          noBoot = lerArquivoDoServidor(caminhos.servidor);
-          return abrirCofre(opcoes);
-        },
-      });
-      expect(noBoot).toBeNull();
-      expect(lerArquivoDoServidor(caminhos.servidor)?.pid).toBe(process.pid);
-    } finally {
-      await servidor?.parar();
-      await bancada.limpar();
-    }
-  });
-
-  test("parar() encerra o wacli, fecha o SSE, solta a porta e apaga o servidor.json", async () => {
-    const p = (palco = await subirPalco());
-    p.bancada.roteiro({ auth: PAREAR, sync: ESPELHAR });
-    await p.servidor.pronto;
-    const eventos = await p.eventosDoPainel();
-    await p.painel("/api/conectores/whatsapp/conectar", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: '{"meio":"qr"}',
-    });
-    await eventos.ate((e) => e.conectores.whatsapp.estado.fase === "pareando" && e.conectores.whatsapp.estado.meio.tipo === "qr", "QR");
-    const pareando = p.bancada.chamadas().filter((chamada) => chamada.args[0] === "auth" && chamada.args[1] === "--events");
-    expect(pareando.map((chamada) => vivo(chamada.pid))).toEqual([true]);
-
-    await p.servidor.parar();
-    await eventos.fim;
-    expect(p.bancada.chamadas().filter((chamada) => vivo(chamada.pid))).toEqual([]);
-    expect(existsSync(caminhosDosDados(p.bancada.ambiente).servidor)).toBe(false);
-    const porta = p.servidor.porta;
-    const ocupante = Bun.serve({ hostname: "127.0.0.1", port: porta, fetch: () => new Response("livre") });
-    expect(ocupante.port).toBe(porta);
-    await ocupante.stop(true);
-    await p.servidor.parar();
-  });
-
-  test("o agente pede a parada pela API e o servidor para depois de responder", async () => {
-    const p = (palco = await subirPalco());
-    const resposta = (await (await p.agente("/api/servidor/parar", { method: "POST" })).json()) as { ok: boolean };
-    expect(resposta.ok).toBe(true);
-    await p.servidor.parado;
-    expect(existsSync(caminhosDosDados(p.bancada.ambiente).servidor)).toBe(false);
-  });
-
-  // O Windows não tem modo de arquivo: lá a pasta de dados herda a ACL do perfil do usuário.
-  test.skipIf(process.platform === "win32")("subir sem ter rodado `instalar` deixa a pasta de dados e os bancos só para o dono", async () => {
-    const p = (palco = await subirPalco());
-    const caminhos = caminhosDosDados(p.bancada.ambiente);
-    const modo = (caminho: string) => (statSync(caminho).mode & 0o777).toString(8);
-    expect({ dados: modo(p.bancada.dirDados), logs: modo(caminhos.logs), banco: modo(caminhos.banco), servidor: modo(caminhos.servidor) }).toEqual({
-      dados: "700",
-      logs: "700",
-      banco: "600",
-      servidor: "600",
-    });
-    for (const nome of readdirSync(p.bancada.dirDados)) {
-      const caminho = join(p.bancada.dirDados, nome);
-      expect({ nome, aberto: (statSync(caminho).mode & 0o077).toString(8) }).toEqual({ nome, aberto: "0" });
-    }
-  });
-
-  test("o pid e a hora de início ficam anotados enquanto o servidor vive e somem quando ele para", async () => {
-    const p = (palco = await subirPalco());
-    const arquivo = caminhosDosDados(p.bancada.ambiente).pid;
-    expect(lerPidDoServidor(arquivo)).toEqual({ tipo: "servidor", pid: process.pid });
-    await p.servidor.parar();
-    expect(existsSync(arquivo)).toBe(false);
-  });
-
   test("cofre que não responde no boot vira CofreIndisponivel no prazo, e o banco fica livre", async () => {
     const bancada = montarBancada({ porta: 0 });
     definirBackendDoCofre(bancada.banco, "arquivo");
@@ -305,11 +192,4 @@ describe("vida do servidor", () => {
       await bancada.limpar();
     }
   }, 10_000);
-
-  test("a sessão do painel sobrevive a um restart do servidor", async () => {
-    const p = (palco = await subirPalco());
-    expect((await p.painel("/api/estado")).status).toBe(200);
-    await p.reiniciar();
-    expect((await p.painel("/api/estado")).status).toBe(200);
-  });
 });

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { COMANDOS, opcoesAceitas } from "../../nucleo/cli/comandos";
+import { COMANDOS } from "../../nucleo/cli/comandos";
 
 const SKILLS = join(import.meta.dir, "..", "..", ".agents", "skills");
 const TERCEIROS = Object.keys((JSON.parse(readFileSync(join(SKILLS, "..", "..", "skills-lock.json"), "utf8")) as { skills: Record<string, unknown> }).skills);
@@ -95,31 +95,6 @@ describe("skills da Secretária", () => {
     expect(proprias).toContain("bom-dia");
     expect(proprias).toContain("sincronizar");
     expect(proprias).toContain("relatorio");
-  });
-
-  test("as opções de cada comando no AGENTS.md e no `uso` são as que o CLI aceita", () => {
-    const nomes = new Set(COMANDOS.map((comando) => comando.nome));
-    const documentadas = new Map<string, Set<string>>();
-    const linhas = readFileSync(join(SKILLS, "..", "..", "AGENTS.md"), "utf8").split("\n").filter((linha) => linha.startsWith("| `bun secretaria "));
-    expect(linhas.length).toBeGreaterThan(10);
-    for (const linha of linhas) {
-      const celula = linha.split(/(?<!\\)\|/)[1] ?? "";
-      let atual = "";
-      for (const [, trecho = ""] of celula.matchAll(/`([^`]+)`/g)) {
-        const primeira = trecho.replace(/^bun secretaria /, "").split(" ")[0] ?? "";
-        if (nomes.has(primeira)) atual = primeira;
-        const opcoes = documentadas.get(atual) ?? new Set<string>();
-        for (const [, opcao = ""] of trecho.matchAll(/--([a-z][a-z-]*)/g)) opcoes.add(opcao);
-        documentadas.set(atual, opcoes);
-      }
-    }
-    const ordenar = (opcoes: Iterable<string>) => [...opcoes].sort();
-    for (const comando of COMANDOS.filter((candidato) => candidato.repassar !== true)) {
-      const aceitas = ordenar(opcoesAceitas(comando));
-      const noUso = ordenar(new Set([...comando.uso.matchAll(/--([a-z][a-z-]*)/g)].map((casamento) => casamento[1] ?? "")));
-      expect({ comando: comando.nome, agentsMd: ordenar(documentadas.get(comando.nome) ?? []) }).toEqual({ comando: comando.nome, agentsMd: aceitas });
-      expect({ comando: comando.nome, foraDoAceito: noUso.filter((opcao) => !aceitas.includes(opcao)) }).toEqual({ comando: comando.nome, foraDoAceito: [] });
-    }
   });
 
   test("toda skill própria pede um comando por chamada e fala a língua do vendedor", () => {

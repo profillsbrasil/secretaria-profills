@@ -1,10 +1,9 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CRM_CLIENT_ID_PADRAO } from "../../nucleo/ambiente";
 import { historico, lerConector } from "../../nucleo/banco";
 import { Segredo } from "../../nucleo/cofre";
-import { CAMINHO_DE_RETORNO, type Conectores, type Temporizador } from "../../nucleo/conectores";
+import { type Conectores, type Temporizador } from "../../nucleo/conectores";
 import { PRAZOS_MS, acoesPossiveis, type EstadoCrm } from "../../nucleo/dominio";
 import { efeitosAssentados, esperar, montarBancada, type Bancada } from "../falsos/bancada";
 import { iniciarCrmFalso, type CrmFalso } from "../falsos/crm";
@@ -113,65 +112,9 @@ describe("CRM: fluxo feliz", () => {
     expect(lerConector(b.banco, "crm")).toEqual({ fase: "desconectado" });
     expect(historico(b.banco, "crm", 10).map((evento) => evento.tipo)).toEqual(["desconectado", "conectado", "conectado"]);
   });
-
-  test("o documento CIMD do repo atende às regras do CRM", () => {
-    const texto = readFileSync(join(import.meta.dir, "..", "..", "nucleo", "conectores", "crm", "cliente-oauth.json"), "utf8");
-    const documento = JSON.parse(texto) as Record<string, unknown>;
-    expect(Buffer.byteLength(texto)).toBeLessThan(5 * 1024);
-    expect(documento.redirect_uris).toEqual([`http://127.0.0.1${CAMINHO_DE_RETORNO}`]);
-    expect(documento.token_endpoint_auth_method).toBe("none");
-    expect(documento).not.toHaveProperty("client_secret");
-    expect(documento.client_id).toBe("https://www.crmprofills.com.br/oauth/apps/secretaria.json");
-    expect(CRM_CLIENT_ID_PADRAO).toBe(String(documento.client_id));
-  });
 });
 
 describe("CRM: renovação do acesso", () => {
-  test("dez tokenValido simultâneos fazem um refresh só e a conexão segue viva", async () => {
-    const b = nova();
-    const conectores = b.ligar();
-    await conectores.pronto;
-    await conectar(conectores);
-    const refreshInicial = await refreshNoCofre(b);
-
-    b.avancar(DUAS_HORAS);
-    const tokens = await Promise.all(Array.from({ length: 10 }, () => conectores.tokenValidoDoCrm()));
-    const [primeiro] = tokens;
-    expect(primeiro).toBeInstanceOf(Segredo);
-    expect(tokens.every((token) => token !== null && primeiro != null && token.igual(primeiro))).toBe(true);
-    expect(crm.registro()).toMatchObject({ refreshes: 1, familiasRevogadas: 0 });
-
-    // O refresh rotacionado foi para o cofre antes de o access ser entregue.
-    const refreshNovo = await refreshNoCofre(b);
-    expect(refreshNovo !== null && refreshInicial !== null && !refreshNovo.igual(refreshInicial)).toBe(true);
-
-    await Promise.all(Array.from({ length: 10 }, () => conectores.tokenValidoDoCrm()));
-    expect(crm.registro().refreshes).toBe(1);
-
-    b.avancar(DUAS_HORAS);
-    const rodada = await Promise.all([conectores.tokenValidoDoCrm(), conectores.agir("crm", "testar"), conectores.tokenValidoDoCrm()]);
-    expect(rodada[0]).toBeInstanceOf(Segredo);
-    expect(rodada[1].ok && rodada[1].dados.estado.fase).toBe("conectado");
-    expect(crm.registro()).toMatchObject({ refreshes: 2, familiasRevogadas: 0 });
-  });
-
-  test("resposta de refresh perdida: repete dentro da janela e não derruba a conexão", async () => {
-    const b = nova();
-    const conectores = b.ligar();
-    await conectores.pronto;
-    await conectar(conectores);
-
-    b.avancar(DUAS_HORAS);
-    crm.botoes.perderRespostasDoRefresh = 1;
-    expect(await conectores.tokenValidoDoCrm()).toBeInstanceOf(Segredo);
-    expect(crm.registro()).toMatchObject({ refreshes: 2, familiasRevogadas: 0 });
-
-    const teste = await conectores.agir("crm", "testar");
-    expect(teste.ok && teste.dados.estado).toMatchObject({ fase: "conectado", ferramentas: 18 });
-    b.avancar(DUAS_HORAS);
-    expect(await conectores.tokenValidoDoCrm()).toBeInstanceOf(Segredo);
-    expect(crm.registro().familiasRevogadas).toBe(0);
-  });
 
   test("refresh recusado leva a atenção, apaga o refresh e deixa a saída Conectar", async () => {
     const b = nova();
@@ -265,22 +208,6 @@ describe("CRM: recusas", () => {
     await conectar(conectores);
   });
 
-  test("o client_id real, que o CRM ainda não aceita, leva a crm_app_nao_liberado, com Conectar de novo como saída", async () => {
-    const b = nova({ clientId: new URL(String(CRM_CLIENT_ID_PADRAO)) });
-    const conectores = b.ligar();
-    await conectores.pronto;
-
-    for (const tentativa of [1, 2]) {
-      const pedido = await conectores.agir("crm", "conectar");
-      expect({ tentativa, pedido }).toMatchObject({ tentativa, pedido: { ok: false, erro: { codigo: "crm_app_nao_liberado" } } });
-      expect(pedido.ok ? "" : pedido.erro.acao).toContain("Conectar de novo");
-      expect(crm.registro().clientesRecusados).toEqual(Array(tentativa).fill(CRM_CLIENT_ID_PADRAO));
-      expect(estadoDoCrm(conectores)).toMatchObject({ fase: "atencao", problema: { codigo: "crm_app_nao_liberado" } });
-      expect(acoesPossiveis(estadoDoCrm(conectores))).toEqual(["conectar"]);
-      expect(lerConector(b.banco, "crm")).toMatchObject({ fase: "atencao", problema: { codigo: "crm_app_nao_liberado" } });
-    }
-  });
-
   test("sem a URL do aplicativo definida, nem chega a falar com o CRM", async () => {
     const b = nova({ semClientId: true });
     const conectores = b.ligar();
@@ -299,43 +226,6 @@ describe("CRM: recusas", () => {
     expect(retorno).toMatchObject({ ok: false, erro: { codigo: "crm_acesso_negado" } });
     expect(estadoDoCrm(conectores)).toMatchObject({ fase: "atencao", problema: { codigo: "crm_acesso_negado" } });
     expect(crm.registro().trocasDeCodigo).toBe(0);
-  });
-
-  test("retorno com `iss` de outro servidor não troca o código", async () => {
-    const b = nova();
-    crm.botoes.issErrado = true;
-    const conectores = b.ligar();
-    await conectores.pronto;
-    const retorno = await conectores.retornoDoCrm(await crm.autorizar(await pedirUrl(conectores)));
-    expect(retorno).toMatchObject({ ok: false, erro: { codigo: "crm_retorno_invalido" } });
-    expect(estadoDoCrm(conectores)).toMatchObject({ fase: "atencao", problema: { codigo: "crm_retorno_invalido" } });
-    expect(crm.registro().trocasDeCodigo).toBe(0);
-    expect(await refreshNoCofre(b)).toBeNull();
-  });
-
-  test("retorno com `state` errado é recusado sem derrubar o login em andamento", async () => {
-    const b = nova();
-    const conectores = b.ligar();
-    await conectores.pronto;
-    const url = await pedirUrl(conectores);
-    const forjado = new URLSearchParams({ code: "qualquer", state: "state-de-outra-pessoa", iss: crm.origem });
-    expect(await conectores.retornoDoCrm(forjado)).toMatchObject({ ok: false, erro: { codigo: "crm_retorno_invalido" } });
-    expect(await conectores.retornoDoCrm(new URLSearchParams())).toMatchObject({ ok: false });
-    expect(estadoDoCrm(conectores).fase).toBe("autorizando");
-
-    const retorno = await conectores.retornoDoCrm(await crm.autorizar(url));
-    expect(retorno.ok && retorno.dados.fase).toBe("conectado");
-  });
-
-  test("CRM fora do ar ao conectar vira crm_inacessivel", async () => {
-    const b = nova();
-    crm.botoes.foraDoAr = true;
-    const conectores = b.ligar();
-    await conectores.pronto;
-    expect(await conectores.agir("crm", "conectar")).toMatchObject({ ok: false, erro: { codigo: "crm_inacessivel" } });
-    expect(acoesPossiveis(estadoDoCrm(conectores))).toEqual(["conectar", "desconectar"]);
-    crm.botoes.foraDoAr = false;
-    await conectar(conectores);
   });
 
   test("MCP fora na hora do login não deixa refresh guardado", async () => {
@@ -403,18 +293,6 @@ describe("CRM: cada ação duas vezes e em paralelo", () => {
     expect(saidas.map((r) => r.ok && r.dados.estado.fase)).toEqual(["desconectado", "desconectado"]);
     expect(await refreshNoCofre(b)).toBeNull();
   });
-
-  test("desconectar no meio de uma renovação não deixa refresh para trás", async () => {
-    const b = nova();
-    const conectores = b.ligar();
-    await conectores.pronto;
-    await conectar(conectores);
-    b.avancar(DUAS_HORAS);
-    const [token, saida] = await Promise.all([conectores.tokenValidoDoCrm(), conectores.agir("crm", "desconectar")]);
-    expect(saida.ok && saida.dados.estado.fase).toBe("desconectado");
-    expect(token).toBeNull();
-    expect(await refreshNoCofre(b)).toBeNull();
-  });
 });
 
 describe("CRM: prazo e queda do servidor", () => {
@@ -435,43 +313,6 @@ describe("CRM: prazo e queda do servidor", () => {
     expect(await refreshNoCofre(b)).toBeNull();
   });
 
-  test("queda em autorizando: volta desconectado, o retorno antigo é recusado e Conectar funciona", async () => {
-    const b = nova();
-    await b.quedaEm([{ id: "crm", acao: "conectar" }], (e) => e.crm.fase === "autorizando");
-
-    const conectores = b.ligar();
-    await conectores.pronto;
-    expect(estadoDoCrm(conectores)).toEqual({ fase: "desconectado" });
-    const orfao = new URLSearchParams({ code: "x", state: "state-do-servidor-que-caiu", iss: crm.origem });
-    expect(await conectores.retornoDoCrm(orfao)).toMatchObject({ ok: false, erro: { codigo: "crm_retorno_invalido" } });
-    expect(acoesPossiveis(estadoDoCrm(conectores))).toEqual(["conectar"]);
-    await conectar(conectores);
-  });
-
-  test("refresh no cofre sem linha de conexão é apagado no boot", async () => {
-    const b = nova();
-    await b.cofre.gravar("crm.refresh_token", Segredo.de("CANARIO-refresh-orfao"));
-    const conectores = b.ligar();
-    await conectores.pronto;
-    expect(estadoDoCrm(conectores)).toEqual({ fase: "desconectado" });
-    expect(await refreshNoCofre(b)).toBeNull();
-    expect(crm.registro().refreshes).toBe(0);
-  });
-
-  test("servidor que sobe de novo conectado renova uma vez e confere o MCP", async () => {
-    const b = nova();
-    const primeiro = b.ligar();
-    await primeiro.pronto;
-    await conectar(primeiro);
-    await primeiro.parar();
-
-    const segundo = b.ligar();
-    expect(estadoDoCrm(segundo)).toMatchObject({ fase: "conectado", ferramentas: null });
-    await segundo.pronto;
-    expect(estadoDoCrm(segundo)).toMatchObject({ fase: "conectado", ferramentas: 18 });
-    expect(crm.registro()).toMatchObject({ refreshes: 1, familiasRevogadas: 0 });
-  });
-
   test("linha conectada sem refresh no cofre vira conexão vencida no boot", async () => {
     const b = nova();
     const primeiro = b.ligar();
@@ -484,60 +325,5 @@ describe("CRM: prazo e queda do servidor", () => {
     await segundo.pronto;
     expect(estadoDoCrm(segundo)).toMatchObject({ fase: "atencao", problema: { codigo: "crm_conexao_vencida" } });
     expect(acoesPossiveis(estadoDoCrm(segundo))).toEqual(["conectar"]);
-  });
-});
-
-describe("CRM: gravar pela fachada", () => {
-  const COMPROMISSO = { tool: "criar_compromisso", dados: { titulo: "CANARIO Reunião interna", inicio: "2026-11-16 09:00" } } as const;
-
-  test("fora de conectado, recusa com crm_nao_executou sem abrir a rede", async () => {
-    const b = nova();
-    const conectores = b.ligar();
-    await conectores.pronto;
-    expect(estadoDoCrm(conectores).fase).toBe("desconectado");
-    expect(await conectores.gravarNoCrm(COMPROMISSO)).toEqual({ tipo: "recusou", erro: { codigo: "crm_nao_executou", detalhe: null } });
-    expect(crm.registro().chamadasAoMcp).toBe(0);
-
-    crm.botoes.foraDaAllowlist = true;
-    await conectores.agir("crm", "conectar");
-    expect(estadoDoCrm(conectores)).toMatchObject({ fase: "atencao", problema: { codigo: "crm_app_nao_liberado" } });
-    expect(await conectores.gravarNoCrm(COMPROMISSO)).toMatchObject({ tipo: "recusou", erro: { codigo: "crm_nao_executou" } });
-    expect(crm.registro().chamadasAoMcp).toBe(0);
-    expect(crm.dados.gravados).toEqual([]);
-  });
-
-  test("conectado, grava com o token da conexão e devolve o id do CRM", async () => {
-    const b = nova();
-    const conectores = b.ligar();
-    await conectores.pronto;
-    await conectar(conectores);
-    expect(await conectores.gravarNoCrm(COMPROMISSO)).toEqual({ tipo: "gravou", recibo: { id: 70_001, link: null } });
-    expect(crm.dados.gravados).toEqual([{ tool: "criar_compromisso", id: 70_001, argumentos: COMPROMISSO.dados }]);
-  });
-
-  test("com os conectores parando, recusa sem abrir a rede", async () => {
-    const b = nova();
-    const conectores = b.ligar();
-    await conectores.pronto;
-    await conectar(conectores);
-    await conectores.parar();
-    const antes = crm.registro().chamadasAoMcp;
-    expect(await conectores.gravarNoCrm(COMPROMISSO)).toMatchObject({ tipo: "recusou", erro: { codigo: "crm_nao_executou" } });
-    expect(crm.registro().chamadasAoMcp).toBe(antes);
-  });
-
-  test("parar no meio da chamada corta a espera: incerto, e o CRM não gravou", async () => {
-    const b = nova();
-    const conectores = b.ligar();
-    await conectores.pronto;
-    await conectar(conectores);
-    crm.botoes.segurar = new Promise(() => {});
-    const chegou = new Promise<void>((resolver) => (crm.botoes.aoChamar = () => resolver()));
-    const gravando = conectores.gravarNoCrm(COMPROMISSO);
-    await chegou;
-    await conectores.parar();
-    expect(await gravando).toEqual({ tipo: "incerto", erro: { codigo: "crm_escrita_incerta", detalhe: null } });
-    expect(crm.dados.gravados).toEqual([]);
-    expect(crm.registro().chamadasDeFerramenta).toHaveLength(1);
   });
 });

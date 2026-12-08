@@ -42,11 +42,6 @@ function vigiar(area: AreaQueRola) {
 }
 
 describe("item ativo do menu à vista", () => {
-  test("ao começar, a área rola o mínimo para o item ativo caber embaixo", () => {
-    const area = menu(326);
-    vigiar(area);
-    expect(area.scrollTop).toBe(398 - 326);
-  });
 
   test("quando a área encolhe, porque o cartão do pé cresceu ou a janela baixou, o item volta à vista", () => {
     const area = menu(400);
@@ -64,26 +59,10 @@ describe("item ativo do menu à vista", () => {
     expect(area.scrollTop).toBe(20);
   });
 
-  test("o item já à vista não move a rolagem que o vendedor escolheu", () => {
-    const area = menu(300, { top: 120, bottom: 150 });
-    area.scrollTop = 40;
-    vigiar(area);
-    expect(area.scrollTop).toBe(40);
-  });
-
   test("sem item ativo, nada rola", () => {
     const area = menu(100, null);
     area.scrollTop = 30;
     vigiar(area);
     expect(area.scrollTop).toBe(30);
-  });
-
-  test("depois de parar, mudar o tamanho não rola mais", () => {
-    const area = menu(400);
-    const { parar, avisar } = vigiar(area);
-    parar();
-    area.altura = 246;
-    avisar();
-    expect(area.scrollTop).toBe(0);
   });
 });

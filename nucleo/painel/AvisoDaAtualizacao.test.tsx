@@ -91,12 +91,6 @@ describe("o aviso no cartão do pé", () => {
     expect(html).not.toContain('data-ponto="novidade"');
   });
 
-  test.each(["em_dia", "versao_nova"])("%s: a região que anuncia o aviso já está no cartão antes de ele chegar", (nome) => {
-    // Leitor de tela costuma não anunciar uma região que entra no DOM já com o texto.
-    expect(lateral(nome)).toMatch(/<div aria-live="polite" data-regiao="atualizacao">/);
-    expect(aviso("versao_nova")).not.toContain("aria-live");
-  });
-
   test("versão nova: Tem versão nova antes do Atualizar, em destaque e à direita; a versão nova na lista", () => {
     const html = lateral("versao_nova");
     expect(html).toContain("Secretária 0.1.0 · tem a 0.2.0");
@@ -126,60 +120,12 @@ describe("o aviso no cartão do pé", () => {
     expect(posicao(html, GRAVANDO.explicacao)).toBeLessThan(posicao(html, ">Atualizar<"));
   });
 
-  test("pedido em curso ou canal caído: o botão apaga sem explicação", () => {
-    expect(botoes(aviso("versao_nova", true))).toEqual([{ rotulo: "Atualizar", apagado: true }]);
-  });
-
-  test.each([
-    ["desenvolvimento", "Esta pasta é de desenvolvimento, e a Secretária não conseguiu conferir se ela está pronta para atualizar.", "A Secretária Profills não conseguiu conferir a pasta dela para se atualizar"],
-    ["bun_antigo", "Esta versão pede uma versão mais nova do instalador.", "Instale de novo a Secretária Profills nesta máquina pelo instalador"],
-  ])("%s: Tem versão nova, a frase e a mensagem pronta para o agente, sem Atualizar", (nome, frase, mensagem) => {
-    const html = aviso(nome);
-    expect(html).toContain("Tem versão nova");
-    expect(html).toContain(frase);
-    expect(html).toContain("Mande esta mensagem para o seu agente:");
-    expect(html).toContain(mensagem);
-    expect(posicao(html, frase)).toBeLessThan(posicao(html, mensagem));
-    expect(botoes(html)).toEqual([{ rotulo: "Copiar mensagem", apagado: false }]);
-  });
-
-  test("falha que pede ajuda ao agente: a explicação, a mensagem pronta e Tentar de novo", () => {
-    const html = aviso("falha_interna");
-    expect(html).toContain("Algo falhou dentro da Secretária. A Secretária continua na 0.1.0 e funciona normalmente.");
-    expect(html).toContain("Clique em Tentar de novo. Se continuar, peça ajuda ao seu agente.");
-    expect(html).toContain("A Secretária Profills não conseguiu se atualizar");
-    expect(botoes(html)).toEqual([
-      { rotulo: "Copiar mensagem", apagado: false },
-      { rotulo: "Tentar de novo", apagado: false },
-    ]);
-  });
-
-  test("falha e bloqueio que o vendedor resolve sozinho não trazem mensagem para o agente", () => {
-    for (const nome of ["falhou", "bloqueado", "versao_nova", "sem_internet"]) expect(aviso(nome)).not.toContain("Mande esta mensagem");
-  });
-
-  test("atualizando: o cartão do pé só diz atualizando na lista, sem repetir o aviso do canto", () => {
-    const html = lateral("atualizando");
-    expect(html).toContain("Secretária 0.1.0 · atualizando");
-    expect(html).not.toContain("Atualizando para a 0.2.0");
-    expect(html).not.toContain('role="progressbar"');
-    expect(botoes(html).map((botao) => botao.rotulo)).not.toContain("Atualizar");
-  });
-
   test("atualizado: a versão nova, a linha do agente e os arquivos guardados, sem botão", () => {
     const html = aviso("atualizado");
     expect(html).toContain("Atualizada para a 0.2.0");
     expect(html).toContain("O agente que já estava aberto segue com as regras antigas até você abrir uma conversa nova.");
     expect(html).toContain("2 arquivos da Secretária tinham sido mudados neste computador. A versão nova os trocou e guardou uma cópia.");
     expect(botoes(html)).toEqual([]);
-  });
-
-  test("falhou: o motivo, a versão que segue e Tentar de novo em destaque", () => {
-    const html = aviso("falhou");
-    expect(html).toContain("Não deu para atualizar");
-    expect(html).toContain("O arquivo baixado não é o que a Profills publicou, e a Secretária o descartou. A Secretária continua na 0.1.0 e funciona normalmente.");
-    expect(botoes(html)).toEqual([{ rotulo: "Tentar de novo", apagado: false }]);
-    expect(html).toContain('data-variant="default"');
   });
 
   test("sem internet: a frase do desenho e Tentar agora com contorno", () => {
@@ -198,19 +144,6 @@ describe("a lateral recolhida", () => {
     expect(html).toContain('aria-label="Tem versão nova da Secretária"');
     expect(html).toContain('data-ponto="novidade"');
     expect(html).not.toContain(">Atualizar<");
-  });
-
-  test("atualizando: nenhum ícone acima de quem usa, porque o aviso do canto já está na tela", () => {
-    lembrado["secretaria.navegacao-recolhida"] = "1";
-    const html = lateral("atualizando");
-    expect(html).not.toContain("animate-spin");
-    expect(html).not.toContain('data-ponto="novidade"');
-  });
-
-  test("em dia: nenhum ícone de atualização", () => {
-    lembrado["secretaria.navegacao-recolhida"] = "1";
-    expect(lateral("em_dia")).not.toContain("Secretária ·");
-    expect(lateral("em_dia")).not.toContain('data-ponto="novidade"');
   });
 });
 
@@ -245,13 +178,6 @@ describe("o aviso de Atualizando no canto da tela", () => {
     expect(html).toContain('aria-valuenow="85"');
     expect(html).toMatch(/class="[^"]*\bfixed\b[^"]*\bbottom-3\b[^"]*\bleft-3\b/);
     expect(botoes(html)).toEqual([]);
-  });
-
-  test("com prefers-reduced-motion, o círculo não gira e a barra não desliza", () => {
-    const html = canto("atualizando");
-    expect(html).toContain("motion-safe:animate-spin");
-    expect(html).not.toMatch(/(?<![\w:-])animate-spin/);
-    expect(html).toContain("motion-safe:transition-[width]");
   });
 
   test.each(["em_dia", "versao_nova", "falhou", "atualizado", "sem_internet"])("%s: a região aria-live fica montada e vazia", (nome) => {

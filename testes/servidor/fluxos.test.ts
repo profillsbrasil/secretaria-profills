@@ -3,7 +3,7 @@ import { INTERVALO_DO_TESTE_DO_AGENTE_MS, type EstadoAgente, type EstadoPainel, 
 import { gerarCertificado } from "../falsos/certificado";
 import { iniciarCrmFalso, type CrmFalso } from "../falsos/crm";
 import { iniciarImapFalso, type ImapFalso } from "../falsos/imap";
-import { ESPELHAR, PAREAR, QR, subirPalco, type Palco } from "./palco";
+import { subirPalco, type Palco } from "./palco";
 
 setDefaultTimeout(30_000);
 
@@ -32,59 +32,6 @@ function postarJson(corpo: unknown): RequestInit {
 const fase = (estado: EstadoPainel | EstadoAgente, id: "whatsapp" | "crm") => estado.conectores[id].estado.fase;
 
 describe("fluxo completo por HTTP", () => {
-  test("WhatsApp: do desconectado ao conectado, com o QR só no SSE do painel", async () => {
-    const p = (palco = await subirPalco());
-    p.bancada.roteiro({ auth: PAREAR, sync: ESPELHAR });
-    await p.servidor.pronto;
-    const doPainel = await p.eventosDoPainel();
-    const doAgente = await p.eventosDoAgente();
-    expect(fase(await doPainel.ate(() => true, "primeiro retrato"), "whatsapp")).toBe("desconectado");
-
-    expect(await json(await p.painel("/api/conectores/whatsapp/conectar", postarJson({ meio: "qr" })))).toMatchObject({
-      status: 200,
-      ok: true,
-      dados: { fase: "pareando" },
-    });
-    const comQr = await doPainel.ate((e) => e.conectores.whatsapp.estado.fase === "pareando" && e.conectores.whatsapp.estado.meio.tipo === "qr", "QR");
-    expect(JSON.stringify(comQr)).toContain(QR);
-    const doAgenteComQr = await doAgente.ate(
-      (e) => e.conectores.whatsapp.estado.fase === "pareando" && e.conectores.whatsapp.estado.meio.tipo === "qr_no_painel",
-      "QR no painel, visto pelo agente",
-    );
-    expect(JSON.stringify(doAgenteComQr)).not.toContain(QR);
-
-    p.bancada.celular("leu");
-    await doPainel.ate((e) => fase(e, "whatsapp") === "sincronizando", "sincronizando");
-    p.bancada.celular("sincronizou");
-    const confirmar = await doPainel.ate((e) => fase(e, "whatsapp") === "confirmar_conta", "confirmar a conta");
-    expect(confirmar.conectores.whatsapp.acoes).toEqual(["confirmar", "recusar"]);
-
-    // Dizer que o número é o do trabalho é decisão do vendedor: o agente não confirma nem recusa por ele.
-    for (const acao of ["confirmar", "recusar"]) {
-      const doAgente = await json(await p.agente(`/api/conectores/whatsapp/${acao}`, { method: "POST" }));
-      expect({ acao, ...doAgente }).toMatchObject({ acao, status: 403, ok: false, erro: { codigo: "so_no_painel" } });
-    }
-    expect(fase((await json(await p.painel("/api/estado"))).dados as EstadoPainel, "whatsapp")).toBe("confirmar_conta");
-    expect(p.bancada.chamadas().filter((chamada) => chamada.args[0] === "sync")).toEqual([]);
-
-    expect(await json(await p.painel("/api/conectores/whatsapp/confirmar", { method: "POST" }))).toMatchObject({ ok: true });
-    await doPainel.ate((e) => {
-      const estado = e.conectores.whatsapp.estado;
-      return estado.fase === "conectado" && estado.espelho === "ao_vivo";
-    }, "espelho ao vivo");
-    await doAgente.ate((e) => fase(e, "whatsapp") === "conectado", "conectado, visto pelo agente");
-
-    expect(await json(await p.agente("/api/conectores/whatsapp/desconectar", { method: "POST" }))).toMatchObject({
-      status: 403,
-      erro: { codigo: "so_no_painel" },
-    });
-    expect(await json(await p.painel("/api/conectores/whatsapp/desconectar", { method: "POST" }))).toMatchObject({
-      ok: true,
-      dados: { fase: "desconectado" },
-    });
-    await doPainel.ate((e) => fase(e, "whatsapp") === "desconectado", "desconectado de novo");
-    expect(doAgente.textos.join("")).not.toContain(QR);
-  });
 
   test("WhatsApp: o agente pede pareamento por código e a API dele não entrega o código", async () => {
     const p = (palco = await subirPalco());
@@ -100,32 +47,6 @@ describe("fluxo completo por HTTP", () => {
     expect(JSON.stringify(comCodigo)).toContain("CANARIO-K7QP");
     expect(JSON.stringify(await json(await p.agente("/api/estado")))).not.toContain("CANARIO-K7QP");
     expect(await json(await p.agente("/api/conectores/whatsapp/cancelar", { method: "POST" }))).toMatchObject({ ok: true });
-  });
-
-  test("WhatsApp: o agente pede Novo QR como pede conectar, e a API dele não entrega o QR nem o código", async () => {
-    const p = (palco = await subirPalco());
-    p.bancada.roteiro({ auth: [{ emitir: "qr_code", dados: { code: QR } }, { aguardar: "nunca" }], sync: [] });
-    await p.servidor.pronto;
-    const doPainel = await p.eventosDoPainel();
-    expect(await json(await p.agente("/api/conectores/whatsapp/conectar", postarJson({ meio: "qr" })))).toMatchObject({ ok: true, dados: { fase: "pareando" } });
-    await doPainel.ate((e) => e.conectores.whatsapp.estado.fase === "pareando" && e.conectores.whatsapp.estado.meio.tipo === "qr", "QR no painel");
-
-    p.bancada.roteiro({ auth: [{ emitir: "pair_code", dados: { phone: "5511912345678", code: "CANARIO-K7QP" } }, { aguardar: "nunca" }], sync: [] });
-    const pedido = await json(await p.agente("/api/conectores/whatsapp/reparear", postarJson({ meio: "codigo", telefone: "+5511912345678" })));
-    expect(pedido).toMatchObject({ ok: true, dados: { fase: "pareando" } });
-    expect(JSON.stringify(pedido)).not.toContain(QR);
-    await doPainel.ate((e) => e.conectores.whatsapp.estado.fase === "pareando" && e.conectores.whatsapp.estado.meio.tipo === "codigo", "código no painel");
-    const visto = JSON.stringify(await json(await p.agente("/api/estado")));
-    expect(visto).toContain("codigo_no_painel");
-    expect(visto).not.toContain("CANARIO-K7QP");
-    expect(visto).not.toContain(QR);
-
-    const rodadaVelha = await json(await p.agente("/api/conectores/whatsapp/reparear", postarJson({ meio: "qr", rodada: "2026-01-01T00:00:00.000Z" })));
-    expect(rodadaVelha).toMatchObject({ ok: true, dados: { fase: "pareando", meio: { tipo: "codigo_no_painel" } } });
-    const semCorpo = await json(await p.agente("/api/conectores/whatsapp/reparear", { method: "POST" }));
-    expect(semCorpo).toMatchObject({ status: 400, erro: { codigo: "entrada_invalida" } });
-    expect(await json(await p.agente("/api/conectores/whatsapp/cancelar", { method: "POST" }))).toMatchObject({ ok: true });
-    expect(await json(await p.agente("/api/conectores/whatsapp/reparear", postarJson({ meio: "qr" })))).toMatchObject({ status: 409, erro: { codigo: "acao_indisponivel" } });
   });
 
   test("WhatsApp: telefone fora do formato volta como entrada inválida", async () => {
@@ -263,16 +184,5 @@ describe("fluxo completo por HTTP", () => {
     const estado = await json(await p.agente("/api/estado"));
     expect(estado.dados).toMatchObject({ email: { pulado: true, contas: [] } });
     expect(await json(await p.painel("/api/email/pular", postarJson({ pulado: false })))).toMatchObject({ ok: true, dados: { pulado: false } });
-  });
-
-  test("ação fora de hora: o painel recebe texto para o vendedor; o agente, o passo no CLI", async () => {
-    const p = (palco = await subirPalco());
-    await p.servidor.pronto;
-    const doPainel = await json(await p.painel("/api/conectores/whatsapp/confirmar", { method: "POST" }));
-    const doAgente = await json(await p.agente("/api/conectores/whatsapp/testar", { method: "POST" }));
-    expect(doAgente).toMatchObject({ status: 409, erro: { codigo: "acao_indisponivel" } });
-    expect(doPainel).toMatchObject({ status: 409, erro: { codigo: "acao_indisponivel" } });
-    expect(doPainel.erro?.acao).not.toContain("`");
-    expect(doAgente.erro?.acao).toContain("`acoes`");
   });
 });

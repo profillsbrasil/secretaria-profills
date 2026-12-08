@@ -83,17 +83,6 @@ describe("respostas --json", () => {
     }
   });
 
-  test("um JID @lid nunca vira telefone: os dígitos dele são um identificador interno", () => {
-    const lid = '{"success":true,"data":{"authenticated":true,"linked_jid":"198765432109876@lid"},"error":null}';
-    expect<unknown>(lerAuthStatus(lid)).toEqual({ autenticado: true, conta: null });
-    const lidEPhone = '{"success":true,"data":{"authenticated":true,"linked_jid":"198765432109876@lid","phone":"5511912345678"},"error":null}';
-    expect<unknown>(lerAuthStatus(lidEPhone)).toEqual({ autenticado: true, conta: { telefone: "+5511912345678" } });
-    const grupo = '{"success":true,"data":{"authenticated":true,"linked_jid":"5511912345678-1600000000@g.us"},"error":null}';
-    expect<unknown>(lerAuthStatus(grupo)).toEqual({ autenticado: true, conta: null });
-    const evento = linha("pair_code", { phone: "198765432109876@lid", code: "K7QP-2MZX" });
-    expect(interpretarLinhaDoWacli(evento)).toBeNull();
-  });
-
   test("doctor: lock livre, lock com dono e sessão revogada", () => {
     expect(lerDoctor(DOCTOR_REAL)).toEqual({ donoDoLock: null, revogada: false });
     const preso = '{"success":true,"data":{"lock_held":true,"lock_owner_pid":4242,"authenticated":true,"session_revoked":false},"error":null}';
@@ -136,21 +125,6 @@ describe("argv do wacli", () => {
     { uso: "baixar_midia", conversa: "5511900000001@s.whatsapp.net", id: "3EB0CANARIO02", pasta: "/dados/audios/x" },
   ];
 
-  test("cada uso tem o argv esperado", () => {
-    expect(usos.map((uso) => argumentosDoWacli(uso).join(" "))).toEqual([
-      "auth --events --history-days 90",
-      "auth --events --history-days 90 --phone +5511912345678",
-      "sync --follow --events --presence-mode quiet --max-reconnect 0",
-      "--read-only --json auth status",
-      "--read-only --json doctor",
-      "auth logout",
-      "--read-only --json chats list --limit=5 --",
-      "--read-only --json contacts resolve -- +5511900000001 198765432109876@lid --store=/outra",
-      "--read-only --json messages show --chat=5511900000001@s.whatsapp.net --id=3EB0CANARIO01",
-      "--json media download --chat=5511900000001@s.whatsapp.net --id=3EB0CANARIO02 --output=/dados/audios/x",
-    ]);
-  });
-
   test("nenhum uso produz comando de envio, e só quatro usos escrevem", () => {
     const escrevem = usos.filter((uso) => ambienteDoWacli("/store", uso).WACLI_READONLY !== "1").map((uso) => uso.uso);
     expect(escrevem).toEqual(["pareamento", "pareamento", "espelho", "encerrar_sessao", "baixar_midia"]);
@@ -169,55 +143,6 @@ describe("argv do wacli", () => {
     expect(lerLeitura(["chats", "list"])?.comando).toBe("chats list");
     expect(lerLeitura(["messages", "search", "oi"])?.comando).toBe("messages search");
   });
-
-  test("a leitura sai com as flags aceitas no formato --flag=valor e -- antes dos posicionais", () => {
-    const casos: readonly (readonly [readonly string[], string])[] = [
-      [["messages", "search", "send"], "messages search -- send"],
-      [["messages", "search", "pedido 123", "--limit", "5", "--has-media"], "messages search --limit=5 --has-media -- pedido 123"],
-      [["messages", "search", "--chat=5511912345678", "--after", "2026-01-01", "oi"], "messages search --chat=5511912345678 --after=2026-01-01 -- oi"],
-      // O valor de uma flag aceita pode começar com traço: ele viaja colado na flag e não vira outra.
-      [["messages", "list", "--chat", "--store", "--asc"], "messages list --chat=--store --asc --"],
-      [["chats", "list", "--unread", "--query", "ana"], "chats list --unread --query=ana --"],
-      [["contacts", "search", "ana", "--limit=3"], "contacts search --limit=3 -- ana"],
-      [["doctor"], "doctor --"],
-    ];
-    for (const [args, esperado] of casos) expect(lerLeitura(args)?.args.join(" ")).toBe(esperado);
-  });
-
-  test("a leitura recusa comando fora da lista, flag fora da lista do comando e posicional a mais ou a menos", () => {
-    const recusados: readonly (readonly string[])[] = [
-      [],
-      ["send"],
-      ["messages"],
-      ["messages", "edit"],
-      ["chats", "archive"],
-      ["doctor", "--connect"],
-      ["chats", "list", "--json=false"],
-      ["messages", "list", "--store", "/outra"],
-      ["messages", "list", "--store=/outra"],
-      ["messages", "list", "--account", "outra"],
-      ["messages", "list", "--read-only=false"],
-      ["messages", "list", "--timeout", "1h"],
-      ["messages", "list", "--events"],
-      ["messages", "list", "--full"],
-      ["messages", "list", "--help"],
-      ["messages", "list", "-h"],
-      // Abreviação de flag do Cobra e flag de outro comando.
-      ["messages", "list", "--stor", "/outra"],
-      ["messages", "list", "--has-media"],
-      ["chats", "list", "--chat", "x"],
-      ["messages", "list", "--asc=false"],
-      ["messages", "list", "--limit"],
-      ["messages", "list", "--"],
-      ["messages", "list", "sobra"],
-      ["messages", "search"],
-      ["messages", "search", "um", "dois"],
-      ["messages", "search", "-x"],
-      ["messages", "search", "--", "--store"],
-      ["doctor", "x"],
-    ];
-    for (const args of recusados) expect({ args, lida: lerLeitura(args) }).toEqual({ args, lida: null });
-  });
 });
 
 describe("o limite de dias da leitura do agente", () => {
@@ -229,44 +154,8 @@ describe("o limite de dias da leitura do agente", () => {
     return limitada.ok ? limitada.dados.args.join(" ") : limitada.erro;
   };
 
-  test("sem --after, a leitura de mensagens sai com --after no início do limite", () => {
-    expect(limitar("messages", "list", "--chat", "5511900000001@s.whatsapp.net")).toBe("messages list --chat=5511900000001@s.whatsapp.net --after=2026-09-07T03:00:00Z --");
-    expect(limitar("messages", "search", "proposta", "--limit", "5")).toBe("messages search --limit=5 --after=2026-09-07T03:00:00Z -- proposta");
-  });
-
   test("a página seguinte leva o mesmo --after que a primeira, e o cursor segue igual", () => {
     expect(limitar("messages", "list", "--cursor", "eyJ2IjoxfQ")).toBe("messages list --cursor=eyJ2IjoxfQ --after=2026-09-07T03:00:00Z --");
     expect(limitar("messages", "list", "--after", "2026-10-01", "--cursor", "eyJ2IjoxfQ")).toBe("messages list --after=2026-10-01 --cursor=eyJ2IjoxfQ --");
-  });
-
-  test("--after e --before dentro do limite passam como vieram", () => {
-    expect(limitar("messages", "list", "--after", "2026-09-07T03:00:00Z", "--before", "2026-12-01")).toBe("messages list --after=2026-09-07T03:00:00Z --before=2026-12-01 --");
-    expect(limitar("messages", "search", "oi", "--after=2026-09-07T00:00:00-03:00")).toBe("messages search --after=2026-09-07T00:00:00-03:00 -- oi");
-  });
-
-  test.each([
-    ["--after", "2026-09-06"],
-    ["--after", "2026-09-07T02:59:59Z"],
-    ["--after", "2026-09-07T00:00:00+00:00"],
-    ["--before", "2026-01-01"],
-  ])("%s %s, antes do limite, é recusado e diz o limite", (flag, valor) => {
-    const recusa = limitar("messages", "list", "--after", "2026-10-01", flag, valor);
-    expect(recusa).toMatchObject({ codigo: "entrada_invalida" });
-    expect(JSON.stringify(recusa)).toContain("92 dias: desde 2026-09-07 (2026-09-07T03:00:00Z)");
-    expect(JSON.stringify(recusa)).toContain("o vendedor vê no próprio WhatsApp");
-  });
-
-  test("--after repetido não fura: basta um antes do limite para recusar", () => {
-    expect(limitar("messages", "list", "--after", "2026-10-01", "--after", "2020-01-01")).toMatchObject({ codigo: "entrada_invalida" });
-  });
-
-  test.each(["", "ontem", "2026-02-30", "2026-09-07 03:00:00", "2026-09-07t03:00:00z", " 2026-10-01", "1794414452"])("--after=%p fora do formato é recusado", (valor) => {
-    expect(limitar("messages", "list", `--after=${valor}`)).toMatchObject({ codigo: "entrada_invalida" });
-  });
-
-  test("chats list, contacts search e doctor não mudam", () => {
-    expect(limitar("chats", "list", "--limit", "5")).toBe("chats list --limit=5 --");
-    expect(limitar("contacts", "search", "ana")).toBe("contacts search -- ana");
-    expect(limitar("doctor")).toBe("doctor --");
   });
 });

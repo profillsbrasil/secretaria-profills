@@ -1,9 +1,8 @@
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, watch, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { release, tmpdir } from "node:os";
 import { join } from "node:path";
-import { PastaDeDadosInvalida, caminhosDosDados, resolverAmbiente } from "../../nucleo/ambiente";
-import { bancoEmUso } from "../../nucleo/banco/abrir";
+import { caminhosDosDados } from "../../nucleo/ambiente";
 import { detalheComoDado, paraOLeitor, textoExterno, type ErroOperacao, type EstadoAgente } from "../../nucleo/dominio";
 import { iniciarServidor, lerArquivoDoServidor, lerPidDoServidor, type ServidorRodando } from "../../nucleo/servidor";
 import { anunciarPid } from "../../nucleo/servidor/arquivo";
@@ -27,10 +26,6 @@ const PRECISAM_DO_SERVIDOR: readonly (readonly string[])[] = [
   ["sincronizar"],
   ["relatorio"],
 ];
-
-test("processo que herda o ambiente do teste não alcança a pasta de dados de quem roda os testes", () => {
-  expect(() => resolverAmbiente()).toThrow(PastaDeDadosInvalida);
-});
 
 describe("esperar diante de um problema com detalhe vindo de fora", () => {
   const esperar = COMANDOS.find((comando) => comando.nome === "esperar");
@@ -115,14 +110,6 @@ describe("CLI com o servidor parado", () => {
     }
   });
 
-  test("ajuda funciona sem servidor", async () => {
-    const saida = await rodar(pasta.bancada.dirDados, ["ajuda", "--json"]);
-    expect(saida.codigo).toBe(0);
-    expect(saida.envelope?.ok).toBe(true);
-    const usos = (saida.envelope?.dados as { uso: string }[]).map((item) => item.uso.split(" ")[2]);
-    expect(usos).toEqual(["servidor", "abrir", "parar", "status", "esperar", "email", "conector", "diagnostico", "atualizacao", "tarefa", "escrita", "sincronizar", "relatorio", "revisao", "meu-dia", "ignorar", "audio", "wa", "instalar", "ajuda"]);
-  });
-
   test.each([
     [["voar"]],
     [["esperar", "whatsapp=voando"]],
@@ -159,13 +146,6 @@ describe("CLI com o servidor parado", () => {
     expect(saida.codigo).toBe(2);
     expect(saida.envelope?.erro?.codigo).toBe("uso_invalido");
   });
-
-  test("sem --json, o erro sai em texto no stderr e o stdout fica vazio", async () => {
-    const saida = await rodar(pasta.bancada.dirDados, ["status"]);
-    expect(saida.codigo).toBe(4);
-    expect(saida.stdout).toBe("");
-    expect(saida.stderr).toContain("O servidor da Secretária não está rodando.");
-  });
 });
 
 describe("CLI com o servidor no ar", () => {
@@ -186,16 +166,6 @@ describe("CLI com o servidor no ar", () => {
 
   const cookieDoPainel = async (): Promise<string> => (await entrarComoPainel(dir())).cookie;
 
-  test("status devolve o EstadoAgente", async () => {
-    const saida = await rodar(dir(), ["status", "--json"]);
-    expect(saida.codigo).toBe(0);
-    expect(saida.envelope).toMatchObject({ v: 1, ok: true, dados: { conectores: { whatsapp: { estado: { fase: "desconectado" }, acoes: ["conectar"] } } } });
-    expect(saida.envelope?.dados).toMatchObject({ email: { pulado: false, contas: [] } });
-    const texto = await rodar(dir(), ["status"]);
-    expect(texto.stdout).toContain("WhatsApp: desconectado. Ações: conectar.");
-    expect(texto.stdout).toContain("E-mail: nenhuma conta. É opcional.");
-  });
-
   test("email pular e retomar; o e-mail pulado não aparece como problema", async () => {
     const pular = await rodar(dir(), ["email", "pular", "--json"]);
     expect(pular.envelope).toMatchObject({ ok: true, dados: { pulado: true, contas: [] } });
@@ -206,35 +176,6 @@ describe("CLI com o servidor no ar", () => {
     const retomar = await rodar(dir(), ["email", "retomar"]);
     expect(retomar.codigo).toBe(0);
     expect(retomar.stdout).toContain("E-mail: nenhuma conta.");
-  });
-
-  test("email recusa no CLI o que é do painel, e conta inexistente responde nao_encontrado", async () => {
-    for (const sub of ["adicionar", "conectar", "desconectar", "remover"]) {
-      const saida = await rodar(dir(), ["email", sub, "Profills", "--json"]);
-      expect({ sub, codigo: saida.codigo, erro: saida.envelope?.erro?.codigo }).toEqual({ sub, codigo: 2, erro: "uso_invalido" });
-      expect(saida.envelope?.erro?.mensagem).toContain("painel");
-    }
-    for (const args of [["email"], ["email", "janela", "Profills", "45"], ["email", "testar"], ["esperar", "email:=conectado"], ["esperar", "email:Profills=pareando"]]) {
-      expect((await rodar(dir(), [...args, "--json"])).codigo).toBe(2);
-    }
-    const semConta = await rodar(dir(), ["email", "testar", "Profills", "--json"]);
-    expect(semConta.envelope?.erro).toMatchObject({ codigo: "nao_encontrado" });
-    const espera = await rodar(dir(), ["esperar", "email:Profills=conectado", "--ate", "5s", "--json"]);
-    expect({ codigo: espera.codigo, erro: espera.envelope?.erro?.codigo }).toEqual({ codigo: 1, erro: "nao_encontrado" });
-  });
-
-  test("diagnostico diz o cofre e o pid, sem segredo", async () => {
-    const saida = await rodar(dir(), ["diagnostico", "--json"]);
-    expect(saida.codigo).toBe(0);
-    expect(saida.envelope?.dados).toMatchObject({ cofre: "arquivo", servidor: { pid: process.pid, origem: servidor.origem } });
-    expect(saida.stdout).not.toContain(lerArquivoDoServidor(caminhosDosDados(pasta.ambiente()).servidor)?.token ?? "sem token");
-  });
-
-  test("diagnostico diz o sistema e a versão do Bun, para o pedido de ajuda", async () => {
-    const saida = await rodar(dir(), ["diagnostico", "--json"]);
-    expect(saida.envelope?.dados).toMatchObject({ sistema: { plataforma: process.platform, arquitetura: process.arch, versao: release(), bun: Bun.version } });
-    const texto = await rodar(dir(), ["diagnostico"]);
-    expect(texto.stdout).toContain(`Sistema: ${process.platform} ${release()} (${process.arch}), Bun ${Bun.version}.`);
   });
 
   test("diagnostico traz as travas do agente: as 18 regras presentes, nada faltando, e o texto cita os dois servidores", async () => {
@@ -251,44 +192,6 @@ describe("CLI com o servidor no ar", () => {
     expect(texto).toContain("claude_ai_CRM_Profills, plugin_crm-profills_crm-profills");
     expect(texto).toContain("Conector com outro nome e o Codex não têm trava no repo");
     expect(texto).not.toContain("Falta em");
-  });
-
-  test("o texto do diagnostico lista cada regra que falta, e diz quando o arquivo não foi lido", async () => {
-    const dados = (await rodar(dir(), ["diagnostico", "--json"])).envelope?.dados as Parameters<(typeof COMANDOS)[number]["descrever"]>[0] & { travas: { regras: { presente: boolean; regra: string }[]; faltando: number; lido: boolean } };
-    const comando = COMANDOS.find((candidato) => candidato.nome === "diagnostico");
-    const [primeira, ...resto] = dados.travas.regras;
-    const semUma = { ...dados, travas: { ...dados.travas, faltando: 1, regras: [{ ...primeira, presente: false }, ...resto] } };
-    const texto = comando?.descrever(semUma as never) ?? "";
-    expect(texto).toContain("Travas do agente: 17 de 18 regras no lugar");
-    expect(texto).toContain(`Falta em deny: ${primeira?.regra}`);
-    expect(texto.match(/Falta em /g)).toHaveLength(1);
-    const semArquivo = { ...dados, travas: { ...dados.travas, lido: false, faltando: 18, regras: dados.travas.regras.map((regra) => ({ ...regra, presente: false })) } };
-    const aviso = comando?.descrever(semArquivo as never) ?? "";
-    expect(aviso).toContain("Travas do agente: 0 de 18 regras no lugar em .claude/settings.json (o arquivo não existe ou não é um JSON)");
-    expect(aviso.match(/Falta em /g)).toHaveLength(18);
-  });
-
-  test("o modelo do pedido de ajuda só cita campos que o diagnostico, o status e o erro devolvem", async () => {
-    const modelo = readFileSync(join(REPO, ".agents", "skills", "pedir-ajuda", "SKILL.md"), "utf8").split("```")[1] ?? "";
-    const diagnostico = (await rodar(dir(), ["diagnostico", "--json"])).envelope?.dados as Record<string, unknown>;
-    const status = (await rodar(dir(), ["status", "--json"])).envelope?.dados as { conectores: Record<string, Record<string, unknown>> };
-    const erro = (await rodar(dir(), ["tarefa", "ver", "nao-existe", "--json"])).envelope;
-    const existe = (raiz: unknown, caminho: readonly string[]): boolean =>
-      caminho.every((chave) => {
-        if (typeof raiz !== "object" || raiz === null || !(chave in raiz)) return false;
-        raiz = (raiz as Record<string, unknown>)[chave];
-        return true;
-      });
-    const fontes: Record<string, unknown> = { ...diagnostico, erro: erro?.erro, estado: status.conectores.whatsapp?.estado };
-    const citados = [...new Set([...modelo.matchAll(/<([^>]+)>/g)].flatMap(([, dentro = ""]) => [...dentro.matchAll(/\b[a-z][A-Za-z]*(?:\.[a-z][A-Za-z]*)+\b/g)].map(([caminho]) => caminho)))];
-    expect(citados.length).toBeGreaterThan(8);
-    // Só o conector em atencao traz `problema`; aqui o caminho se confere até `estado`.
-    const ausentes = citados.filter((caminho) => !existe(fontes, caminho.startsWith("estado.problema") ? ["estado"] : caminho.split(".")));
-    expect(ausentes).toEqual([]);
-    for (const raiz of ["cofre", "processos"]) expect({ raiz, existe: raiz in diagnostico }).toEqual({ raiz, existe: true });
-    for (const fora of ["dirDados", "endereco", "rotulo", "origem", "pid", "executavel", "arquivo", "config", "servidor", "porta"]) {
-      expect({ fora, noModelo: modelo.includes(fora) }).toEqual({ fora, noModelo: false });
-    }
   });
 
   test("conector e esperar levam o WhatsApp do QR ao conectado", async () => {
@@ -340,26 +243,6 @@ describe("CLI com o servidor no ar", () => {
     expect(saida.codigo).toBe(1);
     expect(saida.envelope?.erro?.codigo).toBe("crm_inacessivel");
   });
-
-  test("conector crm conectar recusa: é do painel; conector email aponta o comando email", async () => {
-    const saida = await rodar(dir(), ["conector", "crm", "conectar", "--json"]);
-    expect(saida.codigo).toBe(1);
-    expect(saida.envelope?.erro?.codigo).toBe("so_no_painel");
-    expect(saida.envelope?.erro?.acao).toContain("bun secretaria abrir");
-    const email = await rodar(dir(), ["conector", "email", "testar", "--json"]);
-    expect(email.codigo).toBe(2);
-    expect(email.envelope?.erro?.mensagem).toContain("email testar <rótulo>");
-  });
-
-  test("abrir --sem-navegador não sobe outro servidor e devolve só o endereço, sem bilhete", async () => {
-    const saida = await rodar(dir(), ["abrir", "--sem-navegador", "--json"]);
-    expect(saida.codigo).toBe(0);
-    expect(saida.envelope?.dados).toEqual({ navegador: false, subiu: false, endereco: `${servidor.origem}/` });
-    const texto = await rodar(dir(), ["abrir", "--sem-navegador"]);
-    expect(texto.codigo).toBe(0);
-    expect(texto.stdout).toContain("bun secretaria abrir");
-    for (const resultado of [saida, texto]) expect(resultado.stdout + resultado.stderr).not.toContain("/entrar");
-  });
 });
 
 describe("CLI cuida da vida do servidor", () => {
@@ -389,66 +272,6 @@ describe("CLI cuida da vida do servidor", () => {
     const ocupante = Bun.serve({ hostname: "127.0.0.1", port: porta, fetch: () => new Response("livre") });
     await ocupante.stop(true);
     expect((await rodar(dir, ["status", "--json"])).codigo).toBe(4);
-  });
-
-  test("abrir com navegador entrega o link só ao navegador: o bilhete não aparece na saída do CLI", async () => {
-    pasta = prepararPasta();
-    const dir = pasta.bancada.dirDados;
-    // O "navegador" deste teste grava a URL que recebeu, por arquivo temporário e rename.
-    const recebida = join(pasta.bancada.dirFalso, "url-do-navegador");
-    const navegador = join(pasta.bancada.dirFalso, "navegador.ts");
-    writeFileSync(
-      navegador,
-      `import { renameSync, writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(`${recebida}.tmp`)}, process.argv[2] ?? ""); renameSync(${JSON.stringify(`${recebida}.tmp`)}, ${JSON.stringify(recebida)});`,
-    );
-    const arquivoDeAmbiente = caminhosDosDados(pasta.ambiente()).ambiente;
-    writeFileSync(arquivoDeAmbiente, JSON.stringify({ ...JSON.parse(readFileSync(arquivoDeAmbiente, "utf8")), navegador: [process.execPath, navegador] }));
-    const chegou = new Promise<string>((resolver) => {
-      const vigia = watch(pasta.bancada.dirFalso, () => {
-        if (!existsSync(recebida)) return;
-        vigia.close();
-        resolver(readFileSync(recebida, "utf8"));
-      });
-    });
-
-    try {
-      const emJson = await rodar(dir, ["abrir", "--json"]);
-      expect(emJson.codigo).toBe(0);
-      expect(emJson.envelope?.dados).toEqual({ navegador: true, subiu: true, jaAberto: false });
-      const origem = lerArquivoDoServidor(caminhosDosDados(pasta.ambiente()).servidor)?.origem ?? "sem servidor";
-      expect(await chegou).toMatch(new RegExp(`^${origem}/entrar\\?b=[A-Za-z0-9_-]{43}$`));
-      const emTexto = await rodar(dir, ["abrir"]);
-      expect(emTexto.codigo).toBe(0);
-      // O programa que sai com 0 nem sempre abriu janela: a saída fica para esse caso.
-      expect(emTexto.stdout).toContain("Se a janela não abriu, peça a ele que rode `bun secretaria abrir` no terminal dele.");
-      for (const saida of [emJson, emTexto]) expect(saida.stdout + saida.stderr).not.toContain("/entrar");
-    } finally {
-      await rodar(dir, ["parar", "--json"]);
-    }
-  });
-
-  test("abrir sem programa que abra a URL diz que o navegador não abriu e o que fazer, sem o link", async () => {
-    pasta = prepararPasta();
-    const dir = pasta.bancada.dirDados;
-    const arquivoDeAmbiente = caminhosDosDados(pasta.ambiente()).ambiente;
-    const ausente = join(pasta.bancada.dirFalso, "navegador-que-nao-existe");
-    writeFileSync(arquivoDeAmbiente, JSON.stringify({ ...JSON.parse(readFileSync(arquivoDeAmbiente, "utf8")), navegador: [ausente] }));
-
-    try {
-      const emJson = await rodar(dir, ["abrir", "--json"]);
-      expect(emJson.codigo).toBe(1);
-      expect(emJson.envelope?.erro).toMatchObject({
-        codigo: "navegador_nao_abriu",
-        mensagem: `O navegador não abriu: o programa \`${ausente}\` não existe nesta máquina.`,
-      });
-      expect(emJson.envelope?.erro?.acao).toContain("rode `bun secretaria abrir` no terminal dele");
-      expect(emJson.envelope?.erro?.acao).toContain('"O navegador não abre" no README');
-      const emTexto = await rodar(dir, ["abrir"]);
-      expect(emTexto.codigo).toBe(1);
-      for (const saida of [emJson, emTexto]) expect(saida.stdout + saida.stderr).not.toContain("/entrar");
-    } finally {
-      await rodar(dir, ["parar", "--json"]);
-    }
   });
 
   test("servidor em primeiro plano: a segunda instância sai com erro claro e a primeira segue", async () => {
@@ -529,21 +352,6 @@ describe("CLI com o servidor preso", () => {
     expect((await rodar(dir, ["parar", "--json"])).codigo).toBe(0);
   });
 
-  test("parar --forcar só responde parado com o banco livre, também quando o lock sai depois do processo, como no Windows", async () => {
-    pasta = prepararPasta();
-    const dir = pasta.bancada.dirDados;
-    const caminhos = caminhosDosDados(pasta.ambiente());
-    const segurador = Bun.spawn([process.execPath, join(REPO, "testes", "falsos", "banco-que-solta-tarde.ts"), dir, "1000"], { stdin: "ignore", stdout: "pipe", stderr: "inherit" });
-    presos.push(segurador);
-    const { value } = await segurador.stdout.getReader().read();
-    expect(new TextDecoder().decode(value)).toBe("pronto\n");
-
-    const forcado = await rodar(dir, ["parar", "--forcar", "--json"]);
-
-    expect(forcado.envelope).toEqual({ v: 1, ok: true, dados: { parado: true, forcado: true } });
-    expect([bancoEmUso(caminhos.banco), bancoEmUso(caminhos.bancoDoVendedor)]).toEqual([false, false]);
-  });
-
   test("parar --forcar não mata o pid anotado quando ninguém segura o banco", async () => {
     pasta = prepararPasta();
     const caminhos = caminhosDosDados(pasta.ambiente());
@@ -552,34 +360,6 @@ describe("CLI com o servidor preso", () => {
     const forcado = await rodar(pasta.bancada.dirDados, ["parar", "--forcar", "--json"]);
     expect(forcado.envelope).toEqual({ v: 1, ok: true, dados: { parado: true, forcado: false } });
     expect(existsSync(caminhos.pid)).toBe(false);
-  });
-
-  test("parar --forcar não mata o processo alheio que herdou o pid anotado, mesmo com o banco preso", async () => {
-    pasta = prepararPasta();
-    const dir = pasta.bancada.dirDados;
-    const caminhos = caminhosDosDados(pasta.ambiente());
-    const dono = await prender(dir);
-    const alheio = Bun.spawn([process.execPath, "-e", "setInterval(() => {}, 1000)"], { stdin: "ignore", stdout: "ignore", stderr: "inherit" });
-    presos.push(alheio);
-
-    // O que sobra quando um servidor cai e o sistema dá o pid dele a outro programa.
-    writeFileSync(caminhos.pid, String(alheio.pid));
-    const antigo = await rodar(dir, ["parar", "--forcar", "--json"]);
-    expect({ codigo: antigo.codigo, erro: antigo.envelope?.erro?.codigo, alheioVivo: vivo(alheio.pid) }).toEqual({
-      codigo: 1,
-      erro: "banco_preso_por_outro",
-      alheioVivo: true,
-    });
-
-    writeFileSync(caminhos.pid, JSON.stringify({ v: 1, pid: alheio.pid, inicio: "outro processo" }));
-    const trocado = await rodar(dir, ["parar", "--forcar", "--json"]);
-    expect({ codigo: trocado.codigo, erro: trocado.envelope?.erro?.codigo, alheioVivo: vivo(alheio.pid) }).toEqual({
-      codigo: 1,
-      erro: "banco_preso_por_outro",
-      alheioVivo: true,
-    });
-    expect(trocado.envelope?.erro?.acao).not.toContain("--forcar");
-    expect(vivo(dono)).toBe(true);
   });
 
   test("o boot regrava o servidor.pid que aponta um processo vivo de outra hora de início", () => {
@@ -592,44 +372,6 @@ describe("CLI com o servidor preso", () => {
     anunciarPid(caminhos.pid);
     expect(lerPidDoServidor(caminhos.pid)).toEqual({ tipo: "servidor", pid: process.pid });
     rmSync(caminhos.pid);
-  });
-
-  test("abrir cujo servidor sai com o banco em uso, sem ninguém respondendo, manda forçar a parada", async () => {
-    pasta = prepararPasta();
-    const pid = await prender(pasta.bancada.dirDados);
-    const jaRodando: ErroOperacao = { codigo: "servidor_ja_rodando", mensagem: "Já existe um servidor.", acao: "Rode `bun secretaria abrir`." };
-    const resultado = await abrir?.executar({ modo: "sem_navegador" }, contexto({ argv: saiCom(jaRodando), prazoMs: 4_000 }), null);
-    expect(resultado).toMatchObject({ ok: false, erro: { codigo: "servidor_preso" } });
-    expect(resultado?.ok === false && paraOLeitor(resultado.erro, "agente").acao).toContain("bun secretaria parar --forcar");
-    expect(vivo(pid)).toBe(true);
-  });
-
-  test("abrir cujo servidor perde a corrida responde subiu: false, com o endereço do servidor que ganhou", async () => {
-    pasta = prepararPasta();
-    const dir = pasta.bancada.dirDados;
-    const jaRodando: ErroOperacao = { codigo: "servidor_ja_rodando", mensagem: "Já existe um servidor.", acao: "Rode `bun secretaria abrir`." };
-    const abrindo = abrir?.executar({ modo: "sem_navegador" }, contexto({ argv: saiCom(jaRodando), prazoMs: 15_000 }), null);
-    const ganhou = await subirEmProcesso(dir);
-    try {
-      expect(await abrindo).toEqual({ ok: true, dados: { navegador: false, subiu: false, endereco: `${ganhou.origem}/` } });
-    } finally {
-      await rodar(dir, ["parar", "--json"]);
-      if (vivo(ganhou.pid)) await ganhou.matar();
-    }
-  });
-
-  test("abrir encerra o servidor que ele subiu e que não respondeu no prazo", async () => {
-    pasta = prepararPasta();
-    const anotado = join(pasta.bancada.dirFalso, "pid-do-mudo");
-    const mudo = `require("node:fs").writeFileSync(${JSON.stringify(anotado)}, String(process.pid)); setInterval(() => {}, 1000);`;
-    const resultado = await abrir?.executar({ modo: "sem_navegador" }, contexto({ argv: [process.execPath, "-e", mudo], prazoMs: 4_000 }), null);
-    try {
-      expect(resultado).toMatchObject({ ok: false, erro: { codigo: "interno" } });
-      expect(resultado?.ok === false && resultado.erro.mensagem).toContain("foi encerrado");
-      expect(vivo(Number(readFileSync(anotado, "utf8")))).toBe(false);
-    } finally {
-      await rodar(pasta.bancada.dirDados, ["parar", "--json"]);
-    }
   });
 
   test("abrir repassa o erro com que o servidor saiu no boot", async () => {

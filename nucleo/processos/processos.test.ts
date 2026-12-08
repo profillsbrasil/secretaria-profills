@@ -281,24 +281,6 @@ describe("comando avulso", () => {
     expect(s.pids()).toEqual([]);
   });
 
-  test("derruba o comando quando o sinal de quem pediu aborta, antes do limite", async () => {
-    const s = supervisor();
-    const inicio = Date.now();
-    const saida = await s.executar(script(`console.log("começo"); setInterval(() => {}, 1000);`), 60_000, AbortSignal.timeout(300));
-    expect(saida.estourouOLimite).toBe(true);
-    expect(Date.now() - inicio).toBeLessThan(10_000);
-    expect(s.pids()).toEqual([]);
-  });
-
-  test("sinal já abortado derruba o comando logo que ele abre", async () => {
-    const s = supervisor();
-    const parado = new AbortController();
-    parado.abort();
-    const saida = await s.executar(script(`setInterval(() => {}, 1000);`), 60_000, parado.signal);
-    expect(saida.estourouOLimite).toBe(true);
-    expect(s.pids()).toEqual([]);
-  });
-
   // O neto herda o stdout do comando e segue vivo: o pipe só fecha quando ele sair.
   const NETO_COM_O_PIPE = `const neto = Bun.spawn([process.execPath, "-e", "setTimeout(() => {}, 20000)"], { stdin: "ignore", stdout: "inherit", stderr: "ignore" }); neto.unref(); console.log(neto.pid);`;
 

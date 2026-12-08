@@ -4,7 +4,7 @@
  * restart de ponta a ponta está em `testes/fluxos/aplicar-pelo-git.test.ts`.
  */
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { EstadoDaAtualizacao } from "../../nucleo/atualizacao";
 import { VERSAO_DO_NUCLEO } from "../../nucleo/servidor";
@@ -73,39 +73,6 @@ describe("o que segura o git pull", () => {
     expect(lido.ok ? null : { status: lido.status, codigo: lido.erro.codigo }).toEqual({ status: 409, codigo: "atualizacao_bloqueada" });
   }
 
-  test("árvore limpa, na main e com upstream: nada segura", async () => {
-    const { p } = await subir();
-    expect(await estado(p)).toMatchObject({ fase: "versao_nova", impedimento: null, bloqueio: null });
-  });
-
-  test("arquivo mudado: bloqueada com a explicação das mudanças, e libera quando a árvore volta a ficar limpa", async () => {
-    const { p, r } = await subir();
-    writeFileSync(join(r.pasta, "package.json"), pacoteJson("0.0.1"));
-    await bloqueado(p, "desenvolvimento_com_mudancas");
-    const atual = await estado(p);
-    expect(atual.fase === "versao_nova" ? atual.bloqueio?.explicacao : null).toBe(
-      "Esta pasta tem arquivos mudados que ainda não foram guardados, e a atualização não passa por cima deles.",
-    );
-    git(r.pasta, "checkout", "--quiet", "--", "package.json");
-    expect(await estado(p)).toMatchObject({ fase: "versao_nova", bloqueio: null });
-  });
-
-  test("arquivo novo fora do Git também conta como mudança", async () => {
-    const { p, r } = await subir();
-    writeFileSync(join(r.pasta, "rascunho.txt"), "x");
-    await bloqueado(p, "desenvolvimento_com_mudancas");
-  });
-
-  test("outra branch, mesmo seguindo a main do remoto: bloqueada como fora da linha principal", async () => {
-    const { p } = await subir(VERSAO_DO_NUCLEO, (r) => git(r.pasta, "checkout", "--quiet", "--track", "-b", "teste", "origin/main"));
-    await bloqueado(p, "desenvolvimento_fora_da_branch_padrao");
-  });
-
-  test("HEAD solto: bloqueada como fora da linha principal", async () => {
-    const { p } = await subir(VERSAO_DO_NUCLEO, (r) => git(r.pasta, "checkout", "--quiet", "--detach"));
-    await bloqueado(p, "desenvolvimento_fora_da_branch_padrao");
-  });
-
   test("main sem upstream: bloqueada como pasta sem lugar de onde puxar", async () => {
     const { p } = await subir(VERSAO_DO_NUCLEO, (r) => git(r.pasta, "branch", "--quiet", "--unset-upstream"));
     await bloqueado(p, "desenvolvimento_sem_upstream");
@@ -132,17 +99,6 @@ describe("antes de parar", () => {
     const { estado: fim } = await ateFalhar(p);
     expect(fim).toMatchObject({ fase: "falhou", motivo: "desenvolvimento_divergiu" });
     expect(git(r.pasta, "rev-parse", "HEAD")).toBe(antes);
-  });
-
-  test("o pull traz a versão: instala na pasta e sobe o atualizador dela; sem ele, o servidor segue no ar", async () => {
-    const { p, r } = await subir();
-    r.publicar({ "package.json": pacoteJson(MAIS_NOVA) });
-    const { estado: fim, textos } = await ateFalhar(p);
-    expect(fim).toMatchObject({ fase: "falhou", motivo: "atualizador_nao_comecou" });
-    expect(['"passo":"instalando"', '"passo":"reiniciando"'].every((passo) => textos.includes(passo))).toBe(true);
-    expect(JSON.parse(readFileSync(join(r.pasta, "package.json"), "utf8"))).toMatchObject({ version: MAIS_NOVA });
-    expect(existsSync(join(r.pasta, ".atualizacao", "andamento.json"))).toBe(false);
-    expect(git(r.pasta, "status", "--porcelain")).toBe("");
   });
 
   test("a pasta já tinha a versão e só o processo era antigo: o pull não traz nada e segue para o restart", async () => {

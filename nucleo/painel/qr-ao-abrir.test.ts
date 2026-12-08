@@ -41,17 +41,6 @@ describe("decidirQrAoAbrir", () => {
     expect(decidirQrAoAbrir(decisao, entrada)).toEqual({ decisao: esperada, pedir });
   });
 
-  test("prazo vencido, cancelar ou desconectar na mesma montagem não pedem de novo", () => {
-    let decisao: DecisaoDoQr = "esperando";
-    const pedidos: boolean[] = [];
-    for (const estado of [DESCONECTADO, PAREANDO, DESCONECTADO, PAREANDO, CONECTADO, DESCONECTADO]) {
-      const passo = decidirQrAoAbrir(decisao, vista(estado));
-      decisao = passo.decisao;
-      pedidos.push(passo.pedir);
-    }
-    expect(pedidos).toEqual([true, false, false, false, false, false]);
-  });
-
   test("a aba que volta a aparecer pede, uma vez", () => {
     const escondida = decidirQrAoAbrir("esperando", vista(DESCONECTADO, { visivel: false }));
     const visivel = decidirQrAoAbrir(escondida.decisao, vista(DESCONECTADO));

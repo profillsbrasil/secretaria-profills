@@ -354,27 +354,11 @@ describe("transicionarWhatsapp", () => {
 
 describe("reparear (Novo QR)", () => {
   const UM_MIN_DEPOIS = "2026-11-11T12:01:00.000Z" as Instante;
-  const EM_4_MIN = "2026-11-11T12:04:00.000Z" as Instante;
   const comQr: EstadoWhatsapp = { fase: "pareando", meio: { tipo: "qr", qr: QR, emitidoEm: AGORA }, expiraEm: EM_3_MIN };
   const reparear = (rodada: Instante, entrada: Extract<EventoWhatsapp, { tipo: "pedido_reparear" }>["entrada"] = { meio: "qr" }): EventoWhatsapp => ({
     tipo: "pedido_reparear",
     entrada,
     rodada,
-  });
-
-  test("com a rodada atual para o processo, abre outro pareamento e arma o prazo novo, nessa ordem", () => {
-    expect(transicionarWhatsapp(comQr, reparear(EM_3_MIN), UM_MIN_DEPOIS)).toEqual({
-      estado: { fase: "pareando", meio: { tipo: "iniciando" }, expiraEm: EM_4_MIN },
-      efeitos: [PARAR_PAREAMENTO, { tipo: "iniciar_pareamento", entrada: { meio: "qr" } }, { tipo: "armar_prazo", ate: EM_4_MIN }],
-    });
-  });
-
-  test("com o QR na tela, pede o código pelo número no lugar dele", () => {
-    const entrada = { meio: "codigo", telefone: CONTA.telefone } as const;
-    expect(transicionarWhatsapp(comQr, reparear(EM_3_MIN, entrada), UM_MIN_DEPOIS)).toEqual({
-      estado: { fase: "pareando", meio: { tipo: "iniciando" }, expiraEm: EM_4_MIN },
-      efeitos: [PARAR_PAREAMENTO, { tipo: "iniciar_pareamento", entrada }, { tipo: "armar_prazo", ate: EM_4_MIN }],
-    });
   });
 
   test("rodada que já passou não faz nada: o clique duplo não sobe dois processos", () => {

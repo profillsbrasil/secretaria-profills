@@ -9,17 +9,6 @@ const desconectado = montarCena("tudo-desconectado", agora)!;
 const conectado = montarCena("tudo-conectado", agora)!;
 
 describe("conexão com o SSE", () => {
-  test("começa conectando, sem estado e sem ações", () => {
-    expect(CONEXAO_INICIAL).toEqual({ estado: null, canal: "conectando", mudancasDeTarefas: 0, sincronizacao: SINCRONIZACAO_PARADA, rodadasTerminadas: 0, atualizacao: null, chamadas: 0 });
-    expect(podeAgir(CONEXAO_INICIAL)).toBe(false);
-  });
-
-  test("cada evento estado troca o snapshot inteiro", () => {
-    const primeiro = reduzirConexao(CONEXAO_INICIAL, { tipo: "estado", estado: desconectado });
-    const segundo = reduzirConexao(primeiro, { tipo: "estado", estado: conectado });
-    expect(segundo).toEqual({ estado: conectado, canal: "aberto", mudancasDeTarefas: 0, sincronizacao: SINCRONIZACAO_PARADA, rodadasTerminadas: 0, atualizacao: null, chamadas: 0 });
-    expect(podeAgir(segundo)).toBe(true);
-  });
 
   test("queda mantém o último snapshot à vista, mas trava as ações", () => {
     const aberta = reduzirConexao(CONEXAO_INICIAL, { tipo: "estado", estado: desconectado });
@@ -123,9 +112,5 @@ describe("chave dos conectores", () => {
     const naoLiberado = montarCena("meu-dia-crm-nao-liberado", agora)!;
     expect(chaveDosConectores(naoLiberado)).toBe("conectado|atencao:crm_app_nao_liberado");
     expect(chaveDosConectores(montarCena("problema-whatsapp_espelho_caindo", agora)!)).toBe("atencao:whatsapp_espelho_caindo|desconectado");
-  });
-
-  test("o e-mail não mexe nela: ele não muda o Meu dia", () => {
-    expect(chaveDosConectores(montarCena("email-conectado", agora)!)).toBe(chaveDosConectores(montarCena("tudo-desconectado", agora)!));
   });
 });

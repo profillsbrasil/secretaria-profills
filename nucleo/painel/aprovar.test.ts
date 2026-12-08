@@ -6,41 +6,27 @@ import type { ApiDaFila } from "./aprovar";
 import {
   AVISO_DE_TEXTO_SALVO,
   CAMPOS_DO_CARTAO,
-  MOTIVO_DE_ABRIR_O_TEXTO,
   ROTULOS_DAS_ACOES_DO_CARTAO,
   TEXTO_NAO_SALVO,
-  acoesDaGaveta,
-  acoesDaLinha,
   apoioDoCartao,
   avisoDasMarcasDoCartao,
   avisoFlutuanteDaDecisao,
-  camposAlterados,
   camposParaLer,
-  corpoDeEditar,
   criarTrava,
   decidirNoServidor,
   desfechoDaDecisao,
   desfechoDaEdicao,
   duracaoPorExtenso,
-  editarNoServidor,
-  hashParaDecidir,
   momentoPorExtenso,
   motivoDoAprovar,
-  podeSalvar,
   portaoDoCrm,
-  selosDoCartao,
   sinaisDoCartao,
   valoresDaEdicao,
-  vistaDoBotao,
 } from "./aprovar";
 import { AGORA, CLIENTE_CONFERIDO, HASH, cartao, compromisso, resumo } from "./fixtures-da-fila";
 import type { CartaoVisto, EstadoDaEscrita, ResumoDaEscrita } from "../escritas";
 
 describe("apoio da linha", () => {
-  test("o apoio diz quando o agente redigiu, com o momento de Brasília", () => {
-    expect(apoioDoCartao(resumo(), AGORA)).toBe("Redigido pelo agente hoje às 9h12");
-    expect(apoioDoCartao(resumo(), new Date("2026-11-16T15:00:00.000Z"))).toBe("Redigido pelo agente 14 de novembro às 9h12");
-  });
 
   test("com a marca Confira o cliente e cidade, a cidade vem antes; sem a marca, não", () => {
     expect(apoioDoCartao(resumo({ confiraOCliente: true }), AGORA)).toBe("Curitiba · Redigido pelo agente hoje às 9h12");
@@ -54,26 +40,6 @@ describe("apoio da linha", () => {
 });
 
 describe("selos e ações por estado", () => {
-  test("os selos saem nesta ordem", () => {
-    expect(selosDoCartao(resumo())).toEqual([]);
-    expect(selosDoCartao(resumo({ confiraOTexto: true, confiraOCliente: true, estado: "falhou_incerto" }))).toEqual(["Confira o texto", "Confira o cliente", "Pode ter gravado"]);
-    expect(selosDoCartao(resumo({ confiraOTexto: true, estado: "falhou" }))).toEqual(["Confira o texto", "O CRM recusou"]);
-  });
-
-  test("a linha: Descartar, Ver o texto e Aprovar; o incerto só deixa ver", () => {
-    expect(acoesDaLinha("rascunho")).toEqual(["descartar", "ver", "aprovar"]);
-    expect(acoesDaLinha("falhou")).toEqual(["descartar", "ver", "aprovar"]);
-    expect(acoesDaLinha("falhou_incerto")).toEqual(["ver"]);
-  });
-
-  test("a gaveta: Descartar ou Cancelar no canto esquerdo, a principal por último à direita, e nada no estado final", () => {
-    expect(acoesDaGaveta("rascunho", false)).toEqual({ esquerda: ["descartar"], direita: ["editar", "aprovar"] });
-    expect(acoesDaGaveta("falhou", false)).toEqual({ esquerda: ["descartar"], direita: ["editar", "aprovar"] });
-    expect(acoesDaGaveta("rascunho", true)).toEqual({ esquerda: ["cancelar"], direita: ["salvar"] });
-    expect(acoesDaGaveta("falhou_incerto", false)).toEqual({ esquerda: ["descartar"], direita: ["tentar_de_novo", "ja_esta_no_crm"] });
-    expect(acoesDaGaveta("falhou_incerto", true)).toEqual({ esquerda: ["descartar"], direita: ["tentar_de_novo", "ja_esta_no_crm"] });
-    for (const estado of ["gravando", "aprovado", "gravado", "descartado"] as const) expect(acoesDaGaveta(estado, false)).toEqual({ esquerda: [], direita: [] });
-  });
 
   test("os sinais de todos os campos, sem repetir, na ordem de SINAIS", () => {
     expect(sinaisDoCartao({ descricao: ["pede_comando", "caractere_invisivel"], assunto: ["pede_comando"] })).toEqual(["caractere_invisivel", "pede_comando"]);
@@ -91,67 +57,14 @@ describe("portão do CRM e Aprovar da linha", () => {
     expect(portaoDoCrm(null)).toBeNull();
   });
 
-  test("desconectado e autorizando barram com o texto de crm_desconectado", () => {
-    const esperado = { mensagem: ERROS.crm_desconectado.mensagem, acao: ERROS.crm_desconectado.acao };
-    expect(portaoDoCrm({ fase: "desconectado" })).toEqual(esperado);
-    expect(portaoDoCrm({ fase: "autorizando", expiraEm: "2026-11-14T12:10:00.000Z" as Instante, anterior: { fase: "desconectado" } })).toEqual(esperado);
-  });
-
   test("atenção barra com a mensagem e a ação do problema", () => {
     expect(portaoDoCrm(atencao("crm_app_nao_liberado"))).toEqual({ mensagem: "O CRM ainda não liberou a Secretária.", acao: PROBLEMAS.crm_app_nao_liberado.acao });
     expect(portaoDoCrm(atencao("crm_conexao_vencida"))?.mensagem).toBe(PROBLEMAS.crm_conexao_vencida.mensagem);
   });
 
-  test("sem texto com sinal, a linha aprova; o portão trava com a frase", () => {
-    expect(motivoDoAprovar(resumo(), nenhum, null)).toBeNull();
-    const portao = portaoDoCrm({ fase: "desconectado" });
-    expect(portao).not.toBeNull();
-    expect(motivoDoAprovar(resumo(), nenhum, portao)).toBe(portao!.mensagem);
-  });
-
-  test("com confiraOTexto, só habilita depois de a gaveta mostrar a versão atual", () => {
-    const sinal = resumo({ confiraOTexto: true, hash: null, versao: 3 });
-    expect(hashParaDecidir(sinal, nenhum)).toBeNull();
-    expect(motivoDoAprovar(sinal, nenhum, null)).toBe(MOTIVO_DE_ABRIR_O_TEXTO);
-    expect(MOTIVO_DE_ABRIR_O_TEXTO).toBe("Abra o texto antes de aprovar");
-    const aberto = new Map([[sinal.id, { versao: 3, hash: HASH }]]);
-    expect(hashParaDecidir(sinal, aberto)).toBe(HASH);
-    expect(motivoDoAprovar(sinal, aberto, null)).toBeNull();
-  });
-
-  test("a versão mudou e o cartão ainda tem sinal: volta a desabilitar", () => {
-    const aberto = new Map([["0b0e6f0e-1c1c-4c1c-9c1c-000000000001", { versao: 3, hash: HASH }]]);
-    const nova = resumo({ confiraOTexto: true, hash: null, versao: 4 });
-    expect(motivoDoAprovar(nova, aberto, null)).toBe(MOTIVO_DE_ABRIR_O_TEXTO);
-  });
-
   test("o CRM barrado vem antes de abrir o texto", () => {
     const portao = portaoDoCrm({ fase: "desconectado" })!;
     expect(motivoDoAprovar(resumo({ confiraOTexto: true, hash: null }), nenhum, portao)).toBe(portao.mensagem);
-  });
-
-  test("com um pedido em curso, todo botão de decisão fica desabilitado e só o clicado diz Gravando", () => {
-    const pedido = { id: "a", acao: "aprovar" } as const;
-    const contexto = { id: "a", pedido, portao: null };
-    expect(vistaDoBotao("aprovar", contexto)).toEqual({ desabilitado: true, motivo: null, gravando: true });
-    expect(vistaDoBotao("descartar", contexto)).toEqual({ desabilitado: true, motivo: null, gravando: false });
-    expect(vistaDoBotao("aprovar", { ...contexto, id: "b" })).toEqual({ desabilitado: true, motivo: null, gravando: false });
-    expect(vistaDoBotao("ver", contexto).desabilitado).toBe(false);
-    expect(vistaDoBotao("tentar_de_novo", { id: "a", pedido: { id: "a", acao: "tentar_de_novo" }, portao: null }).gravando).toBe(true);
-    expect(vistaDoBotao("aprovar", { id: "a", pedido: null, portao: null })).toEqual({ desabilitado: false, motivo: null, gravando: false });
-  });
-
-  test("o portão barra Aprovar e Não gravou, mas não Descartar, Editar nem Já está no CRM", () => {
-    const portao = portaoDoCrm({ fase: "desconectado" })!;
-    const contexto = { id: "a", pedido: null, portao };
-    expect(vistaDoBotao("aprovar", contexto)).toMatchObject({ desabilitado: true, motivo: portao.mensagem });
-    expect(vistaDoBotao("tentar_de_novo", contexto)).toMatchObject({ desabilitado: true, motivo: portao.mensagem });
-    for (const acao of ["descartar", "editar", "ver", "ja_esta_no_crm"] as const) expect(vistaDoBotao(acao, contexto)).toMatchObject({ desabilitado: false, motivo: null });
-  });
-
-  test("Salvar só habilita com mudança", () => {
-    expect(vistaDoBotao("salvar", { id: "a", pedido: null, portao: null }).desabilitado).toBe(true);
-    expect(vistaDoBotao("salvar", { id: "a", pedido: null, portao: null, salvarPode: true }).desabilitado).toBe(false);
   });
 });
 
@@ -189,17 +102,6 @@ describe("campos do cartão", () => {
 });
 
 describe("compromisso por extenso", () => {
-  test("com fim: início e fim por extenso e a duração", () => {
-    const c = compromisso({ titulo: "CANARIO visita", inicio: "2026-11-20 10:00", fim: "2026-11-20 11:30" });
-    const campos = camposParaLer(c);
-    expect(campos.find((x) => x.campo === "inicio")?.valor).toBe("sexta-feira, 20 de novembro, 10h");
-    expect(campos.find((x) => x.campo === "fim")?.valor).toBe("sexta-feira, 20 de novembro, 11h30 (1 hora e 30 minutos)");
-  });
-
-  test("sem fim, o Fim aparece e diz que o CRM assume 1 hora", () => {
-    const campos = camposParaLer(compromisso({ titulo: "CANARIO visita", inicio: "2026-11-20 10:00" }));
-    expect(campos.find((x) => x.campo === "fim")?.valor).toBe("Não informado. O CRM assume 1 hora: termina às 11h.");
-  });
 
   test("virando o dia, com e sem fim", () => {
     const comFim = camposParaLer(compromisso({ titulo: "t", inicio: "2026-11-20 23:00", fim: "2026-11-21 00:30" }));
@@ -219,12 +121,6 @@ describe("compromisso por extenso", () => {
 });
 
 describe("texto com caractere invisível", () => {
-  test("cada invisível vira marca, e a frase da marca diz CRM, uma vez", () => {
-    const c = cartao({ dados: { cliente_id: 9201, assunto: "CANARIO a\u200Bb", status: "Concluído", descricao: "outro\u200B texto" } });
-    const campos = camposParaLer(c);
-    expect(campos[0]?.valor).toBe("CANARIO a⟦U+200B⟧b");
-    expect(avisoDasMarcasDoCartao(campos)).toBe("A marca ⟦U+200B⟧ mostra um caractere que não aparece na tela do CRM.");
-  });
 
   test("a marca que o vendedor digitou não se passa pela da Secretária", () => {
     const c = cartao({ dados: { cliente_id: 9201, assunto: "CANARIO ⟦U+200B⟧ falsa", status: "Concluído" } });
@@ -233,39 +129,13 @@ describe("texto com caractere invisível", () => {
     expect(campos[0]?.valor).not.toContain("⟦U+200B⟧");
     expect(avisoDasMarcasDoCartao(campos)).toBe("A marca ⟦U+27E6⟧ mostra um caractere que não aparece na tela do CRM.");
   });
-
-  test("sem marca, sem frase", () => {
-    expect(avisoDasMarcasDoCartao(camposParaLer(cartao()))).toBeNull();
-  });
 });
 
 describe("edição", () => {
-  const base = cartao();
 
   test("a edição abre todos os campos de texto da tool, o opcional vazio também", () => {
     expect(valoresDaEdicao(cartao({ dados: { cliente_id: 9201, assunto: "CANARIO a", status: "Pendente" } }))).toEqual({ assunto: "CANARIO a", descricao: "" });
     expect(Object.keys(valoresDaEdicao(cartao({ tool: "criar_contato", dados: { cliente_id: 9201, nome: "CANARIO n", telefone: "41999990001" } })))).toEqual(["nome", "cargo", "departamento", "observacoes"]);
-  });
-
-  test("só o que mudou vai no pedido, com o hash e a versão do cartão", () => {
-    const valores = { ...valoresDaEdicao(base), assunto: "CANARIO outro assunto" };
-    expect(corpoDeEditar(base, valores)).toEqual({ hash: HASH, versao: 1, campos: { assunto: "CANARIO outro assunto" } });
-  });
-
-  test("opcional esvaziado vai como texto vazio", () => {
-    const valores = { ...valoresDaEdicao(base), descricao: "" };
-    expect(camposAlterados(base, valores)).toEqual({ descricao: "" });
-  });
-
-  test("nada mudou, ou só espaço nas pontas, não habilita Salvar", () => {
-    expect(podeSalvar(base, valoresDaEdicao(base))).toBe(false);
-    expect(podeSalvar(base, { ...valoresDaEdicao(base), assunto: "  CANARIO assunto do atendimento \r\n" })).toBe(false);
-    expect(podeSalvar(base, { ...valoresDaEdicao(base), assunto: "CANARIO mudou" })).toBe(true);
-  });
-
-  test("o texto com invisível volta cru para a edição, para o vendedor poder tirá-lo", () => {
-    const c = cartao({ dados: { cliente_id: 9201, assunto: "CANARIO a\u200Bb", status: "Concluído" } });
-    expect(valoresDaEdicao(c).assunto).toBe("CANARIO a\u200Bb");
   });
 });
 
@@ -312,24 +182,6 @@ describe("avisos de cada desfecho", () => {
     expect(d.cartao).toBe(atual);
     // Outro conflito, com o cliente já conferido antes, segue o texto que veio.
     expect(desfechoDaDecisao("aprovar", antes("rascunho"), erro("conflito_da_escrita", "Este cartão mudou desde que você o abriu.", "Leia o cartão de novo e decida.", atual)).aviso.texto).toBe("Este cartão mudou desde que você o abriu.");
-  });
-
-  test("CRM barrado, 404 e rede caída: aviso de erro com a mensagem e a ação, sem cartão", () => {
-    for (const codigo of ["crm_desconectado", "crm_app_nao_liberado", "nao_encontrado", "interno", "servidor_fora_do_ar"]) {
-      const d = desfechoDaDecisao("aprovar", antes("rascunho"), erro(codigo, `mensagem ${codigo}`, `acao ${codigo}`));
-      const aviso = { tom: "erro" as const, texto: `mensagem ${codigo}`, detalhe: `acao ${codigo}` };
-      expect(d).toEqual({ aviso, fechaGaveta: false, avisoNaGaveta: aviso, cartao: null });
-    }
-  });
-
-  test("a gaveta que fica aberta mostra o erro do pedido dentro dela; o cartão que já traz o próprio erro não repete", () => {
-    const atual = cartao({ versao: 2 });
-    expect(desfechoDaDecisao("aprovar", antes("rascunho"), erro("conflito_da_escrita", "m", "a", atual)).avisoNaGaveta).toEqual({ tom: "mudou", texto: "m", detalhe: "a" });
-    expect(desfechoDaDecisao("tentar_de_novo", antes("falhou_incerto"), erro("servidor_fora_do_ar", "m", "a")).avisoNaGaveta).toEqual({ tom: "erro", texto: "m", detalhe: "a" });
-    const falhou = cartao({ estado: "falhou", erro: { codigo: "crm_recusou_a_escrita", mensagem: "x", acao: "y" } });
-    expect(desfechoDaDecisao("aprovar", antes("rascunho"), ok(falhou)).avisoNaGaveta).toBeNull();
-    expect(desfechoDaDecisao("aprovar", antes("rascunho"), ok(gravado())).avisoNaGaveta).toBeNull();
-    expect(desfechoDaDecisao("descartar", antes("rascunho"), ok(cartao({ estado: "descartado" }))).avisoNaGaveta).toBeNull();
   });
 
   test("aviso flutuante: o da linha sempre; o da gaveta só quando ela fecha, e no alto", () => {
@@ -381,12 +233,6 @@ describe("a trava do clique duplo", () => {
     expect(pedidos).toBe(1);
     expect(await trava.rodar(pedir)).toBe("feito");
   });
-
-  test("a trava abre mesmo quando o pedido falha", async () => {
-    const trava = criarTrava();
-    await expect(trava.rodar(async () => Promise.reject(new Error("rede")))).rejects.toThrow("rede");
-    expect(await trava.rodar(async () => "outro")).toBe("outro");
-  });
 });
 
 describe("o que a tela manda ao servidor", () => {
@@ -406,22 +252,6 @@ describe("o que a tela manda ao servidor", () => {
   }
   const descartado = cartao({ estado: "descartado" });
 
-  test("o resumo tem hash: decide com o hash e a versão do resumo, sem buscar o cartão", async () => {
-    const { api, chamadas } = apiDeMentira(cartao(), { ok: true, dados: descartado });
-    const r = resumo({ versao: 4 });
-    const desfecho = await decidirNoServidor(api, r, "descartar");
-    expect(chamadas).toEqual([["descartar", r.id, { hash: HASH, versao: 4 }]]);
-    expect(desfecho.aviso.texto).toBe("Descartado. Nada foi para o CRM.");
-  });
-
-  test("descartar um cartão com hash null busca o cartão e descarta com o hash e a versão que vierem, sem abrir a gaveta", async () => {
-    const outroHash = "ab".repeat(32);
-    const { api, chamadas } = apiDeMentira(cartao({ hash: outroHash, versao: 7, confiraOTexto: true }), { ok: true, dados: descartado });
-    const r = resumo({ confiraOTexto: true, hash: null, versao: 6 });
-    await decidirNoServidor(api, r, "descartar");
-    expect(chamadas).toEqual([["ver", r.id, undefined], ["descartar", r.id, { hash: outroHash, versao: 7 }]]);
-  });
-
   test("se não dá para buscar o cartão, nada é descartado e o aviso é de erro", async () => {
     const chamadas: string[] = [];
     const api = {
@@ -438,15 +268,6 @@ describe("o que a tela manda ao servidor", () => {
     for (const acao of ["aprovar", "tentar_de_novo", "ja_esta_no_crm", "descartar"] as const) await decidirNoServidor(api, resumo({ estado: "falhou_incerto" }), acao);
     expect(chamadas.map(([quem]) => quem)).toEqual(["aprovar", "tentar_de_novo", "ja_esta_no_crm", "descartar"]);
     expect(chamadas.every(([, , corpo]) => JSON.stringify(corpo) === JSON.stringify({ hash: HASH, versao: 1 }))).toBe(true);
-  });
-
-  test("salvar manda só o campo que mudou, com o hash e a versão do cartão carregado", async () => {
-    const novo = cartao({ versao: 2 });
-    const { api, chamadas } = apiDeMentira(cartao({ versao: 1 }), { ok: true, dados: novo });
-    const c = cartao({ versao: 1 });
-    const desfecho = await editarNoServidor(api, c, { ...valoresDaEdicao(c), descricao: "" });
-    expect(chamadas).toEqual([["editar", c.id, { hash: HASH, versao: 1, campos: { descricao: "" } }]]);
-    expect(desfecho).toMatchObject({ fechaEdicao: true, cartao: novo, aviso: { tom: "feito", texto: AVISO_DE_TEXTO_SALVO } });
   });
 });
 

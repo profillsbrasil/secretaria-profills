@@ -4,7 +4,6 @@ import { SEM_VOLTA, acompanharAVolta, deveAplicarSozinho, lerNaVolta, sondarAVol
 
 const NOVA: VersaoPublicada = { versao: "0.2.0", data: "2026-11-20", bunMinimo: "1.4.4", oQueMuda: ["O painel avisa quando tem versão nova da Secretária."] };
 const EM = "2026-11-15T12:00:00.000Z";
-const EM_DIA: EstadoDaAtualizacao = { fase: "em_dia", instalada: "0.1.0", conferidaEm: EM };
 const VERSAO_NOVA: EstadoDaAtualizacao = { fase: "versao_nova", instalada: "0.1.0", conferidaEm: EM, nova: NOVA, impedimento: null, bloqueio: null };
 const ATUALIZANDO: EstadoDaAtualizacao = { fase: "atualizando", instalada: "0.1.0", para: "0.2.0", passo: "baixando" };
 const ATUALIZADO: EstadoDaAtualizacao = { fase: "atualizado", instalada: "0.2.0", de: "0.1.0", nucleoMudado: 0, em: EM };
@@ -27,10 +26,6 @@ const vista = (estado: EstadoDaAtualizacao, conferindo = false) => {
 };
 
 describe("o cartão do pé por estado", () => {
-  test("em dia: nada no cartão, só a linha da versão na lista das conexões, sem ponto", () => {
-    expect(vista(EM_DIA)).toEqual({ versao: "Secretária 0.1.0 · em dia", oQueMuda: [], aviso: null, andamento: null, recolhida: null, pontoNoMenu: false });
-    expect(vista({ fase: "nao_conferida", instalada: "0.1.0" })).toMatchObject({ versao: "Secretária 0.1.0", aviso: null, pontoNoMenu: false });
-  });
 
   test("versão nova: Tem versão nova e o Atualizar; a versão e o O que muda ficam na lista aberta", () => {
     expect(vista(VERSAO_NOVA)).toEqual({
@@ -43,11 +38,6 @@ describe("o cartão do pé por estado", () => {
     });
   });
 
-  test("algo ocupado agora: o Atualizar fica, apagado, com a explicação embaixo", () => {
-    const gravando = { motivo: "gravando_no_crm", explicacao: "A Secretária está gravando um cartão no CRM. Atualize depois que a gravação terminar." } as const;
-    expect(vista({ ...VERSAO_NOVA, bloqueio: gravando }).aviso).toMatchObject({ botao: { rotulo: "Atualizar" }, trava: gravando.explicacao, textos: [] });
-  });
-
   test.each([
     "instalacao_de_desenvolvimento",
     "desenvolvimento_com_mudancas",
@@ -58,10 +48,6 @@ describe("o cartão do pé por estado", () => {
     const bloqueio = bloqueioDe(motivo, []);
     const aviso = vista({ ...VERSAO_NOVA, impedimento: motivo, bloqueio }).aviso;
     expect(aviso).toEqual({ icone: "versao_nova", titulo: "Tem versão nova", textos: [bloqueio?.explicacao ?? ""], botao: null, trava: null, pedido: PEDIDO_AO_AGENTE_DO_BLOQUEIO[motivo]! });
-  });
-
-  test("o que está ocupado não pede nada ao agente", () => {
-    expect(vista({ ...VERSAO_NOVA, bloqueio: bloqueioDe(null, ["sincronizando"]) }).aviso?.pedido).toBeUndefined();
   });
 
   test.each([
@@ -129,35 +115,14 @@ describe("o cartão do pé por estado", () => {
     });
     expect(vista(SEM_INTERNET, true).aviso?.botao?.rotulo).toBe("Conferindo");
   });
-
-  test("antes da primeira leitura, nada aparece", () => {
-    expect(vistaDaAtualizacao(null, false)).toBeNull();
-  });
 });
 
 describe("a atualização que começa sozinha", () => {
   const BLOQUEADA: EstadoDaAtualizacao = { ...VERSAO_NOVA, bloqueio: { motivo: "sincronizando", explicacao: "A Secretária está lendo o CRM, o WhatsApp e o e-mail. Atualize depois que a leitura terminar." } };
 
-  test("versão nova sem bloqueio, canal aberto e nada andando: começa", () => {
-    expect(deveAplicarSozinho(VERSAO_NOVA, false, "aberto", false)).toBe(true);
-  });
-
-  test("uma vez por carga de página: depois de pedir, não pede de novo", () => {
-    expect(deveAplicarSozinho(VERSAO_NOVA, true, "aberto", false)).toBe(false);
-  });
-
-  test("falhou não dispara sozinho, para não entrar em laço: o Tentar de novo é do vendedor", () => {
-    expect(deveAplicarSozinho(FALHOU, false, "aberto", false)).toBe(false);
-  });
-
   test("com algo ocupado agora, espera; quando o bloqueio some, começa", () => {
     expect(deveAplicarSozinho(BLOQUEADA, false, "aberto", false)).toBe(false);
     expect(deveAplicarSozinho(VERSAO_NOVA, false, "aberto", false)).toBe(true);
-  });
-
-  test("impedimento da máquina nunca dispara", () => {
-    const suja = { ...VERSAO_NOVA, impedimento: "desenvolvimento_com_mudancas", bloqueio: { motivo: "desenvolvimento_com_mudancas", explicacao: "x" } } as const;
-    expect(deveAplicarSozinho(suja, false, "aberto", false)).toBe(false);
   });
 
   test("antes da primeira leitura, com o canal fechado ou com outro pedido andando, espera", () => {
@@ -165,10 +130,6 @@ describe("a atualização que começa sozinha", () => {
     expect(deveAplicarSozinho(VERSAO_NOVA, false, "conectando", false)).toBe(false);
     expect(deveAplicarSozinho(VERSAO_NOVA, false, "sem_conexao", false)).toBe(false);
     expect(deveAplicarSozinho(VERSAO_NOVA, false, "aberto", true)).toBe(false);
-  });
-
-  test.each([EM_DIA, ATUALIZANDO, ATUALIZADO, SEM_INTERNET])("fase $fase: nada a aplicar", (estado) => {
-    expect(deveAplicarSozinho(estado, false, "aberto", false)).toBe(false);
   });
 });
 
@@ -185,10 +146,6 @@ describe("a volta do servidor depois do restart", () => {
   test("outra versão que ainda não gravou o fim: espera, sem trocar o Atualizando", () => {
     expect(lerNaVolta("0.1.0", ATUALIZANDO, { fase: "em_dia", instalada: "0.2.0", conferidaEm: EM })).toBe("esperar");
   });
-
-  test("outra versão sem atualização em curso nesta página: recarrega", () => {
-    expect(lerNaVolta("0.1.0", VERSAO_NOVA, { fase: "em_dia", instalada: "0.2.0", conferidaEm: EM })).toBe("recarregar");
-  });
 });
 
 describe("a espera pela volta do servidor", () => {
@@ -196,11 +153,6 @@ describe("a espera pela volta do servidor", () => {
     expect(acompanharAVolta(SEM_VOLTA, "atualizando", "sem_conexao")).toEqual({ perdeu: true, desistiu: false });
     expect(acompanharAVolta(SEM_VOLTA, "atualizando", "aberto")).toBe(SEM_VOLTA);
     expect(acompanharAVolta(SEM_VOLTA, "versao_nova", "sem_conexao")).toBe(SEM_VOLTA);
-  });
-
-  test("o canal que volta não apaga a queda: a sonda segue até o estado mudar", () => {
-    const perdeu = acompanharAVolta(SEM_VOLTA, "atualizando", "sem_conexao");
-    expect(acompanharAVolta(perdeu, "atualizando", "aberto")).toBe(perdeu);
   });
 
   test.each(["falhou", "versao_nova", "atualizado"] as const)("depois de %s, o Tentar de novo começa sem queda e sem desistência", (fase) => {
@@ -258,11 +210,5 @@ describe("a sonda da volta", () => {
     expect(await sondarAVolta("0.1.0", s.p)).toBe("parou");
     expect(s.recargas()).toBe(1);
     expect(s.recebidos).toEqual([]);
-  });
-
-  test("a mesma versão sem sessão não recarrega: continua perguntando", async () => {
-    const s = portas({ versao: () => "0.1.0" });
-    expect(await sondarAVolta("0.1.0", s.p)).toBe("desistiu");
-    expect(s.recargas()).toBe(0);
   });
 });

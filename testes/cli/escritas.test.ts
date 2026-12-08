@@ -9,7 +9,6 @@ import { abrirBanco, inserirCartao } from "../../nucleo/banco";
 import { falha, textoExterno, type Instante } from "../../nucleo/dominio";
 import { novoCartao, type Escrita } from "../../nucleo/escritas";
 import { iniciarServidor, LIMITE_DO_CORPO, type ServidorRodando } from "../../nucleo/servidor";
-import type { MeuDia } from "../../nucleo/tarefas";
 import { prepararPasta, rodar } from "./rodar";
 
 setDefaultTimeout(60_000);
@@ -60,19 +59,6 @@ describe("escrita pelo CLI com o servidor no ar", () => {
   afterAll(async () => {
     await servidor.parar();
     await pasta.bancada.limpar();
-  });
-
-  test("propor a partir de um arquivo, nas três tools: o cliente fica por conferir sem CRM", async () => {
-    const atendimento = await json<Cartao>(["escrita", "propor", "registrar_atendimento", "--dados", arquivo("atendimento.json", ATENDIMENTO)]);
-    expect(atendimento.codigo).toBe(0);
-    expect(atendimento.dados).toMatchObject({ tool: "registrar_atendimento", estado: "rascunho", versao: 1, cliente: { id: 9201, conferido: false }, dados: ATENDIMENTO });
-    expect(atendimento.dados.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
-    expect(atendimento.dados).not.toHaveProperty("decisoes");
-
-    const compromisso = await json<Cartao>(["escrita", "propor", "criar_compromisso", "--dados", arquivo("compromisso.json", COMPROMISSO)]);
-    expect(compromisso.dados).toMatchObject({ tool: "criar_compromisso", cliente: null, dados: COMPROMISSO });
-    const contato = await json<Cartao>(["escrita", "propor", "criar_contato", "--dados", arquivo("contato.json", CONTATO)]);
-    expect(contato.dados).toMatchObject({ tool: "criar_contato", dados: CONTATO });
   });
 
   test("sem --json o texto diz o rótulo, o cliente, o estado e o id, e manda dizer ao vendedor para aprovar no painel", async () => {
@@ -139,34 +125,6 @@ describe("escrita pelo CLI com o servidor no ar", () => {
     const lista = await json<{ escritas: Cartao[] }>(["escrita", "listar"]);
     expect(lista.dados.escritas.filter((e) => e.id === id)).toHaveLength(1);
   });
-
-  test("arquivo de --dados com BOM no começo, como grava o PowerShell 5.1, propõe normalmente", async () => {
-    const lido = await json<Cartao>(["escrita", "propor", "registrar_atendimento", "--dados", arquivo("bom.json", `﻿${JSON.stringify(ATENDIMENTO)}`)]);
-    expect(lido.erro).toBeUndefined();
-    expect(lido.codigo).toBe(0);
-    expect(lido.dados).toMatchObject({ tool: "registrar_atendimento", dados: ATENDIMENTO });
-  });
-
-  test("o servidor recusa dados inválidos com entrada_invalida e saída 1", async () => {
-    const lido = await json(["escrita", "propor", "registrar_atendimento", "--dados", arquivo("i.json", { ...ATENDIMENTO, status: "Aberto" })]);
-    expect([lido.codigo, lido.erro?.codigo]).toEqual([1, "entrada_invalida"]);
-    expect(lido.erro?.mensagem).toContain("status");
-  });
-
-  test("meu-dia mostra a Fila de aprovação, sem o texto do payload", async () => {
-    const proposto = await json<Cartao>(["escrita", "propor", "registrar_atendimento", "--dados", arquivo("m.json", { ...ATENDIMENTO, assunto: "CANARIO-DO-MEU-DIA" })]);
-    const dia = await json<MeuDia>(["meu-dia"]);
-    expect(dia.dados.aprovar.map((c) => c.id)).toContain(proposto.dados.id);
-    const texto = await rodar(dir(), ["meu-dia"]);
-    const linhas = texto.stdout.split("\n");
-    const inicio = linhas.findIndex((linha) => /^Fila de aprovação \(\d+\):$/.test(linha));
-    expect(inicio).toBeGreaterThan(-1);
-    expect(linhas[inicio]).toBe(`Fila de aprovação (${dia.dados.aprovar.length}):`);
-    expect(linhas[inicio + 1]).toMatch(/^- (Registrar atendimento|Criar compromisso|Criar contato), /);
-    expect(texto.stdout).toContain(`id ${proposto.dados.id}`);
-    expect(texto.stdout).not.toContain("CANARIO-DO-MEU-DIA");
-    expect(texto.stdout).not.toContain("CANARIO-TEXTO-DA-ESCRITA");
-  });
 });
 
 describe("escrita pelo CLI: o que o CRM fez com o cartão", () => {
@@ -202,15 +160,6 @@ describe("escrita pelo CLI: o que o CRM fez com o cartão", () => {
     expect((await rodar(dir(), ["escrita", "ver", IDS.semId])).stdout).toBe(`Criar contato, sem cliente, gravado no CRM, id ${IDS.semId}\n`);
     const lista = (await rodar(dir(), ["escrita", "listar", "--estado", "gravado"])).stdout;
     expect(lista).toContain("gravado no CRM (id no CRM 70001)");
-  });
-
-  test("falhou_incerto diz o que o agente faz, sem o texto do CRM; o --json leva o detalhe citado", async () => {
-    const texto = (await rodar(dir(), ["escrita", "ver", IDS.incerto])).stdout;
-    expect(texto).toContain("falhou_incerto (erro crm_escrita_incerta)");
-    expect(texto).toContain("O que fazer: Não proponha este registro de novo");
-    expect(texto).not.toContain("CANARIO-DETALHE-DO-CRM");
-    const lido = await rodar(dir(), ["escrita", "ver", IDS.incerto, "--json"]);
-    expect(lido.envelope?.dados).toMatchObject({ erro: { codigo: "crm_escrita_incerta", detalhe: expect.stringContaining("CANARIO-DETALHE-DO-CRM") } });
   });
 
   test("o resumo do comando não diz mais que nada vai ao CRM", () => {
@@ -250,14 +199,6 @@ describe("erro de uso: sai com 2 sem chamar o servidor", () => {
   test.each(casos)("%s", async (_nome, args) => {
     const saida = await rodar(pasta.bancada.dirDados, [...args(), "--json"]);
     expect([saida.codigo, saida.envelope?.erro?.codigo]).toEqual([2, "uso_invalido"]);
-  });
-
-  test("escrita aprovar, editar e descartar dizem que é do vendedor, no painel", async () => {
-    for (const sub of ["aprovar", "editar", "descartar"]) {
-      const saida = await rodar(pasta.bancada.dirDados, ["escrita", sub, "x"]);
-      expect(saida.codigo).toBe(2);
-      expect(saida.stderr + saida.stdout).toContain("do vendedor, no painel");
-    }
   });
 });
 

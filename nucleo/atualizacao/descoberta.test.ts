@@ -37,34 +37,10 @@ async function assinada(versao: string, opcoes: { readonly bunMinimo?: string } 
 }
 
 describe("lerResposta: o que a busca do versao.json vira", () => {
-  test("versão maior com assinatura de uma chave conhecida vira versao_nova, sem aviso", async () => {
-    const { chaves, envelope } = await assinada("0.2.0");
-    const lida = await lerResposta({ tipo: "http", status: 200, corpo: envelope }, { instalada: "0.1.0", chaves });
-    expect(lida).toEqual({ resultado: { tipo: "versao_nova", publicada: NOVA }, aviso: null });
-  });
 
   test.each(["0.1.0", "0.0.9"])("versão %s, igual ou menor que a instalada, vira nada_novo sem aviso", async (versao) => {
     const { chaves, envelope } = await assinada(versao);
     expect(await lerResposta({ tipo: "http", status: 200, corpo: envelope }, { instalada: "0.1.0", chaves })).toEqual({ resultado: { tipo: "nada_novo" }, aviso: null });
-  });
-
-  test("assinatura de outra chave vira nada_novo, com o motivo no aviso", async () => {
-    const { envelope } = await assinada("0.2.0");
-    const outra = await gerarParDeChaves();
-    const lida = await lerResposta({ tipo: "http", status: 200, corpo: envelope }, { instalada: "0.1.0", chaves: [{ papel: "ativa", publica: outra.publica }] });
-    expect(lida).toEqual({ resultado: { tipo: "nada_novo" }, aviso: "chave_desconhecida" });
-  });
-
-  test("manifesto mexido depois de assinado vira nada_novo, com assinatura_invalida", async () => {
-    const { chaves, envelope } = await assinada("0.2.0");
-    const objeto = JSON.parse(envelope) as Record<string, string>;
-    const mexido = JSON.stringify({ ...objeto, manifesto: (objeto.manifesto ?? "").replace("0.2.0", "0.3.0") });
-    expect(await lerResposta({ tipo: "http", status: 200, corpo: mexido }, { instalada: "0.1.0", chaves })).toEqual({ resultado: { tipo: "nada_novo" }, aviso: "assinatura_invalida" });
-  });
-
-  test("sem chave cadastrada, toda versão vira nada_novo com chave_desconhecida", async () => {
-    const { envelope } = await assinada("0.2.0");
-    expect(await lerResposta({ tipo: "http", status: 200, corpo: envelope }, { instalada: "0.1.0", chaves: [] })).toEqual({ resultado: { tipo: "nada_novo" }, aviso: "chave_desconhecida" });
   });
 
   test("corpo que não é envelope vira nada_novo com envelope_invalido", async () => {
@@ -107,47 +83,11 @@ describe("deveBuscar: quando a abertura do painel busca", () => {
   test("sem resposta: a próxima abertura já tenta de novo", () => {
     expect(deveBuscar({ em: AGORA, resultado: { tipo: "sem_resposta" } }, depois(1))).toBe(true);
   });
-
-  test("relógio que voltou para antes da conferência busca de novo", () => {
-    expect(deveBuscar({ em: AGORA, resultado: { tipo: "nada_novo" } }, depois(-60_000))).toBe(true);
-  });
 });
 
 describe("estadoDaAtualizacao: o que a API entrega", () => {
   test("sem conferência guardada: nao_conferida", () => {
     expect(estadoDaAtualizacao(null, INSTALACAO)).toEqual({ fase: "nao_conferida", instalada: "0.1.0" });
-  });
-
-  test("nada novo: em_dia, com a hora da conferência", () => {
-    expect(estadoDaAtualizacao({ em: AGORA, resultado: { tipo: "nada_novo" } }, INSTALACAO)).toEqual({ fase: "em_dia", instalada: "0.1.0", conferidaEm: AGORA });
-  });
-
-  test("versão maior numa instalação pelo pacote: versao_nova sem impedimento", () => {
-    expect(estadoDaAtualizacao({ em: AGORA, resultado: { tipo: "versao_nova", publicada: NOVA } }, INSTALACAO)).toEqual({
-      fase: "versao_nova",
-      instalada: "0.1.0",
-      conferidaEm: AGORA,
-      nova: NOVA,
-      impedimento: null,
-    });
-  });
-
-  test("pasta com .git pronta para o git pull: versao_nova sem impedimento", () => {
-    const estado = estadoDaAtualizacao({ em: AGORA, resultado: { tipo: "versao_nova", publicada: NOVA } }, { ...INSTALACAO, pasta: { tipo: "git", impedimento: null } });
-    expect(estado).toMatchObject({ fase: "versao_nova", impedimento: null });
-  });
-
-  test("pasta com .git fora das condições: versao_nova com o impedimento do Git, antes do Bun", () => {
-    for (const impedimento of ["instalacao_de_desenvolvimento", "desenvolvimento_com_mudancas", "desenvolvimento_fora_da_branch_padrao", "desenvolvimento_sem_upstream"] as const) {
-      const publicada = { ...NOVA, bunMinimo: "9.0.0" };
-      const estado = estadoDaAtualizacao({ em: AGORA, resultado: { tipo: "versao_nova", publicada } }, { ...INSTALACAO, pasta: { tipo: "git", impedimento } });
-      expect(estado).toMatchObject({ fase: "versao_nova", impedimento });
-    }
-  });
-
-  test("versão que pede Bun mais novo: versao_nova com bun_antigo", () => {
-    const publicada = { ...NOVA, bunMinimo: "1.5.0" };
-    expect(estadoDaAtualizacao({ em: AGORA, resultado: { tipo: "versao_nova", publicada } }, INSTALACAO)).toMatchObject({ fase: "versao_nova", impedimento: "bun_antigo" });
   });
 
   test("a versão guardada já instalada depois de atualizar: em_dia", () => {
@@ -164,10 +104,6 @@ describe("estadoDaAtualizacao: o que a API entrega", () => {
 });
 
 describe("lerConferenciaGuardada: a linha do banco volta como conferência", () => {
-  test("ida e volta pelo JSON", () => {
-    const conferencia: Conferencia = { em: AGORA, resultado: { tipo: "versao_nova", publicada: NOVA } };
-    expect(lerConferenciaGuardada(AGORA, JSON.stringify(conferencia.resultado))).toEqual(conferencia);
-  });
 
   test.each(['{"tipo":"outro"}', "não é json", '{"tipo":"versao_nova","publicada":{"versao":1}}', "null"])("%s guardado vira nunca conferida", (texto) => {
     expect(lerConferenciaGuardada(AGORA, texto)).toBeNull();

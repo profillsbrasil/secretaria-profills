@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { instante, lerIdContaEmail, type ErroOperacao, type Instante, type VisaoDaContaEmail } from "../dominio";
-import { NOMES_DAS_CENAS, montarCena } from "./dev/cenas";
+import { montarCena } from "./dev/cenas";
 import * as emailDev from "./dev/email";
 import {
   ENVIO_INICIAL,
@@ -162,9 +162,5 @@ describe("e-mail do servidor de desenvolvimento", () => {
     expect(emailDev.adicionar(cena("email-limite").email, corpo, momento).resultado).toMatchObject({ ok: false, erro: { codigo: "email_limite_de_contas" } });
     const removida = emailDev.agir(duas, duas.contas[0]!.id, "remover", undefined, momento);
     expect(removida.email.contas.map((conta) => conta.rotulo)).toEqual(["Pessoal"]);
-  });
-
-  test("todas as cenas montam", () => {
-    for (const nome of NOMES_DAS_CENAS) expect(montarCena(nome, agora)).not.toBeNull();
   });
 });

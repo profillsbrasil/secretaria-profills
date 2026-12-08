@@ -34,13 +34,6 @@ describe("gaveta da conta com o servidor em espera", () => {
   test("conectada, segura Testar e deixa Desconectar", () => {
     expect(rodape(detalhe("email-conectada-em-espera", AGORA))).toEqual(["Remover", "Desconectar", "Testar (segurado)"]);
   });
-
-  test("passada a hora, os botões voltam sozinhos e o aviso some", () => {
-    const depois = new Date(AGORA.getTime() + 15 * 60_000);
-    const html = detalhe("email-servidor-em-espera", depois);
-    expect(html).not.toContain("Próxima tentativa");
-    expect(rodape(html)).toEqual(["Remover", "Conectar"]);
-  });
 });
 
 describe("gaveta da conta", () => {

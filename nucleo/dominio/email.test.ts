@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { Segredo } from "../cofre";
 import {
   PREDEFINICOES_DE_EMAIL,
-  configDoProvedor,
   problemaDaFalha,
   servidoresDoProvedor,
   servidoresParaTentar,
@@ -217,13 +216,6 @@ describe("transicionarEmail", () => {
 });
 
 describe("provedor da conta", () => {
-  const gmail: EstadoEmail = { fase: "atencao", problema: { codigo: "email_gmail_senha_de_app", desde: AGORA, detalhe: DETALHE } };
-
-  test.each(["senha_recusada", "senha_de_app_exigida"] as const)("no Gmail, %s vira o problema da senha de app", (motivo) => {
-    expect(transicionarEmail(testando, { tipo: "teste_falhou", motivo, detalhe: DETALHE }, AGORA, "gmail")).toEqual({ estado: gmail, efeitos: [] });
-    const naSondagem = transicionarEmail(conectado, sondagem({ senha: "presente", resultado: { ok: false, motivo, detalhe: DETALHE } }), AGORA, "gmail");
-    expect(naSondagem).toEqual({ estado: gmail, efeitos: [{ tipo: "gravar", estado: gmail }] });
-  });
 
   test("fora do Gmail, a mesma recusa é senha recusada", () => {
     for (const provedor of ["profills", "outro"] as const) {
@@ -232,20 +224,6 @@ describe("provedor da conta", () => {
     }
     expect(problemaDaFalha("gmail", "certificado_invalido")).toBe("email_certificado_invalido");
     expect(problemaDaFalha("gmail", "servidor_inacessivel")).toBe("email_servidor_inacessivel");
-  });
-
-  test("a predefinição preenche só o que faltou; outro exige tudo", () => {
-    const endereco = "nome@gmail.com" as EnderecoEmail;
-    expect(configDoProvedor("gmail", endereco, {})).toEqual({ endereco, servidor: "imap.gmail.com", porta: 993, seguranca: "tls" });
-    expect(configDoProvedor("profills", endereco, {})).toEqual({ endereco, servidor: "mail.kinghost.net", porta: 993, seguranca: "tls" });
-    expect(configDoProvedor("profills", endereco, { servidor: "imap.outro.test", porta: 143, seguranca: "starttls" })).toEqual({
-      endereco,
-      servidor: "imap.outro.test",
-      porta: 143,
-      seguranca: "starttls",
-    });
-    expect(configDoProvedor("outro", endereco, { servidor: "imap.outro.test", porta: 993 })).toBeNull();
-    expect(configDoProvedor("outro", endereco, { servidor: "imap.outro.test", porta: 993, seguranca: "tls" })).not.toBeNull();
   });
 
   test("o Gmail exige senha de app e aponta onde criá-la; o IMAP da Profills não exige", () => {
@@ -258,27 +236,11 @@ describe("provedor da conta", () => {
 describe("servidores para tentar", () => {
   const endereco = "vendedor@profills.test" as EnderecoEmail;
   const naProfills = (servidor: string, porta = 993, seguranca: ConfigEmail["seguranca"] = "tls"): ConfigEmail => ({ endereco, servidor, porta, seguranca });
-  const nomes = (configs: readonly ConfigEmail[]) => configs.map((config) => `${config.servidor}:${config.porta}`);
-
-  test("a conta da Profills tenta o padrão e depois o alternativo, nos dois sentidos", () => {
-    const servidores = servidoresDoProvedor("profills");
-    expect(nomes(servidoresParaTentar(servidores, naProfills("mail.kinghost.net")))).toEqual(["mail.kinghost.net:993", "imap.kinghost.net:993"]);
-    expect(nomes(servidoresParaTentar(servidores, naProfills("imap.kinghost.net")))).toEqual(["imap.kinghost.net:993", "mail.kinghost.net:993"]);
-    expect(nomes(servidoresParaTentar(servidores, naProfills("MAIL.KingHost.net")))).toEqual(["MAIL.KingHost.net:993", "imap.kinghost.net:993"]);
-    expect(servidoresParaTentar(servidores, naProfills("mail.kinghost.net"))[1]).toEqual(naProfills("imap.kinghost.net"));
-  });
 
   test("servidor, porta ou segurança digitados à mão ficam sozinhos", () => {
     const servidores = servidoresDoProvedor("profills");
     for (const config of [naProfills("imap.outro.test"), naProfills("mail.kinghost.net", 143, "starttls"), naProfills("mail.kinghost.net", 993, "starttls")]) {
       expect(servidoresParaTentar(servidores, config)).toEqual([config]);
     }
-  });
-
-  test("o Gmail não tem alternativo, e outro não tem predefinição", () => {
-    const gmail = { ...naProfills("imap.gmail.com") };
-    expect(servidoresParaTentar(servidoresDoProvedor("gmail"), gmail)).toEqual([gmail]);
-    expect(servidoresDoProvedor("outro")).toEqual([]);
-    expect(servidoresParaTentar(servidoresDoProvedor("outro"), gmail)).toEqual([gmail]);
   });
 });

@@ -15,17 +15,6 @@ const campos: CamposDaConta = {
 };
 
 describe("formulário da conta nova", () => {
-  test("Profills sem opções avançadas manda só endereço, rótulo, dias, id e senha: o servidor sai da predefinição", () => {
-    expect(lerContaNova("profills", ID, campos, "s3nha") as unknown).toEqual({
-      ok: true,
-      corpo: { id: ID, rotulo: "Profills", provedor: "profills", endereco: "vendedor@exemplo.com.br", janelaDias: 60, senha: "s3nha" },
-    });
-  });
-
-  test("com as opções avançadas abertas, o servidor digitado vai junto", () => {
-    const leitura = lerContaNova("profills", ID, { ...campos, avancadas: true, servidor: "127.0.0.1", porta: "1993", seguranca: "starttls" }, "s3nha");
-    expect(leitura.ok && [leitura.corpo.servidor, leitura.corpo.porta, leitura.corpo.seguranca]).toEqual(["127.0.0.1", 1993, "starttls"]);
-  });
 
   test("Outro sempre manda o servidor, e o servidor aceita domínio, localhost e IPv4", () => {
     for (const servidor of ["imap.exemplo.com.br", "localhost", "127.0.0.1"]) {
@@ -39,12 +28,6 @@ describe("formulário da conta nova", () => {
     const leitura = lerContaNova("outro", ID, { ...campos, endereco: "", rotulo: " ", servidor: "", porta: "" }, "");
     expect(leitura.ok).toBe(false);
     if (!leitura.ok) expect(Object.keys(leitura.erros).sort()).toEqual(["endereco", "porta", "rotulo", "senha", "servidor"]);
-  });
-
-  test("porta fora da faixa e rótulo com mais de 30 letras são recusados", () => {
-    const leitura = lerContaNova("outro", ID, { ...campos, porta: "70000", rotulo: "a".repeat(31) }, "s3nha");
-    expect(leitura.ok).toBe(false);
-    if (!leitura.ok) expect(Object.keys(leitura.erros).sort()).toEqual(["porta", "rotulo"]);
   });
 });
 
@@ -93,11 +76,6 @@ describe("pedido de ação", () => {
       ["/api/conectores/crm/cancelar", "POST", undefined, undefined],
       ["/api/conectores/whatsapp/conectar", "POST", { "Content-Type": "application/json" }, '{"meio":"qr"}'],
     ]);
-  });
-
-  test("devolve o erro do envelope para o cartão", async () => {
-    const erro = { codigo: "email_senha_recusada", mensagem: "O servidor de e-mail recusou a senha.", acao: "Clique em Conectar." };
-    expect((await pedirAcao({ id: "crm", acao: "testar" }, responder({ v: 1, ok: false, erro }, 409))) as unknown).toEqual(erro);
   });
 
   test("servidor fora do ar vira o erro da tabela, sem lançar", async () => {

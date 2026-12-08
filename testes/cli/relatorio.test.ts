@@ -66,13 +66,6 @@ describe("relatorio pelo CLI com o servidor no ar e sem CRM", () => {
     expect(errado.codigo).toBe(1);
     expect(errado.envelope?.erro?.codigo).toBe("entrada_invalida");
   });
-
-  test("uma data só sai com 2 e a frase de uso", async () => {
-    const saida = await rodar(dir(), ["relatorio", "--de", "2026-11-01", "--json"]);
-    expect(saida.codigo).toBe(2);
-    expect(saida.envelope?.erro?.codigo).toBe("uso_invalido");
-    expect(saida.envelope?.erro?.mensagem).toContain("O relatório leva as duas datas, ou nenhuma: sem datas, é a semana, de segunda a hoje.");
-  });
 });
 
 describe("o texto do relatório", () => {

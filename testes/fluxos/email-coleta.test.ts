@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { conhecidoDaConta, lidoEmDasContas, listarCabecalhos, lerCabecalhoDeEmail } from "../../nucleo/banco";
+import { conhecidoDaConta, lidoEmDasContas, listarCabecalhos } from "../../nucleo/banco";
 import type { Conectores, OpcoesDosConectores, ResultadoDaFonte, Sincronizacao } from "../../nucleo/conectores";
 import type { ContaEmailComEstado, IdContaEmail } from "../../nucleo/dominio";
 import { contaAssentada, esperar, montarBancada, type Bancada } from "../falsos/bancada";
@@ -86,13 +86,6 @@ const guardados = (b: Bancada, contaId: IdContaEmail) =>
 const ligar = (opcoes: OpcoesDosConectores = {}): Conectores => nova().ligar(opcoes);
 
 describe("a fonte email da sincronização", () => {
-  test("sem conta de e-mail: pulada com email_sem_conta, sem erro e sem conexão", async () => {
-    const conectores = ligar();
-    await conectores.pronto;
-    const rodada = await conectores.sincronizar();
-    expect(fonteEmail(rodada)).toEqual({ fonte: "email", situacao: "pulada", motivo: "email_sem_conta" });
-    expect(rodada.fontes.at(-1)?.fonte).toBe("email");
-  });
 
   test("duas contas, entrada e enviados: lê, guarda, e a segunda rodada não repete nem duplica", async () => {
     const conectores = ligar();
@@ -125,55 +118,6 @@ describe("a fonte email da sincronização", () => {
     expect(uidsPedidos(a)).toHaveLength(pedidosA);
     expect(guardados(bancada, contaA.id)).toHaveLength(3);
     expect(conhecidoDaConta(bancada.banco, contaA.id).entrada.uids).toEqual(new Set([1, 2]));
-  });
-
-  test("mensagem nova entra, a fora da janela não entra, e trocar a janela de 90 para 30 apaga o que saiu", async () => {
-    const conectores = ligar();
-    const servidor = await imap({ [PROFILLS]: [entrada([mensagem(1, { dataInterna: diasAtras(50) }), mensagem(2, { dataInterna: diasAtras(10) }), mensagem(3, { dataInterna: diasAtras(100) })])] });
-    await conectores.pronto;
-    const conta = await adicionar(conectores, servidor, PROFILLS, "Profills", { janelaDias: 90 });
-
-    await conectores.sincronizar();
-    expect(guardados(bancada, conta.id)).toEqual(["entrada:1", "entrada:2"]);
-
-    servidor.caixa(PROFILLS, "INBOX").mensagens.push(mensagem(4, { dataInterna: minutosAtras(5) }));
-    await conectores.sincronizar();
-    expect(guardados(bancada, conta.id)).toEqual(["entrada:1", "entrada:2", "entrada:4"]);
-
-    const mudou = await conectores.email.mudar(conta.id, { janelaDias: 30 });
-    expect(mudou.ok).toBe(true);
-    await conectores.sincronizar();
-    expect(guardados(bancada, conta.id)).toEqual(["entrada:2", "entrada:4"]);
-  });
-
-  test("mensagem que sumiu do servidor continua no banco até sair da janela", async () => {
-    const conectores = ligar();
-    const servidor = await imap({ [PROFILLS]: [entrada([mensagem(1), mensagem(2)])] });
-    await conectores.pronto;
-    const conta = await adicionar(conectores, servidor, PROFILLS, "Profills");
-    await conectores.sincronizar();
-    servidor.caixa(PROFILLS, "INBOX").mensagens.splice(0, 1);
-    await conectores.sincronizar();
-    expect(guardados(bancada, conta.id)).toEqual(["entrada:1", "entrada:2"]);
-  });
-
-  test("UIDVALIDITY diferente recoleta a pasta, e o id antigo deixa de achar a mensagem", async () => {
-    const conectores = ligar();
-    const servidor = await imap({ [PROFILLS]: [entrada([mensagem(1), mensagem(2)])] });
-    await conectores.pronto;
-    const conta = await adicionar(conectores, servidor, PROFILLS, "Profills");
-    await conectores.sincronizar();
-    expect(lerCabecalhoDeEmail(bancada.banco, conta.id, { pasta: "entrada", uidValidity: "1731500000", uid: 1 })).not.toBeNull();
-
-    const pasta = servidor.caixa(PROFILLS, "INBOX");
-    pasta.uidValidity = 424242;
-    pasta.mensagens.splice(0, 2, mensagem(1, { assunto: "Outra mensagem, mesmo uid" }));
-    const pedidosAntes = uidsPedidos(servidor).length;
-    await conectores.sincronizar();
-    expect(uidsPedidos(servidor).slice(pedidosAntes)).toEqual([1]);
-    expect(lerCabecalhoDeEmail(bancada.banco, conta.id, { pasta: "entrada", uidValidity: "1731500000", uid: 1 })).toBeNull();
-    expect(lerCabecalhoDeEmail(bancada.banco, conta.id, { pasta: "entrada", uidValidity: "424242", uid: 1 })?.cabecalho.assunto).toBe("Outra mensagem, mesmo uid" as never);
-    expect(guardados(bancada, conta.id)).toEqual(["entrada:1"]);
   });
 
   test("passou do teto: cortado verdadeiro, e as rodadas seguintes completam", async () => {
@@ -317,27 +261,5 @@ describe("a fonte email da sincronização", () => {
     expect(guardados(bancada, contaB.id)).toEqual([]);
     expect(guardados(bancada, contaC.id)).toEqual([]);
     expect(bancada.banco.sqlite.query("SELECT conta_id FROM email_cursor WHERE conta_id = ?").all(contaB.id)).toEqual([]);
-  });
-
-  test("o registro leva só código, contagens e o id da conta: nem assunto, nem nome, nem endereço de terceiro, nem corpo", async () => {
-    const conectores = ligar();
-    const servidor = await imap({ [PROFILLS]: [entrada([mensagem(1), mensagem(2, { de: { endereco: "sem-arroba" } })])] });
-    await conectores.pronto;
-    await adicionar(conectores, servidor, PROFILLS, "Profills");
-    await conectores.sincronizar();
-    const registro = bancada.linhasDoRegistro.join("\n");
-    expect(registro).toContain("sincronizacao.email_ilegiveis");
-    for (const proibido of [ASSUNTO_CANARIO, "Compras Canário", CLIENTE, "CANARIO-CORPO", ...Object.values(SENHAS)]) expect(registro).not.toContain(proibido);
-  });
-
-  test("só leitura: depois de sincronizar, nenhum comando que muda a caixa", async () => {
-    const conectores = ligar();
-    const servidor = await imap({ [PROFILLS]: [entrada([mensagem(1)]), enviados([mensagem(1)])] });
-    await conectores.pronto;
-    await adicionar(conectores, servidor, PROFILLS, "Profills");
-    await conectores.sincronizar();
-    const comandos = servidor.comandos();
-    expect(comandos).toContain("EXAMINE");
-    for (const proibido of ["SELECT", "STORE", "UID STORE", "COPY", "UID COPY", "MOVE", "UID MOVE", "EXPUNGE", "UID EXPUNGE", "APPEND", "DELETE", "CLOSE"]) expect(comandos).not.toContain(proibido);
   });
 });

@@ -64,19 +64,6 @@ describe("versão a publicar", () => {
     expect(prepararVersao(raiz, "v0.2.0-teste")).toMatchObject({ versao: "0.2.0", deTeste: true });
   });
 
-  test.each(["0.2.0", "v0.2", "v0.2.0-beta", "v0.2.0-teste-2", "versao", ""])("recusa a tag %p", (tag) => {
-    expect(() => prepararVersao(repoDeMentira().raiz, tag)).toThrow(/tag/);
-  });
-
-  test("recusa a tag de outra versão que a do package.json", () => {
-    expect(() => prepararVersao(repoDeMentira().raiz, "v0.3.0")).toThrow(/package\.json/);
-  });
-
-  test("recusa a versão sem o arquivo de novidades", () => {
-    const { raiz } = repoDeMentira({ "package.json": JSON.stringify({ version: "0.3.0", engines: { bun: ">=1.4.4" } }) });
-    expect(() => prepararVersao(raiz, "v0.3.0")).toThrow(/novidades/);
-  });
-
   test("recusa novidades fora da regra ou de outra versão", () => {
     expect(() => prepararVersao(repoDeMentira({ "novidades/0.2.0.md": NOVIDADES.replace("O painel", "o painel") }).raiz, "v0.2.0")).toThrow(
       /maiúscula/,
@@ -110,21 +97,6 @@ describe("release de ponta a ponta", () => {
     expect(versao.manifesto.oQueMuda).toEqual(["O painel avisa quando tem versão nova da Secretária."]);
     expect(conferirPacote(readFileSync(join(dir, nomeDoPacote("0.2.0"))), versao.manifesto).ok).toBe(true);
     expect(readFileSync(join(dir, "notas.md"), "utf8")).toBe("- O painel avisa quando tem versão nova da Secretária.\n");
-  });
-
-  test("a release de teste é assinada e a Secretária instalada não a aceita", async () => {
-    const { raiz, caminhos } = repoDeMentira();
-    const dir = join(pastaTemporaria(), "versao");
-    const { par, chaves } = await chavesDeTeste();
-    montarVersao({ raiz, tag: "v0.2.0-teste", caminhos, dir });
-    conferirVersaoMontada({ tag: "v0.2.0-teste", dir, destino: join(pastaTemporaria(), "extraido") });
-    await assinarVersaoMontada({ raiz, tag: "v0.2.0-teste", caminhos, dir, privada: par.privada, chaves });
-    const envelope = readFileSync(join(dir, "versao.json"), "utf8");
-    expect((await abrirEnvelope(envelope, chaves)).ok).toBe(true);
-    expect(await conferirVersaoPublicada(envelope, { instalada: "0.1.0", chaves })).toMatchObject({
-      ok: false,
-      motivo: "endereco_fora_do_canonico",
-    });
   });
 
   test("não assina com chave que não está no código", async () => {

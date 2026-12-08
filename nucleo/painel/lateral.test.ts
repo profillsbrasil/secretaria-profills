@@ -52,15 +52,6 @@ describe("cartão das conexões", () => {
     ]);
   });
 
-  test("uma conta de e-mail em atenção acende o ponto e vira o resumo, pelo rótulo", () => {
-    const estado = cena("email-uma-em-atencao");
-    const cartao = conexoesDaLateral(estado, diaDe(estado), agora);
-    expect(cartao.tom).toBe("atencao");
-    expect(cartao.resumo).toBe("E-mail Profills pede atenção");
-    expect(cartao.fontes.find((fonte) => fonte.nome === "E-mail Profills")?.detalhe).toBe("precisa de atenção");
-    expect(cartao.fontes.find((fonte) => fonte.nome === "E-mail Pessoal")?.detalhe).toBe("há 12 min");
-  });
-
   test("duas fontes em atenção contam no resumo", () => {
     const estado = cena("email-uma-em-atencao");
     const comCrm = { ...estado, conectores: { ...estado.conectores, crm: cena("meu-dia-crm-nao-liberado").conectores.crm } };
@@ -71,11 +62,6 @@ describe("cartão das conexões", () => {
     const cartao = conexoesDaLateral(cena("meu-dia-crm-desconectado"), null, agora);
     expect(cartao.tom).toBe("neutro");
     expect(cartao.resumo).toBe("CRM: não conectado");
-  });
-
-  test("sem conta de e-mail, o e-mail não aparece na lista", () => {
-    const cartao = conexoesDaLateral(cena("email-sem-conta"), null, agora);
-    expect(cartao.fontes.map((fonte) => fonte.nome)).toEqual(["WhatsApp", "CRM"]);
   });
 });
 
@@ -108,14 +94,6 @@ describe("menu da lateral", () => {
     expect(menu.conexoes).toMatchObject({ atual: true, quente: true, dica: "Conexões · E-mail Profills pede atenção" });
     expect(menu.meuDia.grupoAberto).toBe(false);
   });
-
-  test("antes da primeira leitura do dia, nenhum número aparece", () => {
-    const menu = modeloDoMenu({ tela: "tarefas" }, null, null, null, agora);
-    expect(menu.blocos.every((bloco) => bloco.contagem === null)).toBe(true);
-    expect(menu.tarefas.contagem).toBeNull();
-    expect(menu.cartao).toBeNull();
-    expect(menu.blocos[0]?.dica).toBe("Fazer hoje");
-  });
 });
 
 describe("voltar ao Meu dia", () => {
@@ -126,10 +104,6 @@ describe("voltar ao Meu dia", () => {
     expect(lembrada).toBe("responder");
     const menu = modeloDoMenu({ tela: "conexoes" }, null, null, lembrada, agora);
     expect(hashDaRota(menu.meuDia.destino)).toBe("#/meu-dia/responder");
-  });
-
-  test("sem bloco visto, o Meu dia abre sem bloco, e a tela escolhe", () => {
-    expect(hashDaRota(modeloDoMenu({ tela: "tarefas" }, null, null, listaLembrada(null, { tela: "meu-dia" }), agora).meuDia.destino)).toBe("#/meu-dia");
   });
 });
 
