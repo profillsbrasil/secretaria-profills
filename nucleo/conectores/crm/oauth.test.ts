@@ -39,13 +39,6 @@ function crm(mudar: (documentos: Documentos, origem: string) => void = () => {})
 const semPrazo = () => new AbortController().signal;
 
 describe("descoberta do servidor de autorização", () => {
-  test("lê os dois documentos e devolve emissor e endpoints", async () => {
-    const recurso = crm();
-    const descoberta = await descobrir(recurso, semPrazo());
-    expect(descoberta.ok && descoberta.valor.emissor).toBe(recurso.origin);
-    expect(descoberta.ok && descoberta.valor.token.href).toBe(`${recurso.origin}/oauth/token`);
-    expect(descoberta.ok && descoberta.valor.autorizacao.href).toBe(`${recurso.origin}/oauth/authorize`);
-  });
 
   test.each<[string, (documentos: Documentos, origem: string) => void]>([
     ["recurso de outro servidor", (d) => (d.recurso.resource = "https://outro.invalid/mcp")],

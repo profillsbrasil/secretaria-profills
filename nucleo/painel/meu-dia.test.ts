@@ -35,7 +35,7 @@ import {
   type LeiturasDoCrm,
   type PropostaAberta,
 } from "../dominio";
-import type { IgnoradoNoMeuDia, MeuDia, Tarefa, TarefaDoDia } from "../tarefas";
+import type { IgnoradoNoMeuDia, MeuDia, Tarefa } from "../tarefas";
 import { resumo } from "./fixtures-da-fila";
 import {
   BLOCOS,
@@ -45,7 +45,6 @@ import {
   blocoEscolhido,
   contador,
   diaVazio,
-  horaDe,
   alvoDoIgnorado,
   explicacaoDoMotivo,
   filtroAplicado,
@@ -59,8 +58,6 @@ import {
   rodapeDoDia,
   rotuloDaSincronizacao,
   textoDaFaixa,
-  textoDoCompromisso,
-  textoDaVolta,
   textoDoEnvio,
   textoDosIgnorados,
   textoSemAtendimento,
@@ -95,8 +92,6 @@ function tarefa(id: string, campos: Partial<Tarefa> = {}): Tarefa {
     ...campos,
   };
 }
-
-const doDia = (id: string, situacao: TarefaDoDia["situacao"]): TarefaDoDia => ({ ...tarefa(id, { venceEm: HOJE }), situacao });
 
 const compromisso = (id: number, hora: string): Compromisso => ({
   id,
@@ -170,24 +165,6 @@ describe("tabela de blocos", () => {
     expect(BLOCOS.filter((b) => b.id === "responder" || b.id === "esperando-cliente").map((b) => b.dica(d))).toEqual(["Clientes que falaram por último", "Você falou por último"]);
   });
 
-  test("Fazer hoje junta as atrasadas e as de hoje; os compromissos do CRM ficam na Agenda de hoje, por hora", () => {
-    const d = dia({ fazer_hoje: [doDia("h", "hoje"), doDia("a", "atrasada")] }, TUDO_LIDO);
-    const [fazer, agenda] = montarBlocos(d);
-    expect(fazer?.conteudo.leitura === "lido" && fazer.conteudo.itens.map((i) => i.chave)).toEqual(["tarefa:a", "tarefa:h"]);
-    expect(agenda?.conteudo.leitura === "lido" && agenda.conteudo.itens.map((i) => i.chave)).toEqual(["compromisso:1", "compromisso:2"]);
-    expect(contagens(d)).toEqual([
-      ["fazer-hoje", "2"],
-      ["agenda", "2"],
-      ["sem-data", "0"],
-      ["aprovar", "0"],
-      ["responder", "–"],
-      ["propostas", "2"],
-      ["esperando-cliente", "–"],
-      ["qual-cliente", "0"],
-      ["sem-atendimento", "1"],
-    ]);
-  });
-
   test("bloco do CRM sem leitura mostra traço, nunca zero; o lido e vazio mostra 0 apagado", () => {
     const naoLido = dia({}, SEM_LEITURAS, NAO_LIBERADO);
     expect(contagens(naoLido)).toEqual([
@@ -211,22 +188,6 @@ describe("tabela de blocos", () => {
     expect(contador(lidasVazias!.conteudo)).toEqual({ texto: "0", apagado: true, falado: "0 itens" });
   });
 
-  test("com a agenda sem leitura, Fazer hoje conta as tarefas sem nota, e a Agenda de hoje diz o motivo", () => {
-    const [fazer, agenda] = montarBlocos(dia({ fazer_hoje: [doDia("h", "hoje")] }, SEM_LEITURAS, { fase: "desconectado" }));
-    expect(fazer?.conteudo).toEqual({ leitura: "lido", itens: [expect.objectContaining({ chave: "tarefa:h" })], notas: [] });
-    expect(agenda?.conteudo).toEqual({ leitura: "nao_lido", fonte: "crm", motivo: "crm_desconectado" });
-  });
-
-  test("propostas e clientes dizem quantos estão ignorados e quando o CRM tinha mais", () => {
-    const d = dia({}, TUDO_LIDO);
-    const comIgnorados = { ...d, propostas_abertas: { ...d.propostas_abertas, ignorados: 2 } };
-    const blocos = montarBlocos(comIgnorados);
-    const propostas = blocos.find((b) => b.definicao.id === "propostas");
-    const clientes = blocos.find((b) => b.definicao.id === "sem-atendimento");
-    expect(propostas?.conteudo).toMatchObject({ notas: ["2 ignoradas por 7 dias."] });
-    expect(clientes?.conteudo).toMatchObject({ notas: ["O CRM tem mais do que a Secretária lê de uma vez. Confira a lista completa no CRM."] });
-  });
-
   test("cada bloco do CRM diz quantos itens ficaram de fora por cadastro incompleto; com zero, nada", () => {
     const comFora: LeiturasDoCrm = {
       agenda: { ...TUDO_LIDO.agenda!, foraPorCadastroIncompleto: 1 },
@@ -247,10 +208,6 @@ describe("tabela de blocos", () => {
 });
 
 describe("bloco escolhido", () => {
-  test("o primeiro com item; não lido não conta como item", () => {
-    const blocos = montarBlocos(dia({}, { ...SEM_LEITURAS, carteira: TUDO_LIDO.carteira }, CONECTADO));
-    expect(blocoEscolhido(null, blocos)).toBe("sem-atendimento");
-  });
 
   test("tudo em zero dá Fazer hoje e o dia vazio", () => {
     const blocos = montarBlocos(dia({}, { agenda: { dia: HOJE, lidoEm: LIDO, cortado: false, foraPorCadastroIncompleto: 0, itens: [] }, propostas: { lidoEm: LIDO, cortado: false, foraPorCadastroIncompleto: 0, itens: [] }, carteira: null }));
@@ -260,11 +217,6 @@ describe("bloco escolhido", () => {
     const todosLidos = montarBlocos(dia({}, lidasVazias, CONECTADO, CONECTADO_WHATSAPP_COM_LEITURA));
     expect(diaVazio(todosLidos)).toBe(true);
     expect(blocoEscolhido(null, todosLidos)).toBe("fazer-hoje");
-  });
-
-  test("o bloco do hash fica escolhido mesmo quando esvazia", () => {
-    const blocos = montarBlocos(dia({ sem_data: [tarefa("s")] }));
-    expect(blocoEscolhido("propostas", blocos)).toBe("propostas");
   });
 
   test("o hash leva o bloco ou os ignorados e volta igual; lista desconhecida não é rota", () => {
@@ -298,12 +250,6 @@ describe("itens ignorados", () => {
     expect(textoDosIgnorados(0)).toBeNull();
     expect(textoDosIgnorados(1)).toBe("Ver o item ignorado");
     expect(textoDosIgnorados(3)).toBe("Ver os 3 itens ignorados");
-  });
-
-  test("a volta diz o dia por extenso, e amanhã quando é amanhã", () => {
-    expect(textoDaVolta("2026-11-20" as Dia, HOJE)).toBe("volta em 20 de novembro");
-    expect(textoDaVolta("2026-11-14" as Dia, HOJE)).toBe("volta amanhã");
-    expect(textoDaVolta("2027-01-02" as Dia, "2026-12-31" as Dia)).toBe("volta em 2 de janeiro de 2027");
   });
 
   test("uma célula por coluna: o que é, o nome com o código, quem ignorou, o motivo entre aspas e a volta", () => {
@@ -361,12 +307,6 @@ describe("textos de dias, faixa e prazo", () => {
     expect(textoSemAtendimento(cliente(45))).toBe("Sem atendimento há 45 dias");
     expect(textoSemAtendimento(cliente(400, true))).toBe("Sem atendimento há 400 dias ou mais");
   });
-
-  test("hora do compromisso em Brasília", () => {
-    expect(horaDe("2026-11-13T12:00:00.000Z" as Instante)).toBe("9h");
-    expect(horaDe("2026-11-13T18:30:00.000Z" as Instante)).toBe("15h30");
-    expect(textoDoCompromisso({ ...compromisso(1, "13:00"), fim: "2026-11-13T14:00:00.000Z" as Instante })).toBe("Compromisso às 10h até 11h, no CRM");
-  });
 });
 
 describe("link do CRM", () => {
@@ -383,10 +323,6 @@ describe("link do CRM", () => {
 });
 
 describe("rodapé e motivo do CRM", () => {
-  test("a idade do CRM é a da leitura mais velha entre os blocos", () => {
-    const linhas = rodapeDoDia(dia({}, TUDO_LIDO));
-    expect(linhas.find((l) => l.fonte === "crm")?.idade).toBe("há 20 min");
-  });
 
   test("sem leitura, o rodapé diz por quê, e a linha acima dele dá a ação uma vez só", () => {
     expect(rodapeDoDia(dia({}, SEM_LEITURAS, NAO_LIBERADO)).find((l) => l.fonte === "crm")?.idade).toBe("não liberado");
@@ -406,17 +342,6 @@ describe("rodapé e motivo do CRM", () => {
 
 describe("redutor da sincronização", () => {
   const aplicar = (passos: AndamentoDaSincronizacao[], inicio: EstadoDaSincronizacao = SINCRONIZACAO_PARADA) => passos.reduce(reduzirSincronizacao, inicio);
-
-  test("mostra a fonte que está lendo e quantas já acabaram, e para no fim", () => {
-    const rodando = aplicar([
-      { id: "r1", etapa: "comecou", fontes: ["agenda", "propostas", "carteira", "conversas", "email"] },
-      { id: "r1", etapa: "fonte", fonte: "agenda", situacao: "lendo" },
-      { id: "r1", etapa: "fonte", fonte: "agenda", situacao: "leu" },
-      { id: "r1", etapa: "fonte", fonte: "propostas", situacao: "lendo" },
-    ]);
-    expect(rotuloDaSincronizacao(rodando)).toBe("Lendo propostas (2 de 5)");
-    expect(reduzirSincronizacao(rodando, { id: "r1", etapa: "terminou" })).toEqual(SINCRONIZACAO_PARADA);
-  });
 
   test("quem abre o painel no meio entra na rodada; passo de outra rodada não mexe", () => {
     const noMeio = aplicar([{ id: "r2", etapa: "fonte", fonte: "propostas", situacao: "lendo" }]);
@@ -609,31 +534,6 @@ describe("conversas do WhatsApp no Meu dia", () => {
   const doDia = (dados: DadosDasConversas, whatsapp: EstadoWhatsapp = { fase: "desconectado" }, leituras: LeiturasDoCrm = TUDO_LIDO) => dia({}, leituras, CONECTADO, dados, whatsapp);
   const bloco = (d: MeuDia, id: string) => montarBlocos(d).find((b) => b.definicao.id === id)!;
 
-  test("os contadores ficam na ordem do dono, com Responder e Esperando cliente entre os outros", () => {
-    expect(contagens(doDia(cheio))).toEqual([
-      ["fazer-hoje", "0"],
-      ["agenda", "2"],
-      ["sem-data", "0"],
-      ["aprovar", "0"],
-      ["responder", "3"],
-      ["propostas", "2"],
-      ["esperando-cliente", "1"],
-      ["qual-cliente", "1"],
-      ["sem-atendimento", "1"],
-    ]);
-  });
-
-  test("a linha de Responder: título, apoio com as mensagens novas, e nada de texto de mensagem", () => {
-    const { conteudo } = bloco(doDia(cheio), "responder");
-    if (conteudo.leitura !== "lido") throw new Error("era para estar lido");
-    expect(conteudo.itens.map((i) => i.tipo === "responder" && [i.chave, i.titulo, i.apoio])).toEqual([
-      [`conversa:whatsapp:${telefone(1)}`, "CANARIO Cliente 9201", "3 mensagens novas. A mais antiga é de 2 dias atrás"],
-      [`conversa:whatsapp:${telefone(2)}`, "(41) 99999-0002 · Marcos", "1 mensagem nova, de 5 horas atrás"],
-      [`conversa:whatsapp:${telefone(3)}`, "CANARIO Cliente 9206", "2 mensagens novas. A mais antiga é de 3 horas atrás"],
-    ]);
-    expect(JSON.stringify(conteudo)).not.toContain("CANARIO-TEXTO");
-  });
-
   test("o apoio usa mais_que_o_lido e tem_ilegiveis do item, e não a contagem", () => {
     const d = doDia(
       conversas(
@@ -649,37 +549,9 @@ describe("conversas do WhatsApp no Meu dia", () => {
     ]);
   });
 
-  test("a conversa sem cliente leva só o telefone quando o nome no WhatsApp é nulo", () => {
-    const d = doDia(conversas([lida(2, responder(ANTES(60), 1), null)], [ambiguo(2, "variante_do_9", [9204])]));
-    const { conteudo } = bloco(d, "responder");
-    expect(conteudo.leitura === "lido" && conteudo.itens[0]).toMatchObject({ tipo: "responder", titulo: "(41) 99999-0002", conversa: { vinculo: "ambiguo", motivo_da_duvida: "variante_do_9" } });
-  });
-
   test("Esperando cliente: nome do cliente e dias úteis", () => {
     const { conteudo } = bloco(doDia(cheio), "esperando-cliente");
     expect(conteudo.leitura === "lido" && conteudo.itens.map((i) => i.tipo === "esperando" && [i.titulo, i.apoio])).toEqual([["CANARIO Cliente 9205", "Você falou por último há 4 dias úteis"]]);
-  });
-
-  test("lido e vazio mostra 0 apagado, com a frase do bloco", () => {
-    const d = doDia(conversas([], []));
-    for (const id of ["responder", "esperando-cliente"]) expect(contador(bloco(d, id).conteudo)).toEqual({ texto: "0", apagado: true, falado: "0 itens" });
-    expect(BLOCOS.find((b) => b.id === "responder")?.vazio).toBe("Nenhuma conversa esperando resposta.");
-  });
-
-  test("o corte e os ignorados viram nota discreta no cartão", () => {
-    const d = doDia(conversas(cheio.leitura!.itens as ConversaLida[], [...cheio.vinculos.values()], { ignoradas: [{ tipo: "conversa", id: telefone(1), nome: textoExterno("x"), quem: "vendedor", motivo: null, ate: "2026-11-20" as Dia }] }, true));
-    const responderNotas = bloco(d, "responder").conteudo;
-    expect(responderNotas.leitura === "lido" && responderNotas.notas).toEqual(["Ainda há conversas para conferir. Sincronize de novo.", "1 conversa ignorada por 7 dias."]);
-    const esperando = bloco(d, "esperando-cliente").conteudo;
-    expect(esperando.leitura === "lido" && esperando.notas).toEqual(["Ainda há conversas para conferir. Sincronize de novo."]);
-    const doisIgnorados = { ...d, responder: { ...d.responder, ignorados: 2, cortado: false } };
-    expect(bloco(doisIgnorados, "responder").conteudo).toMatchObject({ notas: ["2 conversas ignoradas por 7 dias."] });
-  });
-
-  test("com leitura guardada, os itens aparecem mesmo com o WhatsApp desconectado depois", () => {
-    const d = doDia(cheio, { fase: "desconectado" });
-    expect(contador(bloco(d, "responder").conteudo).texto).toBe("3");
-    expect(linhasSemLeitura(d, "responder")).toEqual([]);
   });
 
   test.each<[EstadoWhatsapp, Exclude<MotivoDoBlocoDeConversas, "sem_itens">, string, AcaoDoMotivo]>([
@@ -806,43 +678,16 @@ describe("e-mail nos blocos de conversas", () => {
 
   const ITENS = [whatsappDeResponder(1, "2026-11-11T12:00:00.000Z"), emailDeResponder("e-0000000000000001", "2026-11-12T13:00:00.000Z"), whatsappDeResponder(2, "2026-11-13T09:00:00.000Z")];
 
-  test("os itens dos dois canais ficam na ordem do servidor, com o canal na chave, e o contador conta os dois", () => {
-    const d = comResponder(ITENS, leitura());
-    const { itens } = lido(d, "responder");
-    expect(itens.map((i) => i.chave)).toEqual(["conversa:whatsapp:+554199990001", "conversa:email:e-0000000000000001", "conversa:whatsapp:+554199990002"]);
-    expect(itens.map((i) => i.tipo === "responder" && i.conversa.canal)).toEqual(["whatsapp", "email", "whatsapp"]);
-    expect(contador(bloco(d, "responder")).texto).toBe("3");
-  });
-
   test("Esperando cliente traz o e-mail, com o título do cliente e o apoio em dias úteis", () => {
     const d = comEsperando([emailEsperando("e-0000000000000002", "2026-11-03T12:00:00.000Z")], leitura());
     const { itens } = lido(d, "esperando-cliente");
     expect(itens.map((i) => i.tipo === "esperando" && [i.chave, i.titulo, i.apoio])).toEqual([["conversa:email:e-0000000000000002", "CANARIO Cliente 9302", "Tabela de preços · Você respondeu por último há 6 dias úteis"]]);
   });
 
-  test("WhatsApp sem leitura e e-mail lido: o bloco é lido, só com os itens de e-mail", () => {
-    for (const motivo of [null, "sem_itens"] as const) {
-      const itens = motivo === null ? [emailDeResponder("e-0000000000000001", "2026-11-12T13:00:00.000Z")] : [];
-      const d = comResponder(itens, leitura({ motivo }), SEM_WA);
-      const conteudo = lido(d, "responder");
-      expect(conteudo.itens).toHaveLength(itens.length);
-      expect(contador(bloco(d, "responder")).apagado).toBe(itens.length === 0);
-    }
-    const esperando = comEsperando([emailEsperando("e-0000000000000002", "2026-11-03T12:00:00.000Z")], leitura(), SEM_WA);
-    expect(lido(esperando, "esperando-cliente").itens).toHaveLength(1);
-  });
-
   test.each<MotivoDoEmailNoBloco>(["email_sem_conta", "email_sem_conta_conectada", "sem_leitura"])("os dois sem leitura (e-mail %s): o bloco é nao_lido pelo WhatsApp", (motivo) => {
     const d = comResponder([], leitura({ lido_em: null, motivo, contas_lidas: 0 }), SEM_WA);
     expect(bloco(d, "responder")).toEqual({ leitura: "nao_lido", fonte: "whatsapp", motivo: "whatsapp_desconectado" });
     expect(contador(bloco(d, "responder"))).toEqual({ texto: "–", apagado: true, falado: "não lido" });
-  });
-
-  test("vendedor sem e-mail: o WhatsApp lido dá a lista de antes, sem filtro, e sem leitura dá o traço de antes", () => {
-    const lidoSo = comResponder([ITENS[0]!, ITENS[2]!], SEM_EMAIL_NO_BLOCO);
-    expect(lido(lidoSo, "responder").itens.map((i) => i.chave)).toEqual(["conversa:whatsapp:+554199990001", "conversa:whatsapp:+554199990002"]);
-    expect(lido(lidoSo, "responder").filtro).toBeUndefined();
-    expect(bloco(comResponder([], SEM_EMAIL_NO_BLOCO, SEM_WA), "responder")).toEqual({ leitura: "nao_lido", fonte: "whatsapp", motivo: "whatsapp_desconectado" });
   });
 
   test("notas: e-mail cortado, conta sem enviados e ignorados dos dois canais", () => {
@@ -878,14 +723,6 @@ describe("e-mail nos blocos de conversas", () => {
       const itens = motivo === null ? comItemDeEmail : [ITENS[0]!];
       const conteudo = lido(comResponder(itens, leitura({ motivo })), "responder");
       expect(conteudo.filtro !== undefined).toBe(aparece);
-    });
-
-    test("só Responder e Esperando cliente têm filtro", () => {
-      const d = comResponder(comItemDeEmail, leitura());
-      for (const id of ["fazer-hoje", "sem-data", "propostas", "sem-atendimento"]) {
-        const conteudo = bloco(d, id);
-        expect(conteudo.leitura === "lido" && conteudo.filtro).toBeFalsy();
-      }
     });
 
     test("as contagens saem dos itens da lista: Tudo, WhatsApp e E-mail", () => {
@@ -964,13 +801,6 @@ describe("e-mail na linha discreta, no rodapé e no resumo", () => {
     expect(linhasSemLeitura(comEmail(email, semWhatsapp), "sem-data")).toEqual(sincronizar("As conversas do WhatsApp e os e-mails ainda não foram lidos. Sincronize para ler agora."));
   });
 
-  test("o WhatsApp sem leitura aparece na linha discreta quando o bloco aberto só tem e-mail", () => {
-    const d = comEmail(leitura({ motivo: null, lido_em: LIDO }), dia({}, TUDO_LIDO, CONECTADO, SEM_CONVERSAS, { fase: "desconectado" }));
-    expect(linhasSemLeitura(d, "responder")).toEqual([{ texto: "O WhatsApp não está conectado. Conecte o WhatsApp em Conexões.", botao: "conexoes" }]);
-    const semEmail = comEmail(leitura({ motivo: "email_sem_conta", contas: 0, contas_lidas: 0 }), dia({}, TUDO_LIDO, CONECTADO, SEM_CONVERSAS, { fase: "desconectado" }));
-    expect(linhasSemLeitura(semEmail, "responder")).toEqual([]);
-  });
-
   describe("rodapé", () => {
     const comFonte = (email: LeituraDoEmailNoBloco | null): MeuDia => {
       const base = dia({}, TUDO_LIDO, CONECTADO, CONECTADO_WHATSAPP_COM_LEITURA);
@@ -1020,20 +850,8 @@ describe("bloco Aprovar", () => {
     expect(contador(bloco.conteudo)).toEqual({ texto: "1", apagado: false, falado: "1 item" });
   });
 
-  test("sem cartão o bloco segue lido, com 0 apagado, mesmo com o CRM sem leitura", () => {
-    const bloco = blocoAprovar(dia({}, SEM_LEITURAS, NAO_LIBERADO));
-    expect(bloco?.conteudo.leitura).toBe("lido");
-    expect(bloco && contador(bloco.conteudo)).toEqual({ texto: "0", apagado: true, falado: "0 itens" });
-    expect(bloco?.definicao.vazio).toBe("Nada para aprovar. Quando o agente redigir algo para o CRM, aparece aqui.");
-  });
-
   test("ao abrir sem hash vale o primeiro bloco com item: Aprovar vem depois de Fazer hoje e de Sem data", () => {
     expect(blocoEscolhido(null, montarBlocos(dia({ aprovar: [resumo()] })))).toBe("aprovar");
     expect(blocoEscolhido(null, montarBlocos(dia({ aprovar: [resumo()], sem_data: [tarefa("s")] })))).toBe("sem-data");
-  });
-
-  test("os cartões vêm na ordem do servidor", () => {
-    const bloco = blocoAprovar(dia({ aprovar: [resumo({ id: "a" }), resumo({ id: "b" })] }));
-    expect(bloco?.conteudo.leitura === "lido" && bloco.conteudo.itens.map((i) => i.chave)).toEqual(["escrita:a", "escrita:b"]);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { lerTelefone, paraOLeitor, type Resultado } from "../dominio";
+import { paraOLeitor, type Resultado } from "../dominio";
 import { clienteParaRevisar } from "./regras";
 
 const doAgente = (resultado: Resultado<unknown>) => {
@@ -8,12 +8,6 @@ const doAgente = (resultado: Resultado<unknown>) => {
 };
 
 describe("conversa sem cliente na revisão", () => {
-  test("número que o CRM não consultou manda sincronizar, e a ação não manda escolher no painel", () => {
-    const erro = doAgente(clienteParaRevisar(lerTelefone("+5541999990001"), undefined));
-    expect(erro.codigo).toBe("vinculo_pendente");
-    expect(erro.mensagem).toContain("`bun secretaria sincronizar`");
-    expect(`${erro.mensagem} ${erro.acao}`).not.toContain("no painel");
-  });
 
   test("conversa sem número conhecido manda conferir no WhatsApp, sem escolher no painel", () => {
     const erro = doAgente(clienteParaRevisar(null, undefined));

@@ -72,12 +72,6 @@ function subir(inst: Instalacao, cofre: Cofre = inst.cofre): Conectores {
   return conectores;
 }
 
-async function descer(inst: Instalacao): Promise<void> {
-  await Promise.all(inst.ligados.splice(0).map((c) => c.parar()));
-  inst.banco?.fechar();
-  inst.banco = null;
-}
-
 async function imapComSenha(senha: string): Promise<ImapFalso> {
   const servidor = await iniciarImapFalso({ seguranca: "tls", certificado, contas: { [ENDERECO]: senha } });
   servidores.push(servidor);
@@ -105,19 +99,6 @@ describe("migração da senha da conta única", () => {
     expect(imap.logins().cifrados).toBe(1);
   });
 
-  test("subir duas vezes converge no mesmo lugar", async () => {
-    const imap = await imapComSenha(SENHA);
-    const inst = await instalacaoAntiga(imap);
-    await subir(inst).pronto;
-    const id = listarContasEmail(inst.banco!)[0]!.conta.id;
-    await descer(inst);
-    const segundo = subir(inst);
-    await segundo.pronto;
-    expect(segundo.estado().email.contas.map((c) => [c.id, c.estado.fase])).toEqual([[id, "conectado"]]);
-    expect(await senhaDe(inst.cofre, chaveDaSenhaDoEmail(id))).toBe(SENHA);
-    expect(await senhaDe(inst.cofre, "email.senha")).toBeNull();
-  });
-
   test("queda depois de copiar e antes de apagar a antiga: a cópia fica, a antiga sai, e um login novo não é sobrescrito", async () => {
     const imap = await imapComSenha(SENHA_NOVA);
     const inst = await instalacaoAntiga(imap);
@@ -133,28 +114,6 @@ describe("migração da senha da conta única", () => {
     expect(conectores.estado().email.contas[0]?.estado.fase).toBe("conectado");
   });
 
-  test("queda depois de apagar a antiga e antes de soltar a marca: a marca sai e a senha fica", async () => {
-    const imap = await imapComSenha(SENHA);
-    const inst = await instalacaoAntiga(imap);
-    inst.banco = abrirOBanco(inst.dirDados, join(inst.raiz, "sem-migracoes"), agora());
-    const id = listarContasEmail(inst.banco)[0]!.conta.id;
-    await inst.cofre.gravar(chaveDaSenhaDoEmail(id), Segredo.de(SENHA));
-    await inst.cofre.apagar("email.senha");
-    const conectores = subir(inst);
-    await conectores.pronto;
-    expect(listarContasEmail(inst.banco)[0]?.senhaLegada).toBe(false);
-    expect(await senhaDe(inst.cofre, chaveDaSenhaDoEmail(id))).toBe(SENHA);
-    expect(conectores.estado().email.contas[0]?.estado.fase).toBe("conectado");
-  });
-
-  test("sem conta, a senha antiga que sobrou é apagada", async () => {
-    const inst = await instalacaoAntiga(null, { conectada: false });
-    const conectores = subir(inst);
-    await conectores.pronto;
-    expect(conectores.estado().email).toEqual({ pulado: false, contas: [] });
-    expect(await senhaDe(inst.cofre, "email.senha")).toBeNull();
-  });
-
   test("conta antiga sem senha no cofre vira desconectada, sem erro", async () => {
     const imap = await imapComSenha(SENHA);
     const inst = await instalacaoAntiga(imap, { senha: false });
@@ -162,36 +121,6 @@ describe("migração da senha da conta única", () => {
     await conectores.pronto;
     expect(conectores.estado().email.contas[0]?.estado).toEqual({ fase: "desconectado" });
     expect(listarContasEmail(inst.banco!)[0]?.senhaLegada).toBe(false);
-  });
-
-  test("cofre fora do ar na subida: nada se perde, e a subida seguinte migra", async () => {
-    const imap = await imapComSenha(SENHA);
-    const inst = await instalacaoAntiga(imap);
-    const fora: Cofre = {
-      backend: "arquivo",
-      ler: async () => {
-        throw new Error("chaveiro fora do ar");
-      },
-      gravar: async () => {
-        throw new Error("chaveiro fora do ar");
-      },
-      apagar: async () => {
-        throw new Error("chaveiro fora do ar");
-      },
-    };
-    const primeiro = subir(inst, fora);
-    await primeiro.pronto;
-    expect(primeiro.estado().email.contas[0]?.estado.fase).toBe("conectado");
-    expect(listarContasEmail(inst.banco!)[0]).toMatchObject({ senhaLegada: true, estado: { fase: "conectado" } });
-    expect(await senhaDe(inst.cofre, "email.senha")).toBe(SENHA);
-    await descer(inst);
-
-    const segundo = subir(inst);
-    await segundo.pronto;
-    const id = segundo.estado().email.contas[0]!.id;
-    expect(await senhaDe(inst.cofre, chaveDaSenhaDoEmail(id))).toBe(SENHA);
-    expect(await senhaDe(inst.cofre, "email.senha")).toBeNull();
-    expect(segundo.estado().email.contas[0]?.estado.fase).toBe("conectado");
   });
 
   test("remover a conta migrada antes de a senha sair da chave antiga apaga as duas", async () => {

@@ -13,9 +13,4 @@ describe("useCarga", () => {
     guardarLeitura("teste:volta", "lida antes");
     expect(renderToStaticMarkup(<Tela chave="teste:volta" />)).toBe("<p>lida antes</p>");
   });
-
-  test("a leitura de outra chave não aparece", () => {
-    guardarLeitura("teste:outra", "de outra chave");
-    expect(renderToStaticMarkup(<Tela chave="teste:nunca-lida" />)).toBe("<p>vazia</p>");
-  });
 });

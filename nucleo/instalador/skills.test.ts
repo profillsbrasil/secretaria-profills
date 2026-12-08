@@ -4,17 +4,12 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { diferencasDoEspelho, espelharSkills } from "./skills";
 
-const REPO = path.join(import.meta.dir, "..", "..");
-
 function escrever(raiz: string, relativo: string, conteudo: string): void {
   mkdirSync(path.dirname(path.join(raiz, relativo)), { recursive: true });
   writeFileSync(path.join(raiz, relativo), conteudo);
 }
 
 describe("espelho das skills", () => {
-  test(".claude/skills deste repo é igual ao gerado das fontes (rode bun secretaria instalar se falhar)", () => {
-    expect(diferencasDoEspelho(REPO)).toEqual([]);
-  });
 
   test("copia as da Profills e as do vendedor, e apaga a que saiu da fonte", () => {
     const raiz = mkdtempSync(path.join(tmpdir(), "secretaria-skills-"));

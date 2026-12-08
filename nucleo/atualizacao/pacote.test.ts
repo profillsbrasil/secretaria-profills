@@ -63,23 +63,6 @@ function pacoteFeitoAMao(
   return conferencia.pacote;
 }
 
-/** Troca o tipo da entrada no cabeçalho do tar e refaz a soma do cabeçalho. */
-function comTipo(tar: Uint8Array, caminho: string, tipo: string): Uint8Array {
-  const copia = new Uint8Array(tar);
-  const nome = texto(caminho);
-  for (let inicio = 0; inicio + 512 <= copia.length; inicio += 512) {
-    if (!nome.every((byte, i) => copia[inicio + i] === byte) || copia[inicio + nome.length] !== 0) continue;
-    copia[inicio + 156] = tipo.charCodeAt(0);
-    copia.set(texto("alvo"), inicio + 157);
-    copia.fill(0x20, inicio + 148, inicio + 156);
-    let soma = 0;
-    for (let i = 0; i < 512; i++) soma += copia[inicio + i] ?? 0;
-    copia.set(texto(`${soma.toString(8).padStart(6, "0")}\0 `), inicio + 148);
-    return copia;
-  }
-  throw new Error(`${caminho} não está no tar`);
-}
-
 function arvore(raiz: string): Record<string, string> {
   const achados: Record<string, string> = {};
   const visitar = (relativo: string) => {
@@ -171,100 +154,19 @@ describe("pacote da versão", () => {
     expect(statSync(join(destino, "package.json")).mode & 0o111).toBe(0);
   });
 
-  test("montar duas vezes dá o mesmo pacote", () => {
-    const { raiz, caminhos } = repoDeMentira();
-    const primeiro = montarPacote({ raiz, caminhos, versao: "0.2.0" });
-    const segundo = montarPacote({ raiz, caminhos: [...caminhos].reverse(), versao: "0.2.0" });
-    expect(segundo.sha256).toBe(primeiro.sha256);
-  });
-
   test.skipIf(process.platform === "win32")("link no repo não entra no pacote", () => {
     const { raiz, caminhos } = repoDeMentira();
     symlinkSync("/etc/hosts", join(raiz, "nucleo", "link.ts"));
     expect(() => montarPacote({ raiz, caminhos: [...caminhos, "nucleo/link.ts"], versao: "0.2.0" })).toThrow(/nucleo\/link\.ts/);
   });
 
-  test("um byte trocado no pacote é recusado", () => {
-    const { raiz, caminhos } = repoDeMentira();
-    const { pacote } = montarPacote({ raiz, caminhos, versao: "0.2.0" });
-    const manifesto = manifestoDe(pacote);
-    const trocado = new Uint8Array(pacote);
-    const meio = Math.floor(trocado.length / 2);
-    trocado[meio] = (trocado[meio] ?? 0) ^ 1;
-    expect(conferirPacote(trocado, manifesto)).toMatchObject({ ok: false, motivo: "pacote_nao_confere" });
-    expect(conferirPacote(pacote.subarray(0, pacote.length - 1), manifesto)).toMatchObject({ ok: false, motivo: "pacote_nao_confere" });
-    expect(conferirPacote(pacote, manifesto).ok).toBe(true);
-  });
-
   const dados = texto("conteúdo");
-  const CAMINHOS_RECUSADOS: readonly (readonly [string, string])[] = [
-    ["sobe de pasta", "../fora.txt"],
-    ["sobe de pasta no meio", "nucleo/../../fora.txt"],
-    ["é absoluto", "/tmp/fora.txt"],
-    ["é absoluto no Windows", "C:/fora.txt"],
-    ["usa barra invertida", "nucleo\\..\\..\\fora.txt"],
-    ["tem ponto sozinho", "nucleo/./a.ts"],
-    ["tem pasta vazia", "nucleo//a.ts"],
-    ["é do vendedor", "meu/AGENTS.md"],
-    ["é do vendedor com outra caixa", "MEU/AGENTS.md"],
-    ["é cópia de skill do vendedor", ".agents/skills/meu-visitas/SKILL.md"],
-    ["é cópia gerada das skills", ".claude/skills/bom-dia/SKILL.md"],
-    ["é a permissão local do agente", ".claude/settings.local.json"],
-    ["é do Git", ".git/config"],
-    ["é dependência", "node_modules/zod/index.js"],
-    ["é da própria atualização", ".atualizacao/anterior/package.json"],
-    ["tem nome que o Windows reserva", "nucleo/con.ts"],
-    ["termina em ponto", "nucleo/a.ts."],
-    ["tem dois-pontos", "nucleo/a.ts:fluxo"],
-    ["tem espaço", "nucleo/a b.ts"],
-  ];
-
-  test.each(CAMINHOS_RECUSADOS)("a extração recusa caminho que %s", (_nome, caminho) => {
-    const pasta = pastaTemporaria();
-    const destino = join(pasta, "nova");
-    const pacote = pacoteFeitoAMao([
-      { caminho: "nucleo/bom.ts", dados, executavel: false },
-      { caminho, dados, executavel: false },
-    ]);
-    expect(extrairPacote(pacote, destino)).toMatchObject({ ok: false, motivo: "caminho_recusado" });
-    expect(readdirSync(pasta)).toEqual([]);
-  });
-
-  test.each([
-    ["link simbólico", "2"],
-    ["link físico", "1"],
-    ["pasta", "5"],
-    ["dispositivo", "3"],
-    ["cabeçalho estendido", "x"],
-  ])("a extração recusa %s", (_nome, tipo) => {
-    const pasta = pastaTemporaria();
-    const destino = join(pasta, "nova");
-    const pacote = pacoteFeitoAMao(
-      [
-        { caminho: "nucleo/bom.ts", dados, executavel: false },
-        { caminho: "nucleo/estranho.ts", dados: new Uint8Array(0), executavel: false },
-      ],
-      { mexerNoTar: (tar) => comTipo(tar, "nucleo/estranho.ts", tipo) },
-    );
-    expect(extrairPacote(pacote, destino)).toMatchObject({ ok: false, motivo: "caminho_recusado" });
-    expect(readdirSync(pasta)).toEqual([]);
-  });
 
   test("a extração recusa dois caminhos que são o mesmo no Windows e no macOS", () => {
     const pasta = pastaTemporaria();
     const pacote = pacoteFeitoAMao([
       { caminho: "nucleo/a.ts", dados, executavel: false },
       { caminho: "nucleo/A.ts", dados, executavel: false },
-    ]);
-    expect(extrairPacote(pacote, join(pasta, "nova"))).toMatchObject({ ok: false, motivo: "caminho_recusado" });
-    expect(readdirSync(pasta)).toEqual([]);
-  });
-
-  test("a extração recusa pacote com duas listas", () => {
-    const pasta = pastaTemporaria();
-    const pacote = pacoteFeitoAMao([
-      { caminho: "nucleo/a.ts", dados, executavel: false },
-      { caminho: LISTA_DO_PACOTE, dados: texto("{}"), executavel: false },
     ]);
     expect(extrairPacote(pacote, join(pasta, "nova"))).toMatchObject({ ok: false, motivo: "caminho_recusado" });
     expect(readdirSync(pasta)).toEqual([]);

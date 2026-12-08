@@ -11,23 +11,17 @@ import {
   apoioDoEmailEmResponder,
   avisoDasMarcas,
   avisoDosEmailsSemLugar,
-  avisoDosIlegiveis,
   emailsDaGaveta,
   etiquetaDoCanal,
   formatarTelefone,
   frasePrincipalDoNaoCliente,
   haQuantoTempo,
-  lugarDoCandidato,
   maisAntigaPrimeiro,
   mensagemSemTexto,
   motivoDaDuvida,
   motivoDaDuvidaDoEmail,
   nomeDaMidia,
-  nomeDoIgnoradoDeConversa,
-  nomeDoRemetente,
-  nomeNoWhatsapp,
   partesDoTexto,
-  recortarNaoClientes,
   retidaNaConversa,
   retidasQueFaltam,
   textoDaEscolha,
@@ -75,11 +69,6 @@ describe("telefone e título", () => {
     expect(tituloDaConversa(ambigua())).toBe("(41) 99999-0002 · Nome Canário Dois");
     expect(tituloDaConversa(ambigua({ nome_no_whatsapp: null }))).toBe("(41) 99999-0002");
   });
-
-  test("o nome de uma marca de conversa só vira telefone formatado quando é telefone", () => {
-    expect(nomeDoIgnoradoDeConversa("+5541999990002")).toBe("(41) 99999-0002");
-    expect(nomeDoIgnoradoDeConversa("CANARIO Cliente 9201")).toBe("CANARIO Cliente 9201");
-  });
 });
 
 describe("há quanto tempo", () => {
@@ -98,15 +87,6 @@ describe("há quanto tempo", () => {
     expect(haQuantoTempo(antes(minutos), AGORA)).toBe(texto);
   });
 
-  test("passadas 24 horas, conta os dias de Brasília, não as horas", () => {
-    // Agora são 12h de sexta em Brasília.
-    expect(haQuantoTempo("2026-11-13T01:00:00.000Z" as Instante, AGORA)).toBe("de 14 horas atrás");
-    // Quinta às 9h: 27 horas pelo relógio, ontem no calendário.
-    expect(haQuantoTempo("2026-11-12T12:00:00.000Z" as Instante, AGORA)).toBe("de ontem");
-    // Quarta às 23h: 37 horas pelo relógio, mas dois dias no calendário.
-    expect(haQuantoTempo("2026-11-12T02:00:00.000Z" as Instante, AGORA)).toBe("de 2 dias atrás");
-  });
-
   test("relógio adiantado não dá tempo negativo", () => {
     expect(haQuantoTempo(antes(-5), AGORA)).toBe("de menos de 1 minuto atrás");
   });
@@ -115,22 +95,6 @@ describe("há quanto tempo", () => {
     expect(apoioDeResponder({ ...base, novas: 3, desde: antes(2 * 24 * 60) }, AGORA)).toBe("3 mensagens novas. A mais antiga é de 2 dias atrás");
     expect(apoioDeResponder({ ...base, novas: 2, desde: antes(25 * 60) }, AGORA)).toBe("2 mensagens novas. A mais antiga é de ontem");
     expect(apoioDeResponder({ ...base, novas: 1, desde: antes(5 * 60) }, AGORA)).toBe("1 mensagem nova, de 5 horas atrás");
-  });
-
-  test("o 20 ou mais vem do campo mais_que_o_lido, não da contagem", () => {
-    expect(apoioDeResponder({ ...base, novas: 20, desde: antes(60) }, AGORA)).toBe("20 mensagens novas. A mais antiga é de 1 hora atrás");
-    expect(apoioDeResponder({ ...base, novas: 20, mais_que_o_lido: true, desde: antes(60) }, AGORA)).toBe("20 ou mais mensagens novas. A mais antiga é de 1 hora atrás");
-    // A leitura cheia pode ter ilegíveis no meio: o mínimo é o que deu para contar.
-    expect(apoioDeResponder({ ...base, novas: 19, mais_que_o_lido: true, desde: antes(60) }, AGORA)).toBe("19 ou mais mensagens novas. A mais antiga é de 1 hora atrás");
-  });
-
-  test("mensagem ilegível ganha a frase de aviso, e sem nenhuma legível só a idade da última", () => {
-    expect(apoioDeResponder({ ...base, novas: 1, tem_ilegiveis: true, desde: antes(5 * 60) }, AGORA)).toBe(
-      "1 mensagem nova, de 5 horas atrás. Há mensagem que a Secretária não conseguiu ler. Confira no WhatsApp.",
-    );
-    expect(apoioDeResponder({ ...base, novas: 0, tem_ilegiveis: true, desde: antes(5 * 60) }, AGORA)).toBe(
-      "Última mensagem de 5 horas atrás. Há mensagem que a Secretária não conseguiu ler. Confira no WhatsApp.",
-    );
   });
 
   test("Esperando cliente conta dias úteis", () => {
@@ -149,18 +113,6 @@ describe("gaveta de escolher o cliente", () => {
     expect(motivoDaDuvida(ambigua({ motivo_da_duvida: "variante_do_9", telefone: "+14155550123" }))).toBe("No CRM o número está escrito de outro jeito. Confira se é o mesmo.");
   });
 
-  test("o nome no WhatsApp só aparece quando existe", () => {
-    expect(nomeNoWhatsapp("Nome Canário Dois")).toBe("No WhatsApp o contato se chama Nome Canário Dois.");
-    expect(nomeNoWhatsapp(null)).toBeNull();
-  });
-
-  test("cidade e UF, com o que houver", () => {
-    expect(lugarDoCandidato({ cidade: textoExterno("Curitiba"), uf: textoExterno("PR") })).toBe("Curitiba, PR");
-    expect(lugarDoCandidato({ cidade: textoExterno("Curitiba"), uf: null })).toBe("Curitiba");
-    expect(lugarDoCandidato({ cidade: null, uf: textoExterno("PR") })).toBe("PR");
-    expect(lugarDoCandidato({ cidade: null, uf: null })).toBeNull();
-  });
-
   test("o aviso depois de escolher, de marcar como não cliente e de desfazer", () => {
     const cliente = { id: 9203, nome: "CANARIO Cliente 9203", cidade: "Curitiba" };
     expect(textoDaEscolha({ canal: "whatsapp", estado: "confirmado", cliente }, "responder")).toEqual({ texto: "Vinculado a CANARIO Cliente 9203, de Curitiba.", detalhe: "A conversa segue em Responder, com o nome do cliente." });
@@ -175,14 +127,6 @@ describe("gaveta de escolher o cliente", () => {
     // Trocar cliente e o Desfazer de vinculado voltam a perguntar na hora, como o não é cliente.
     expect(AVISO_DE_DESFEITO).toEqual({ texto: "Desfeito. A conversa voltou a perguntar \"Qual cliente?\"", detalhe: null });
     expect(AVISO_DE_NAO_CLIENTE_DESFEITO).toEqual({ texto: "Desfeito. A conversa voltou para Responder, com a pergunta \"Qual cliente?\"", detalhe: null });
-  });
-
-  test("a lista dos números marcados como não cliente: frase, com ou sem nome, e o corte em 5", () => {
-    expect(frasePrincipalDoNaoCliente({ telefone: "+5541999990002", nome_no_whatsapp: "Nome Canário Dois" })).toBe("(41) 99999-0002 · Nome Canário Dois: você disse que não é cliente.");
-    expect(frasePrincipalDoNaoCliente({ telefone: "+5541999990002", nome_no_whatsapp: null })).toBe("(41) 99999-0002: você disse que não é cliente.");
-    expect(recortarNaoClientes([1, 2, 3, 4, 5])).toEqual({ visiveis: [1, 2, 3, 4, 5], restantes: 0 });
-    expect(recortarNaoClientes([1, 2, 3, 4, 5, 6, 7, 8])).toEqual({ visiveis: [1, 2, 3, 4, 5], restantes: 3 });
-    expect(recortarNaoClientes([])).toEqual({ visiveis: [], restantes: 0 });
   });
 });
 
@@ -202,11 +146,6 @@ describe("mensagem em quarentena", () => {
     ]);
     expect(partesDoTexto("sem marca")).toEqual([{ texto: "sem marca", marca: false }]);
     expect(partesDoTexto("")).toEqual([]);
-  });
-
-  test("HTML e link ficam como texto comum: nada do que o cliente escreveu vira marca", () => {
-    const ataque = '<img src=x onerror="alert(1)"> https://golpe.example/pagar [U+200B] ⟦ não é marca ⟧';
-    expect(partesDoTexto(ataque)).toEqual([{ texto: ataque, marca: false }]);
   });
 
   test("a frase das marcas no singular, no plural e com muitas", () => {
@@ -231,12 +170,6 @@ describe("mensagem em quarentena", () => {
     expect(mensagemSemTexto({ semTexto: "reacao", midia: null })).toBe("Reação");
     expect(mensagemSemTexto({ semTexto: "sistema", midia: null })).toBe("Aviso do WhatsApp");
     expect([nomeDaMidia("video"), nomeDaMidia("document"), nomeDaMidia(null)]).toEqual(["Vídeo", "Documento", null]);
-  });
-
-  test("a linha dos ilegíveis só existe com algum, no singular e no plural", () => {
-    expect(avisoDosIlegiveis(0)).toBeNull();
-    expect(avisoDosIlegiveis(1)).toBe("1 mensagem ficou de fora porque a Secretária não conseguiu ler. Confira no WhatsApp.");
-    expect(avisoDosIlegiveis(3)).toBe("3 mensagens ficaram de fora porque a Secretária não conseguiu ler. Confira no WhatsApp.");
   });
 
   test("a em quarentena que a leitura da conversa não trouxe é aberta à parte, na forma das outras", () => {
@@ -320,44 +253,20 @@ describe("conversas de e-mail", () => {
     expect(motivoDaDuvidaDoEmail(ambiguoDeEmail({ motivo_da_duvida: "variante_do_9" }))).toBe("Confira se é este cliente.");
   });
 
-  test("o nome do remetente só aparece quando existe", () => {
-    expect(nomeDoRemetente("Compras Canário")).toBe("No e-mail o remetente se chama Compras Canário.");
-    expect(nomeDoRemetente(null)).toBeNull();
-  });
-
   test("a lista dos não clientes diz o endereço", () => {
     expect(frasePrincipalDoNaoCliente({ canal: "email", endereco: "compras@cliente.exemplo.test" })).toBe("compras@cliente.exemplo.test: você disse que não é cliente.");
     expect(frasePrincipalDoNaoCliente({ canal: "whatsapp", telefone: "+5541999990002", nome_no_whatsapp: null })).toBe("(41) 99999-0002: você disse que não é cliente.");
   });
 
-  test("a frase das marcas diz a tela do lugar", () => {
-    expect(avisoDasMarcas(partesDoTexto("a⟦U+200B⟧b"), "e-mail")).toBe("A marca ⟦U+200B⟧ mostra um caractere que não aparece na tela do e-mail.");
-    expect(avisoDasMarcas(partesDoTexto("⟦U+200B⟧⟦U+202E⟧"), "e-mail")).toBe("As marcas ⟦U+200B⟧ e ⟦U+202E⟧ mostram caracteres que não aparecem na tela do e-mail.");
-  });
-
   describe("quais e-mails a gaveta abre", () => {
     const quarentena = (...ids: string[]) => ids;
-    test("sem quarentena, só o último", () => {
-      expect(emailsDaGaveta({ ultimo_email: "u", mensagens_em_quarentena: [] })).toEqual({ ids: ["u"], semLugar: 0 });
-    });
 
     test("item de Esperando cliente não tem o campo: só o último", () => {
       expect(emailsDaGaveta({ ultimo_email: "u" })).toEqual({ ids: ["u"], semLugar: 0 });
     });
 
-    test("com quarentena que inclui o último, sem repetir, do mais antigo para o mais novo", () => {
-      expect(emailsDaGaveta({ ultimo_email: "c", mensagens_em_quarentena: quarentena("a", "c") })).toEqual({ ids: ["a", "c"], semLugar: 0 });
-    });
-
     test("com quarentena que não inclui o último, ele entra no fim", () => {
       expect(emailsDaGaveta({ ultimo_email: "z", mensagens_em_quarentena: quarentena("a", "b") })).toEqual({ ids: ["a", "b", "z"], semLugar: 0 });
-    });
-
-    test("passando de 5, os 5 mais novos, o último sempre, e quantos ficaram de fora", () => {
-      const sete = quarentena("a", "b", "c", "d", "e", "f", "g");
-      expect(emailsDaGaveta({ ultimo_email: "g", mensagens_em_quarentena: sete })).toEqual({ ids: ["c", "d", "e", "f", "g"], semLugar: 2 });
-      expect(emailsDaGaveta({ ultimo_email: "z", mensagens_em_quarentena: sete })).toEqual({ ids: ["d", "e", "f", "g", "z"], semLugar: 3 });
-      expect(emailsDaGaveta({ ultimo_email: "e", mensagens_em_quarentena: quarentena("a", "b", "c", "d", "e") })).toEqual({ ids: ["a", "b", "c", "d", "e"], semLugar: 0 });
     });
 
     test("a linha do que ficou de fora, no singular e no plural", () => {

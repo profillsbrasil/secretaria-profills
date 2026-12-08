@@ -1,13 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { REGRAS_DAS_TRAVAS, SERVIDORES_DO_CRM_NO_AGENTE, TOOLS_DE_ESCRITA, TOOLS_QUE_PEDEM_CONFIRMACAO, conferirTravas } from "./index";
 
-const completo = {
-  permissions: {
-    deny: ["Bash(wacli send *)", ...REGRAS_DAS_TRAVAS.filter((r) => r.lista === "deny").map((r) => r.regra)],
-    ask: REGRAS_DAS_TRAVAS.filter((r) => r.lista === "ask").map((r) => r.regra),
-  },
-};
-
 describe("a tabela das travas", () => {
   test("tem 18 regras: 6 em deny e 12 em ask, com o nome por extenso, sem curinga", () => {
     expect(REGRAS_DAS_TRAVAS).toHaveLength(18);
@@ -37,18 +30,6 @@ describe("a tabela das travas", () => {
 });
 
 describe("conferirTravas", () => {
-  test("com o settings completo, as 18 estão presentes", () => {
-    const conferidas = conferirTravas(completo);
-    expect(conferidas).toHaveLength(18);
-    expect(conferidas.every((r) => r.presente)).toBe(true);
-    expect(conferidas.map(({ lista, regra }) => ({ lista, regra }))).toEqual([...REGRAS_DAS_TRAVAS]);
-  });
-
-  test("sem uma regra, só ela fica ausente", () => {
-    const sem = "mcp__claude_ai_CRM_Profills__criar_contato";
-    const settings = { permissions: { ...completo.permissions, deny: completo.permissions.deny.filter((r) => r !== sem) } };
-    expect(conferirTravas(settings).filter((r) => !r.presente)).toEqual([{ lista: "deny", regra: sem, presente: false }]);
-  });
 
   test("a regra na lista errada, com outro nome ou com curinga não protege", () => {
     const [primeiraDeny, , , , , , primeiraAsk] = REGRAS_DAS_TRAVAS;

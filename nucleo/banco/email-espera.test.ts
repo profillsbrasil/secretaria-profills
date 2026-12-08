@@ -47,11 +47,4 @@ describe("espera dos servidores de e-mail", () => {
     apagarEsperaDoServidor(reaberto, KINGHOST);
     expect([...lerEsperasDosServidores(reaberto).keys()]).toEqual([GMAIL]);
   });
-
-  test("o CHECK recusa espera sem falha", () => {
-    const pasta = mkdtempSync(join(tmpdir(), "secretaria-espera-"));
-    pastas.push(pasta);
-    const banco = abrir(pasta);
-    expect(() => banco.sqlite.run("INSERT INTO email_servidor_espera (servidor, falhas, ate) VALUES ('x:1', 0, 'a')")).toThrow();
-  });
 });

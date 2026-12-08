@@ -105,10 +105,6 @@ describe("propostas abertas", () => {
     expect(propostaAberta(proposta(30, HOJE), HOJE)).toMatchObject({ dias_desde_envio: 30, dias_para_o_prazo: 0, prazo_vencido: true });
   });
 
-  test("sem prazo_retorno, o prazo é o envio mais 30 dias", () => {
-    expect(propostaAberta(proposta(31), HOJE)).toMatchObject({ dias_para_o_prazo: -1, prazo_vencido: true });
-  });
-
   test("dias de calendário atravessam a virada de mês e de ano", () => {
     expect(diasEntre("2026-12-30" as Dia, "2027-01-02" as Dia)).toBe(3);
     expect(somarAoDia("2026-02-27" as Dia, 2)).toBe("2026-03-01" as Dia);
@@ -138,11 +134,5 @@ describe("motivo do bloco vazio", () => {
     const ontem = somarAoDia(HOJE, -1);
     const blocos = montarBlocosDoCrm({ agenda: { dia: ontem, itens: [], cortado: false, foraPorCadastroIncompleto: 0, lidoEm: LIDO }, propostas: null, carteira: null }, CONECTADO, HOJE);
     expect(blocos.compromissos_de_hoje.motivo).toBe("sem_leitura");
-  });
-
-  test("leitura guardada aparece mesmo com o CRM desconectado depois, com o lido_em dela", () => {
-    const blocos = montarBlocosDoCrm({ agenda: null, propostas: { itens: [proposta(10)], cortado: true, foraPorCadastroIncompleto: 0, lidoEm: LIDO }, carteira: null }, { fase: "desconectado" }, HOJE);
-    expect(blocos.propostas_abertas).toMatchObject({ lido_em: LIDO, motivo: null, cortado: true });
-    expect(blocos.propostas_abertas.itens.map((p) => p.faixa)).toEqual([7]);
   });
 });

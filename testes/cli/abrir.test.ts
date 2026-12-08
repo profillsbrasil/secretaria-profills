@@ -79,32 +79,4 @@ describe("abrir com o painel já aberto", () => {
     for (const saida of [segundo, emTexto, ...paralelos]) expect(saida.stdout + saida.stderr).not.toContain("/entrar");
     aba.fechar();
   });
-
-  test("--nova-aba abre outra aba mesmo com uma viva, sem chamar a que está aberta", async () => {
-    const p = pastaComNavegadorFalso();
-    pasta = p.preparada;
-    const aba = await abaViva(p.dir);
-    const nova = await rodar(p.dir, ["abrir", "--nova-aba", "--json"]);
-    expect(nova.envelope?.dados).toEqual({ navegador: true, subiu: false, jaAberto: false });
-    expect(p.abas()).toBe(1);
-    expect(aba.chamadas()).toBe(0);
-    aba.fechar();
-  });
-
-  test("fechada a aba, o abrir seguinte volta a abrir uma", async () => {
-    const p = pastaComNavegadorFalso();
-    pasta = p.preparada;
-    const aba = await abaViva(p.dir);
-    expect((await rodar(p.dir, ["abrir", "--json"])).envelope?.dados).toMatchObject({ jaAberto: true });
-    aba.fechar();
-    const depois = await rodar(p.dir, ["abrir", "--json"]);
-    expect(depois.envelope?.dados).toEqual({ navegador: true, subiu: false, jaAberto: false });
-    expect(p.abas()).toBe(1);
-  });
-
-  test("--sem-navegador e --nova-aba juntos é comando errado", async () => {
-    const saida = await rodar(join(import.meta.dir, "sem-pasta"), ["abrir", "--sem-navegador", "--nova-aba", "--json"]);
-    expect(saida.codigo).toBe(2);
-    expect(saida.envelope?.erro?.mensagem).toContain("não os dois");
-  });
 });

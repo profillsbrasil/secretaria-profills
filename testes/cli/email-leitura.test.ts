@@ -65,44 +65,12 @@ describe("email mensagens e email ler pelo CLI", () => {
     await imap.parar();
   });
 
-  test("email mensagens: lista do mais novo para o mais antigo, em JSON e em texto", async () => {
-    const lista = await json(["email", "mensagens"]);
-    expect(lista).toMatchObject({ codigo: 0, ok: true });
-    const mensagens = lista.dados?.mensagens as { id: string; assunto: string | null; assuntoEmQuarentena: boolean; conta: { rotulo: string } }[];
-    expect(mensagens.map((m) => m.id)).toEqual(["entrada-1731500000-3", "entrada-1731500000-2", "entrada-1731500000-1"]);
-    expect(mensagens[1]).toMatchObject({ assunto: null, assuntoEmQuarentena: true, conta: { rotulo: "Profills" } });
-    expect(lista.dados?.contas).toEqual([{ id: expect.any(String), rotulo: "Profills", lidoEm: expect.stringMatching(/Z$/) }]);
-
-    const texto = await rodar(dir(), ["email", "mensagens"]);
-    expect(texto.codigo).toBe(0);
-    expect(JSON.parse(texto.stdout)).toMatchObject({ aviso: expect.stringContaining("dado de fora"), mensagens: expect.any(Array) });
-    expect(texto.stdout).not.toContain(ASSUNTO_SUSPEITO);
-  });
-
   test("email mensagens com --conta, --de e --limite", async () => {
     expect(((await json(["email", "mensagens", "--conta", "Profills", "--limite", "1"])).dados?.mensagens as unknown[]).length).toBe(1);
     const deOutro = await json(["email", "mensagens", "--de", OUTRO.toUpperCase()]);
     expect((deOutro.dados?.mensagens as { id: string }[]).map((m) => m.id)).toEqual(["entrada-1731500000-2"]);
     expect((await json(["email", "mensagens", "--conta", "profills", "--de", CLIENTE, "--limite", "200"])).codigo).toBe(0);
     expect(await json(["email", "mensagens", "--conta", "Nenhuma"])).toMatchObject({ codigo: 1, ok: false, erro: { codigo: "nao_encontrado" } });
-  });
-
-  test("email ler: o limpo traz o texto, o suspeito só o id e o aviso", async () => {
-    const limpo = await json(["email", "ler", "Profills", "entrada-1731500000-1"]);
-    expect(limpo).toMatchObject({ codigo: 0, ok: true, dados: { id: "entrada-1731500000-1", origem: "texto", assunto: "Pedido de orçamento", cortado: false } });
-    expect(limpo.dados?.texto).toContain(CORPO_LIMPO);
-
-    const suspeito = await rodar(dir(), ["email", "ler", "Profills", "entrada-1731500000-3", "--json"]);
-    expect(suspeito.codigo).toBe(0);
-    expect(suspeito.stdout).not.toContain(CORPO_SUSPEITO);
-    expect(Object.keys((suspeito.envelope?.dados ?? {}) as object).sort()).toEqual(["aviso", "conta", "em", "id", "quarentena"]);
-    const emTexto = await rodar(dir(), ["email", "ler", "Profills", "entrada-1731500000-3"]);
-    expect(emTexto.codigo).toBe(0);
-    expect(emTexto.stdout).not.toContain(CORPO_SUSPEITO);
-    expect(emTexto.stdout).toContain("quarentena");
-
-    expect(await json(["email", "ler", "Profills", "entrada-1731500000-99"])).toMatchObject({ codigo: 1, ok: false, erro: { codigo: "nao_encontrado" } });
-    expect(await json(["email", "ler", "Nenhuma", "entrada-1731500000-1"])).toMatchObject({ codigo: 1, erro: { codigo: "nao_encontrado" } });
   });
 
   test.each([

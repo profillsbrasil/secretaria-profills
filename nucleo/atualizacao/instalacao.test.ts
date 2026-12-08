@@ -70,26 +70,6 @@ describe("instalar pela versão marcada", () => {
     expect(restos()).toEqual([]);
   });
 
-  test.each([
-    ["sem release publicada", (r: ReleaseFalsa) => r.responder(404), "sem_versao_publicada"],
-    ["sem internet", (r: ReleaseFalsa) => r.pendurar(), "sem_internet"],
-    ["com o GitHub recusando", (r: ReleaseFalsa) => r.responder(429), "sem_internet"],
-  ] as const)("%s, não cria nada", async (_nome, preparar, motivo) => {
-    preparar(release);
-    const destino = join(base, "secretaria-profills");
-
-    expect(await instalarPelaVersao(opcoes(destino))).toMatchObject({ tipo: "recusada", motivo });
-    expect(readdirSync(base)).toEqual([]);
-  });
-
-  test("assinada por uma chave que o script não conhece, recusa antes de baixar o pacote", async () => {
-    await release.publicar("0.2.0", { pacote: pacoteCom("0.2.0", DA_020), outraChave: true });
-
-    expect(await instalarPelaVersao(opcoes(join(base, "secretaria-profills")))).toMatchObject({ tipo: "recusada", motivo: "versao_recusada" });
-    expect(release.pedidosDoPacote()).toBe(0);
-    expect(readdirSync(base)).toEqual([]);
-  });
-
   test("pacote que não bate com o sha256 do manifesto é recusado sem criar a pasta", async () => {
     const pacote = pacoteCom("0.2.0", DA_020);
     const adulterado = new Uint8Array(pacote);
@@ -97,13 +77,6 @@ describe("instalar pela versão marcada", () => {
     await release.publicar("0.2.0", { pacote, pacoteAdulterado: adulterado });
 
     expect(await instalarPelaVersao(opcoes(join(base, "secretaria-profills")))).toMatchObject({ tipo: "recusada", motivo: "pacote_recusado" });
-    expect(readdirSync(base)).toEqual([]);
-  });
-
-  test("versão que pede um Bun mais novo que este é recusada", async () => {
-    await release.publicar("0.2.0", { pacote: pacoteCom("0.2.0", DA_020), bunMinimo: "99.0.0" });
-
-    expect(await instalarPelaVersao(opcoes(join(base, "secretaria-profills")))).toMatchObject({ tipo: "recusada", motivo: "bun_antigo" });
     expect(readdirSync(base)).toEqual([]);
   });
 

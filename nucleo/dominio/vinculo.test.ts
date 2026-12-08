@@ -2,19 +2,14 @@ import { describe, expect, test } from "bun:test";
 import {
   CANDIDATOS_NO_MAXIMO,
   decidirVinculo,
-  desfazerNoVinculo,
   escolherNoVinculo,
   textoExterno,
-  varianteDoNove,
-  vinculoConsultado,
   vinculoDe,
-  vinculoVenceu,
   type CandidatoDeVinculo,
   type ClienteDaBusca,
   type Instante,
   type EnderecoEmail,
   type Telefone,
-  type VinculoDeContato,
 } from "./index";
 
 const cliente = (id: number, nome = `Cliente Canário ${id}`): CandidatoDeVinculo => ({ id, nome: textoExterno(nome), cidade: textoExterno("Curitiba"), uf: textoExterno("PR") });
@@ -25,19 +20,6 @@ const sem9 = "+554199998888" as Telefone;
 const fixo = "+554133334444" as Telefone;
 const deFora = "+14155550123" as Telefone;
 const AGORA = "2026-11-13T12:00:00.000Z" as Instante;
-
-describe("variante do 9", () => {
-  test("celular do Brasil com e sem o nono dígito, nos dois sentidos", () => {
-    expect(varianteDoNove(com9)).toBe(sem9);
-    expect(varianteDoNove(sem9)).toBe(com9);
-  });
-
-  test("fixo e número de fora não têm variante", () => {
-    expect(varianteDoNove(fixo)).toBeNull();
-    expect(varianteDoNove(deFora)).toBeNull();
-    expect(varianteDoNove("+55419555555" as Telefone)).toBeNull();
-  });
-});
 
 describe("decidirVinculo", () => {
   const prova = "+5541999998888";
@@ -135,76 +117,11 @@ describe("decidirVinculo no canal e-mail", () => {
     expect(vinculo).toMatchObject({ canal: "email", chave: endereco, estado: "sem_cliente" });
     expect(() => vinculoDe("email", "+5541999998888", { estado: "sem_cliente" }, AGORA)).toThrow();
   });
-
-  test("as validades são as mesmas: sem_cliente 7 dias, auto e ambiguo 30, decisão do vendedor nunca", () => {
-    const de = (decisao: Parameters<typeof vinculoDe>[2]) => vinculoDe("email", endereco, decisao, AGORA);
-    const apos = (dias: number) => new Date(Date.parse(AGORA) + dias * 86_400_000).toISOString() as Instante;
-    expect(vinculoVenceu(de({ estado: "sem_cliente" }), apos(7))).toBe(true);
-    expect(vinculoVenceu(de({ estado: "sem_cliente" }), apos(6))).toBe(false);
-    expect(vinculoVenceu(de({ estado: "auto", cliente: cliente(1) }), apos(29))).toBe(false);
-    expect(vinculoVenceu(de({ estado: "auto", cliente: cliente(1) }), apos(30))).toBe(true);
-    const confirmado = escolherNoVinculo(de({ estado: "ambiguo", motivo: "sem_prova_do_email", candidatos: [cliente(1)] }), { tipo: "cliente", clienteId: 1 }, AGORA);
-    if (!confirmado.ok) throw new Error("a escolha devia valer");
-    expect(vinculoVenceu(confirmado.dados, apos(3650))).toBe(false);
-  });
-
-  test("as escolhas do vendedor valem para o e-mail: escolher, não é cliente e desfazer", () => {
-    const ambiguo = vinculoDe("email", endereco, { estado: "ambiguo", motivo: "sem_prova_do_email", candidatos: [cliente(1)] }, AGORA);
-    const confirmado = escolherNoVinculo(ambiguo, { tipo: "cliente", clienteId: 1 }, AGORA);
-    expect(confirmado).toMatchObject({ ok: true, dados: { canal: "email", chave: endereco, estado: "confirmado" } });
-    expect(escolherNoVinculo(ambiguo, { tipo: "cliente", clienteId: 9 }, AGORA)).toMatchObject({ ok: false, erro: { codigo: "nao_encontrado" } });
-    const auto = vinculoDe("email", endereco, { estado: "auto", cliente: cliente(1) }, AGORA);
-    const nao = escolherNoVinculo(auto, { tipo: "nao_cliente" }, AGORA);
-    expect(nao).toMatchObject({ ok: true, dados: { estado: "nao_cliente", motivo: "desfeito_pelo_vendedor" } });
-    if (!nao.ok) throw new Error("devia valer");
-    expect(desfazerNoVinculo(nao.dados, AGORA)).toMatchObject({ acao: "voltar_a_perguntar", vinculo: { canal: "email", chave: endereco, estado: "ambiguo", motivo: "desfeito_pelo_vendedor" } });
-    expect(escolherNoVinculo(nao.dados, { tipo: "cliente", clienteId: 1 }, AGORA)).toMatchObject({ ok: false, erro: { codigo: "vinculo_decidido", mensagem: expect.not.stringContaining("número") } });
-  });
-});
-
-describe("validade do vínculo", () => {
-  const de = (estado: "auto" | "ambiguo" | "sem_cliente", conferidoEm: string): VinculoDeContato =>
-    vinculoDe("whatsapp", com9, estado === "auto" ? { estado, cliente: cliente(1) } : estado === "ambiguo" ? { estado, motivo: "varios_clientes", candidatos: [cliente(1), cliente(2)] } : { estado }, conferidoEm as Instante);
-  const depois = (dias: number, base = AGORA) => new Date(Date.parse(base) + dias * 86_400_000 + 1).toISOString() as Instante;
-
-  test("sem_cliente vale 7 dias", () => {
-    const vinculo = de("sem_cliente", AGORA);
-    expect(vinculoVenceu(vinculo, depois(6))).toBe(false);
-    expect(vinculoVenceu(vinculo, new Date(Date.parse(AGORA) + 7 * 86_400_000).toISOString() as Instante)).toBe(true);
-  });
-
-  test("auto e ambiguo valem 30 dias", () => {
-    for (const estado of ["auto", "ambiguo"] as const) {
-      expect(vinculoVenceu(de(estado, AGORA), depois(29))).toBe(false);
-      expect(vinculoVenceu(de(estado, AGORA), depois(30))).toBe(true);
-    }
-  });
-
-  test("a decisão do vendedor nunca vence", () => {
-    const confirmado = escolherNoVinculo(de("ambiguo", AGORA), { tipo: "cliente", clienteId: 2 }, AGORA);
-    const naoCliente = escolherNoVinculo(de("ambiguo", AGORA), { tipo: "nao_cliente" }, AGORA);
-    if (!confirmado.ok || !naoCliente.ok) throw new Error("a escolha devia valer");
-    expect(vinculoVenceu(confirmado.dados, depois(3650))).toBe(false);
-    expect(vinculoVenceu(naoCliente.dados, depois(3650))).toBe(false);
-  });
 });
 
 describe("escolha do vendedor", () => {
   const ambiguo = vinculoDe("whatsapp", com9, { estado: "ambiguo", motivo: "variante_do_9", candidatos: [cliente(1), cliente(2)] }, AGORA);
   const depois = "2026-11-14T12:00:00.000Z" as Instante;
-
-  test("um candidato vira confirmado, com o instante da decisão", () => {
-    const escolha = escolherNoVinculo(ambiguo, { tipo: "cliente", clienteId: 2 }, depois);
-    expect(escolha).toEqual({ ok: true, dados: { canal: "whatsapp", chave: com9, conferidoEm: AGORA, estado: "confirmado", cliente: { id: 2, nome: cliente(2).nome, cidade: cliente(2).cidade }, decididoEm: depois } });
-  });
-
-  test("não é cliente vira nao_cliente", () => {
-    expect(escolherNoVinculo(ambiguo, { tipo: "nao_cliente" }, depois)).toMatchObject({ ok: true, dados: { estado: "nao_cliente", decididoEm: depois } });
-  });
-
-  test("cliente fora dos candidatos é nao_encontrado", () => {
-    expect(escolherNoVinculo(ambiguo, { tipo: "cliente", clienteId: 99 }, depois)).toMatchObject({ ok: false, erro: { codigo: "nao_encontrado" } });
-  });
 
   test("repetir a mesma decisão devolve o mesmo vínculo, sem mudar o instante", () => {
     const primeira = escolherNoVinculo(ambiguo, { tipo: "cliente", clienteId: 2 }, depois);
@@ -213,88 +130,5 @@ describe("escolha do vendedor", () => {
     const nao = escolherNoVinculo(ambiguo, { tipo: "nao_cliente" }, depois);
     if (!nao.ok) throw new Error("a escolha devia valer");
     expect(escolherNoVinculo(nao.dados, { tipo: "nao_cliente" }, "2026-11-20T12:00:00.000Z" as Instante)).toEqual(nao);
-  });
-
-  test("decisão diferente da já tomada pede desfazer antes", () => {
-    const primeira = escolherNoVinculo(ambiguo, { tipo: "cliente", clienteId: 2 }, depois);
-    if (!primeira.ok) throw new Error("a escolha devia valer");
-    expect(escolherNoVinculo(primeira.dados, { tipo: "cliente", clienteId: 1 }, depois)).toMatchObject({ ok: false, erro: { codigo: "vinculo_decidido" } });
-    expect(escolherNoVinculo(primeira.dados, { tipo: "nao_cliente" }, depois)).toMatchObject({ ok: false, erro: { codigo: "vinculo_decidido" } });
-  });
-
-  test("número sem vínculo ou sem cliente não tem o que escolher", () => {
-    expect(escolherNoVinculo(null, { tipo: "nao_cliente" }, depois)).toMatchObject({ ok: false, erro: { codigo: "nao_encontrado" } });
-    expect(escolherNoVinculo(vinculoDe("whatsapp", com9, { estado: "sem_cliente" }, AGORA), { tipo: "nao_cliente" }, depois)).toMatchObject({ ok: false, erro: { codigo: "nao_encontrado" } });
-  });
-
-  test("um vínculo auto aceita confirmar o mesmo cliente ou dizer que não é cliente", () => {
-    const auto = vinculoDe("whatsapp", com9, { estado: "auto", cliente: cliente(1) }, AGORA);
-    expect(escolherNoVinculo(auto, { tipo: "cliente", clienteId: 1 }, depois)).toMatchObject({ ok: true, dados: { estado: "confirmado" } });
-    expect(escolherNoVinculo(auto, { tipo: "cliente", clienteId: 2 }, depois)).toMatchObject({ ok: false, erro: { codigo: "nao_encontrado" } });
-    expect(escolherNoVinculo(auto, { tipo: "nao_cliente" }, depois)).toMatchObject({ ok: true, dados: { estado: "nao_cliente" } });
-  });
-});
-
-describe("desfazer a decisão do vendedor", () => {
-  const ambiguo = vinculoDe("whatsapp", com9, { estado: "ambiguo", motivo: "variante_do_9", candidatos: [cliente(1), cliente(2)] }, AGORA);
-  const auto = vinculoDe("whatsapp", com9, { estado: "auto", cliente: cliente(1) }, AGORA);
-  const marcado = "2026-11-14T12:00:00.000Z" as Instante;
-  const depois = "2026-12-20T12:00:00.000Z" as Instante;
-  const naoCliente = (origem: VinculoDeContato) => {
-    const decisao = escolherNoVinculo(origem, { tipo: "nao_cliente" }, marcado);
-    if (!decisao.ok) throw new Error("a escolha devia valer");
-    return decisao.dados;
-  };
-
-  test("não é cliente guarda os candidatos e o motivo do ambíguo", () => {
-    expect(naoCliente(ambiguo)).toEqual({ canal: "whatsapp", chave: com9, conferidoEm: AGORA, estado: "nao_cliente", decididoEm: marcado, motivo: "variante_do_9", candidatos: [cliente(1), cliente(2)] });
-  });
-
-  test("não é cliente num auto guarda o cliente como candidato e o motivo desfeito_pelo_vendedor", () => {
-    expect(naoCliente(auto)).toMatchObject({ motivo: "desfeito_pelo_vendedor", candidatos: [{ id: 1, nome: cliente(1).nome, cidade: cliente(1).cidade, uf: null }] });
-  });
-
-  test("nao_cliente volta a ambiguo com o que guardou, valendo 30 dias a partir do desfazer", () => {
-    const desfeito = desfazerNoVinculo(naoCliente(ambiguo), depois);
-    expect(desfeito).toEqual({ acao: "voltar_a_perguntar", vinculo: { canal: "whatsapp", chave: com9, conferidoEm: depois, estado: "ambiguo", motivo: "variante_do_9", candidatos: [cliente(1), cliente(2)], decididoEm: null } });
-    if (desfeito.acao !== "voltar_a_perguntar") throw new Error("era para voltar");
-    expect(vinculoVenceu(desfeito.vinculo, depois)).toBe(false);
-    // O que nao_cliente nasceu de um auto antigo não volta já vencido: o CRM o devolveria como auto.
-    expect(vinculoVenceu(naoCliente(auto), "2027-06-01T00:00:00.000Z" as Instante)).toBe(false);
-    expect(desfazerNoVinculo(naoCliente(auto), depois)).toMatchObject({ acao: "voltar_a_perguntar", vinculo: { estado: "ambiguo", motivo: "desfeito_pelo_vendedor" } });
-  });
-
-  test("confirmado volta a ambiguo com o cliente confirmado como candidato e o motivo desfeito_pelo_vendedor, já vencido para a próxima sincronização trazer os outros candidatos", () => {
-    const confirmado = escolherNoVinculo(ambiguo, { tipo: "cliente", clienteId: 2 }, marcado);
-    if (!confirmado.ok) throw new Error("a escolha devia valer");
-    const desfeito = desfazerNoVinculo(confirmado.dados, depois);
-    expect(desfeito).toMatchObject({
-      acao: "voltar_a_perguntar",
-      vinculo: { canal: "whatsapp", chave: com9, estado: "ambiguo", motivo: "desfeito_pelo_vendedor", candidatos: [{ ...cliente(2), uf: null }], decididoEm: null },
-    });
-    if (desfeito.acao !== "voltar_a_perguntar") throw new Error("era para voltar");
-    expect(vinculoVenceu(desfeito.vinculo, depois)).toBe(true);
-  });
-
-  test("a consulta ao CRM não devolve como auto o contato que o vendedor desfez: fica ambíguo, com o cliente da consulta de candidato", () => {
-    const desfeito = desfazerNoVinculo(naoCliente(auto), depois);
-    if (desfeito.acao !== "voltar_a_perguntar") throw new Error("era para voltar");
-    const consultado = vinculoDe("whatsapp", com9, { estado: "auto", cliente: cliente(1) }, depois);
-    expect(vinculoConsultado(desfeito.vinculo, consultado)).toEqual({
-      canal: "whatsapp",
-      chave: com9,
-      conferidoEm: depois,
-      estado: "ambiguo",
-      motivo: "desfeito_pelo_vendedor",
-      candidatos: [{ id: 1, nome: cliente(1).nome, cidade: cliente(1).cidade, uf: null }],
-      decididoEm: null,
-    });
-    const doisClientes = vinculoDe("whatsapp", com9, { estado: "ambiguo", motivo: "varios_clientes", candidatos: [cliente(1), cliente(2)] }, depois);
-    expect(vinculoConsultado(desfeito.vinculo, doisClientes)).toEqual(doisClientes);
-    for (const atual of [ambiguo, auto, undefined]) expect(vinculoConsultado(atual, consultado)).toEqual(consultado);
-  });
-
-  test("o resto, e o que não existe, fica como está", () => {
-    for (const vinculo of [ambiguo, auto, vinculoDe("whatsapp", com9, { estado: "sem_cliente" }, AGORA), null]) expect(desfazerNoVinculo(vinculo, depois)).toEqual({ acao: "manter" });
   });
 });

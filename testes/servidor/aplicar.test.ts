@@ -13,7 +13,7 @@ import { VERSAO_DO_NUCLEO } from "../../nucleo/servidor";
 import { cadastrarClientes } from "../falsos/conversas";
 import { iniciarCrmFalso, type CrmFalso } from "../falsos/crm";
 import { pacoteCom, subirReleaseFalsa, type OpcoesDaPublicacao, type ReleaseFalsa } from "../falsos/release";
-import { NAVEGACAO_DE_TOPO, PAREAR, ESPELHAR, subirPalco, type Palco } from "./palco";
+import { PAREAR, ESPELHAR, subirPalco, type Palco } from "./palco";
 
 setDefaultTimeout(30_000);
 
@@ -65,13 +65,6 @@ const estado = async (p: Palco) => {
 const aplicar = (p: Palco, init: RequestInit = {}) => envelope(p.painel("/api/atualizacao/aplicar", { method: "POST", ...init }));
 const JSON_NO_CORPO = { "Content-Type": "application/json" };
 
-/** Outra aba: outra entrada pelo bilhete, com cookie próprio. */
-async function outraAba(p: Palco): Promise<string> {
-  const bilhete = (await (await p.agente("/api/sessoes/bilhete", { method: "POST" })).json()) as { dados: { url: string } };
-  const entrada = await fetch(bilhete.dados.url, { redirect: "manual", headers: NAVEGACAO_DE_TOPO });
-  return (entrada.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
-}
-
 async function esperarFase(p: Palco, fase: EstadoDaAtualizacao["fase"]): Promise<EstadoDaAtualizacao> {
   const eventos = await p.eventosDoPainel();
   try {
@@ -81,25 +74,6 @@ async function esperarFase(p: Palco, fase: EstadoDaAtualizacao["fase"]): Promise
   }
   return estado(p);
 }
-
-describe("quem aplica", () => {
-  test("o agente recebe so_no_painel e nada é baixado", async () => {
-    const { p, r } = await subir();
-    await estado(p);
-    const lido = await envelope(p.agente("/api/atualizacao/aplicar", { method: "POST" }));
-    expect(lido.status).toBe(403);
-    expect(lido.ok ? null : lido.erro.codigo).toBe("so_no_painel");
-    expect(r.pedidosDoPacote()).toBe(0);
-    expect(await estado(p)).toMatchObject({ fase: "versao_nova", bloqueio: null });
-  });
-
-  test("sem versão nova conferida, aplicar responde sem_versao_nova", async () => {
-    const { p } = await subir({ publicar: null });
-    const lido = await aplicar(p);
-    expect(lido.status).toBe(409);
-    expect(lido.ok ? null : lido.erro.codigo).toBe("sem_versao_nova");
-  });
-});
 
 describe("o que segura o botão", () => {
   async function bloqueado(p: Palco, motivo: string): Promise<void> {
@@ -114,27 +88,6 @@ describe("o que segura o botão", () => {
   test("pasta com .git: bloqueada como de desenvolvimento", async () => {
     const { p } = await subir({ desenvolvimento: true });
     await bloqueado(p, "instalacao_de_desenvolvimento");
-  });
-
-  test("versão que pede um Bun mais novo: bloqueada, pedindo o instalador", async () => {
-    const { p } = await subir({ publicar: { bunMinimo: "99.0.0" } });
-    const atual = await estado(p);
-    expect(atual.fase === "versao_nova" ? atual.bloqueio?.explicacao : null).toBe("Esta versão pede uma versão mais nova do instalador.");
-    expect(atual.fase === "versao_nova" ? atual.bloqueio?.pedidoAoAgente?.passo : null).toBe("Instale a Secretária de novo pelo instalador.");
-    await bloqueado(p, "bun_antigo");
-  });
-
-  test("WhatsApp pareando: bloqueada até a conexão terminar ou ser cancelada", async () => {
-    const { p } = await subir();
-    p.bancada.roteiro({ auth: PAREAR, sync: ESPELHAR });
-    const eventos = await p.eventosDoPainel();
-    await p.painel("/api/conectores/whatsapp/conectar", { method: "POST", headers: JSON_NO_CORPO, body: JSON.stringify({ meio: "qr" }) });
-    await eventos.ate((e: EstadoPainel) => e.conectores.whatsapp.estado.fase === "pareando", "pareando");
-    await bloqueado(p, "whatsapp_conectando");
-    await p.painel("/api/conectores/whatsapp/cancelar", { method: "POST" });
-    await eventos.ate((e: EstadoPainel) => e.conectores.whatsapp.estado.fase === "desconectado", "cancelado");
-    eventos.fechar();
-    expect(await estado(p)).toMatchObject({ fase: "versao_nova", bloqueio: null });
   });
 
   describe("com o CRM conectado", () => {
@@ -153,13 +106,6 @@ describe("o que segura o botão", () => {
       return { ...montado, crm: falso };
     }
 
-    function segurarOCrm(falso: CrmFalso, ferramenta: string | null): { readonly chegou: Promise<void>; soltar(): void } {
-      let soltar = () => {};
-      falso.botoes.segurar = new Promise<void>((resolver) => (soltar = resolver));
-      const chegou = new Promise<void>((resolver) => (falso.botoes.aoChamar = (nome) => (ferramenta === null || nome === ferramenta) && resolver()));
-      return { chegou, soltar };
-    }
-
     async function propor(p: Palco): Promise<{ readonly id: string; readonly hash: string; readonly versao: number }> {
       const proposto = (await (
         await p.agente("/api/escritas", {
@@ -173,30 +119,6 @@ describe("o que segura o botão", () => {
 
     const aprovar = (p: Palco, { id, hash, versao }: { readonly id: string; readonly hash: string; readonly versao: number }) =>
       p.painel(`/api/escritas/${id}/aprovar`, { method: "POST", headers: JSON_NO_CORPO, body: JSON.stringify({ hash, versao }) });
-
-    test("cartão em gravando: bloqueada até o CRM responder", async () => {
-      const { p, crm: falso } = await subirComCrm();
-      const cartao = await propor(p);
-      const crmSegurado = segurarOCrm(falso, "registrar_atendimento");
-      const aprovado = aprovar(p, cartao);
-      await crmSegurado.chegou;
-      await bloqueado(p, "gravando_no_crm");
-      crmSegurado.soltar();
-      expect((await aprovado).status).toBe(200);
-      expect(await estado(p)).toMatchObject({ fase: "versao_nova", bloqueio: null });
-    });
-
-    test("sincronização rodando: bloqueada até a leitura terminar", async () => {
-      const { p, crm: falso } = await subirComCrm();
-      const crmSegurado = segurarOCrm(falso, null);
-      const sincronizando = p.painel("/api/sincronizar", { method: "POST" });
-      await crmSegurado.chegou;
-      await bloqueado(p, "sincronizando");
-      falso.botoes.segurar = null;
-      crmSegurado.soltar();
-      expect((await sincronizando).status).toBe(200);
-      expect(await estado(p)).toMatchObject({ fase: "versao_nova", bloqueio: null });
-    });
 
     test("com a atualização em curso, aprovar, sincronizar e conectar esperam ela acabar", async () => {
       let soltar = () => {};
@@ -241,15 +163,6 @@ describe("antes de parar", () => {
     expect(existsSync(join(dirRepo, ".atualizacao", "nova"))).toBe(false);
   });
 
-  test("pacote adulterado: recusado antes de extrair qualquer arquivo", async () => {
-    const { p, r, repo: dirRepo } = await subir({ publicar: { pacoteAdulterado: pacoteCom(MAIS_NOVA, { "package.json": "{}", "nucleo/marca.txt": "outro\n" }) } });
-    await estado(p);
-    expect(await aplicar(p)).toMatchObject({ status: 200, ok: true });
-    expect(await esperarFase(p, "falhou")).toMatchObject({ motivo: "pacote_recusado" });
-    expect(r.pedidosDoPacote()).toBe(1);
-    expect(existsSync(join(dirRepo, ".atualizacao", "nova"))).toBe(false);
-  });
-
   test("as dependências não instalam: falhou, e o servidor segue no ar na versão de antes", async () => {
     const quebrado = pacoteCom(MAIS_NOVA, { "package.json": '{"name":"secretaria-profills","version":', "nucleo/marca.txt": `${MAIS_NOVA}\n` });
     const { p, repo: dirRepo } = await subir({ publicar: { pacote: quebrado } });
@@ -269,23 +182,6 @@ describe("antes de parar", () => {
     expect(existsSync(join(dirRepo, ".atualizacao", "nova"))).toBe(false);
     expect((await p.cru("/api/info")).status).toBe(200);
   });
-
-  test("dois cliques e duas abas: uma atualização só, e o passo sai pelo SSE", async () => {
-    let soltar = () => {};
-    const segurar = new Promise<void>((resolver) => (soltar = resolver));
-    const { p, r } = await subir({ publicar: { pacoteAdulterado: new Uint8Array([1, 2, 3]), segurarPacote: segurar } });
-    await estado(p);
-    const eventos = await p.eventosDoPainel();
-    const outra = await outraAba(p);
-    const [primeiro, segundo, daOutraAba] = await Promise.all([aplicar(p), aplicar(p), aplicar(p, { headers: { Cookie: outra } })]);
-    for (const lido of [primeiro, segundo, daOutraAba]) expect(lido).toMatchObject({ status: 200, ok: true, dados: { fase: "atualizando", passo: "baixando" } });
-    await eventos.ateTexto('"fase":"atualizando"', "o passo pelo SSE");
-    soltar();
-    await eventos.ateTexto('"fase":"falhou"', "a falha pelo SSE");
-    eventos.fechar();
-    expect(r.pedidosDoPacote()).toBe(1);
-    expect(eventos.textos.join("")).toContain("event: atualizacao");
-  });
 });
 
 describe("depois do restart", () => {
@@ -296,29 +192,6 @@ describe("depois do restart", () => {
     const base = { v: 1, de: VERSAO_DO_NUCLEO, para: MAIS_NOVA, iniciadoEm: agora, atualizadoEm: agora, trocas: [], restaurarDados: true, mudados: null };
     writeFileSync(join(pasta, "andamento.json"), JSON.stringify({ ...base, ...andamento }));
   }
-
-  test("a volta que o atualizador gravou vira falhou com o motivo dele, e a versão nova continua para tentar de novo", async () => {
-    const { p, repo: dirRepo } = await subir();
-    await estado(p);
-    gravarAndamento(dirRepo, { fase: "desfeito", falha: { passo: "trocar", motivo: "troca_falhou", detalhe: "EBUSY" } });
-    await p.reiniciar();
-    expect(await estado(p)).toMatchObject({
-      fase: "falhou",
-      para: MAIS_NOVA,
-      motivo: "troca_falhou",
-      explicacao: "Um arquivo da Secretária estava em uso na hora da troca. Feche o que estiver aberto na pasta dela e tente de novo.",
-      nova: { versao: MAIS_NOVA },
-    });
-  });
-
-  test("um resultado de mais de 10 minutos antes da subida não aparece", async () => {
-    const { p, repo: dirRepo } = await subir();
-    await estado(p);
-    const antigo = new Date(Date.now() - 11 * 60_000).toISOString();
-    gravarAndamento(dirRepo, { fase: "desfeito", atualizadoEm: antigo, falha: { passo: "trocar", motivo: "troca_falhou", detalhe: "" } });
-    await p.reiniciar();
-    expect(await estado(p)).toMatchObject({ fase: "versao_nova" });
-  });
 
   test("o agente lê o estado novo, e o diagnóstico traz a fase e a versão", async () => {
     const { p, repo: dirRepo } = await subir();

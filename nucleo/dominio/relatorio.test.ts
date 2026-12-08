@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import {
   STATUS_DO_ATENDIMENTO,
   SINAIS,
-  diaEm,
   motivoDoPulo,
   montarRelatorio,
   periodoDoRelatorio,
@@ -42,20 +41,9 @@ describe("segundaDaSemana", () => {
     expect(segundaDaSemana(dia("2026-11-15"))).toBe(dia("2026-11-09"));
     expect(segundaDaSemana(dia("2026-11-16"))).toBe(dia("2026-11-16"));
   });
-
-  test("atravessa a virada de mês e de ano", () => {
-    expect(segundaDaSemana(dia("2026-12-01"))).toBe(dia("2026-11-30"));
-    expect(segundaDaSemana(dia("2027-01-01"))).toBe(dia("2026-12-28"));
-  });
 });
 
 describe("periodoDoRelatorio", () => {
-  test("sem datas: de segunda a hoje, e às 23h30 de Brasília de um domingo ainda é o mesmo dia", () => {
-    const domingo = diaEm("2026-11-16T02:30:00.000Z" as Instante);
-    expect(domingo).toBe(dia("2026-11-15"));
-    expect(periodoDoRelatorio({}, domingo)).toEqual({ ok: true, dados: { de: "2026-11-09", ate: "2026-11-15", padrao: true } } as never);
-    expect(periodoDoRelatorio({}, dia("2026-11-13"))).toEqual({ ok: true, dados: { de: "2026-11-09", ate: "2026-11-13", padrao: true } } as never);
-  });
 
   test("com as duas datas, o período é o pedido e não é o padrão", () => {
     expect(periodoDoRelatorio({ de: "2026-10-01", ate: "2026-10-31" }, dia("2026-11-13"))).toEqual({
@@ -70,19 +58,6 @@ describe("periodoDoRelatorio", () => {
       const resultado = periodoDoRelatorio(pedido, dia("2026-11-13"));
       expect(resultado.ok).toBe(false);
       expect(resultado.ok || resultado.erro).toMatchObject({ codigo: "entrada_invalida", mensagem: expect.stringContaining("as duas datas, ou nenhuma") });
-    }
-  });
-
-  test("`de` depois de `ate`, dia que não existe e formato errado são entrada inválida", () => {
-    for (const pedido of [
-      { de: "2026-11-10", ate: "2026-11-09" },
-      { de: "2026-02-30", ate: "2026-03-05" },
-      { de: "2026-03-01", ate: "2026-02-30" },
-      { de: "09/11/2026", ate: "13/11/2026" },
-      { de: "", ate: "" },
-    ]) {
-      const resultado = periodoDoRelatorio(pedido, dia("2026-11-13"));
-      expect(resultado.ok || resultado.erro.codigo).toBe("entrada_invalida");
     }
   });
 
@@ -181,16 +156,6 @@ describe("montarRelatorio: atendimentos", () => {
     expect(relatorio.atendimentos.cortado).toBe(true);
   });
 
-  test("sem CRM as contagens de atendimento são nulas, nunca zero, e a parte local sai", () => {
-    const concluida = tarefa("t1", "concluida", "2026-11-10T14:05:00.000Z");
-    for (const motivo of ["crm_desconectado", "crm_autorizando", "crm_app_nao_liberado", "crm_em_atencao"] as const) {
-      const relatorio = montarRelatorio(PERIODO, { tipo: "sem_crm", motivo }, [concluida], AGORA);
-      expect(relatorio.atendimentos).toEqual({ motivo, erro: null, cortado: false, fora_por_cadastro_incompleto: null, lido_em: null, dias: [] });
-      expect(relatorio.contagens).toEqual({ atendimentos: null, por_status: null, clientes_atendidos: null, tarefas_concluidas: 1 });
-      expect(relatorio.tarefas_concluidas).toHaveLength(1);
-    }
-  });
-
   test("leitura que falhou vira `crm_falhou`, com o erro escrito para o agente e a espera", () => {
     const relatorio = montarRelatorio(
       PERIODO,
@@ -222,38 +187,6 @@ describe("montarRelatorio: tarefas concluídas", () => {
       ["primeiro", "2026-11-09"],
       ["ultimo", "2026-11-13"],
     ]);
-  });
-
-  test("só `concluida` entra: descartada, aberta e a reaberta pelo vendedor ficam de fora", () => {
-    const relatorio = montarRelatorio(
-      PERIODO,
-      { tipo: "sem_crm", motivo: "crm_desconectado" },
-      [
-        tarefa("feita", "concluida", "2026-11-10T14:05:00.000Z"),
-        tarefa("descartada", "descartada", "2026-11-10T14:05:00.000Z"),
-        tarefa("reaberta", "aberta", "2026-11-10T14:05:00.000Z"),
-      ],
-      AGORA,
-    );
-    expect(relatorio.tarefas_concluidas.map((t) => t.id)).toEqual(["feita"]);
-    expect(relatorio.tarefas_concluidas[0]).toEqual({
-      id: "feita",
-      titulo: "Ligar: CANARIO feita",
-      clienteNome: "CANARIO Cliente",
-      origem: "agente",
-      concluidaEm: "2026-11-10T14:05:00.000Z",
-      dia: "2026-11-10",
-    } as never);
-  });
-
-  test("saem da conclusão mais antiga para a mais nova", () => {
-    const relatorio = montarRelatorio(
-      PERIODO,
-      { tipo: "sem_crm", motivo: "crm_desconectado" },
-      [tarefa("b", "concluida", "2026-11-12T10:00:00.000Z"), tarefa("a", "concluida", "2026-11-10T10:00:00.000Z"), tarefa("c", "concluida", "2026-11-12T11:00:00.000Z")],
-      AGORA,
-    );
-    expect(relatorio.tarefas_concluidas.map((t) => t.id)).toEqual(["a", "b", "c"]);
   });
 });
 

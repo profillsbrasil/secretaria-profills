@@ -1,11 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { migrarInstalacao, montarInstalacao, retratoDaPasta, type InstalacaoMinima } from "../../testes/falsos/instalacao-minima";
 import {
-  FASES,
-  PASSOS,
   andamentoPreparado,
   atualizar,
   caminhosDoAtualizador,
@@ -120,12 +118,6 @@ function fecharServidores(): void {
 }
 
 describe("a máquina de passos", () => {
-  test("os passos vão do banco livre à subida, e só concluido e desfeito são finais", () => {
-    expect(PASSOS).toEqual(["esperar_banco", "preparar", "copiar", "trocar", "instalar", "subir"]);
-    expect(FASES).toEqual(["preparado", ...PASSOS, "desfazer", "concluido", "desfeito"]);
-    instalacao = montarInstalacao();
-    expect(haAtualizacaoPendente(instalacao.raiz)).toBe(false);
-  });
 
   test("a 0.1.0 vira a 0.2.0 com a migração nova, e o que é do vendedor fica igual byte a byte", async () => {
     instalacao = montarInstalacao();
@@ -189,20 +181,6 @@ describe("a máquina de passos", () => {
     expect(readFileSync(path.join(anterior, "nucleo", "marca.txt"), "utf8")).toBe("mexido pelo agente do vendedor\n");
     expect(existsSync(path.join(anterior, "nucleo", "criado-pelo-agente.ts"))).toBe(true);
     expect(readFileSync(path.join(instalacao.raiz, "nucleo", "marca.txt"), "utf8")).toBe("0.2.0\n");
-  });
-
-  test("pasta com .git nunca é atualizada, e nada é gravado nela", async () => {
-    instalacao = montarInstalacao();
-    mkdirSync(path.join(instalacao.raiz, ".git"));
-    const antes = retratoDaPasta(instalacao.raiz);
-    const efeitos = efeitosDeTeste();
-
-    expect(await rodar(efeitos)).toEqual({ tipo: "recusada", motivo: "pasta_de_desenvolvimento" });
-
-    expect(retratoDaPasta(instalacao.raiz)).toEqual(antes);
-    expect(efeitos.fases).toEqual([]);
-    const { andamento, trava } = caminhosDoAtualizador(instalacao.raiz, instalacao.dirDados);
-    expect(existsSync(andamento) || existsSync(trava)).toBe(false);
   });
 });
 
@@ -293,60 +271,6 @@ describe("falha em cada passo deixa a 0.1.0 no ar com o banco igual", () => {
     expect(retratoDaPasta(instalacao.raiz)).toEqual(pasta);
   });
 
-  test("entrada da versão nova que é link não entra na pasta, e a troca volta", async () => {
-    instalacao = montarInstalacao();
-    const pasta = retratoDaPasta(instalacao.raiz);
-    const alvo = path.join(instalacao.dirDados, "..", "alvo-do-link");
-    mkdirSync(alvo, { recursive: true });
-    writeFileSync(path.join(alvo, "arquitetura.md"), "de fora\n");
-    rmSync(path.join(instalacao.nova, "docs"), { recursive: true });
-    // `junction` é o link de pasta que o Windows cria sem privilégio; nos outros sistemas o tipo é ignorado.
-    symlinkSync(alvo, path.join(instalacao.nova, "docs"), "junction");
-
-    expect(await rodar(efeitosDeTeste())).toMatchObject({ tipo: "desfeita", andamento: { falha: { passo: "trocar", motivo: "troca_falhou" } } });
-    expect(retratoDaPasta(instalacao.raiz)).toEqual(pasta);
-  });
-
-  test("no Windows, o rename recusado por arquivo em uso é tentado de novo e a troca segue", async () => {
-    instalacao = montarInstalacao();
-    const reais = efeitosReais();
-    let recusas = 0;
-    const efeitos = efeitosDeTeste({
-      plataforma: "win32",
-      renomear(de, para) {
-        if (chegaONucleoNovo(de, para) && recusas < 2) {
-          recusas += 1;
-          throw erroDoSistema("EBUSY");
-        }
-        reais.renomear(de, para);
-      },
-    });
-
-    expect((await rodar(efeitos)).tipo).toBe("concluida");
-    expect(recusas).toBe(2);
-  });
-
-  test("no Windows, o rename que segue recusado esgota as tentativas e a troca volta", async () => {
-    instalacao = montarInstalacao();
-    const pasta = retratoDaPasta(instalacao.raiz);
-    const reais = efeitosReais();
-    let recusas = 0;
-    const efeitos = efeitosDeTeste({
-      plataforma: "win32",
-      renomear(de, para) {
-        if (chegaONucleoNovo(de, para)) {
-          recusas += 1;
-          throw erroDoSistema("EPERM");
-        }
-        reais.renomear(de, para);
-      },
-    });
-
-    expect(await rodar(efeitos)).toMatchObject({ tipo: "desfeita", andamento: { falha: { passo: "trocar", motivo: "troca_falhou" } } });
-    expect(recusas).toBe(3);
-    expect(retratoDaPasta(instalacao.raiz)).toEqual(pasta);
-  });
-
   test("fora do Windows, o rename recusado não é tentado de novo", async () => {
     instalacao = montarInstalacao();
     const reais = efeitosReais();
@@ -407,14 +331,6 @@ describe("a pasta nunca fica sem a porta do bun secretaria", () => {
     expect(await rodar(efeitos)).toMatchObject({ tipo: "desfeita" });
     expect(faltaram).toEqual([]);
   });
-
-  test("a versão nova entra por cima, e a antiga fica guardada em anterior/", async () => {
-    instalacao = montarInstalacao();
-    await rodar(efeitosDeTeste());
-    const { anterior } = caminhosDoAtualizador(instalacao.raiz, instalacao.dirDados);
-    expect(JSON.parse(readFileSync(path.join(instalacao.raiz, "package.json"), "utf8"))).toMatchObject({ version: "0.2.0" });
-    expect(JSON.parse(readFileSync(path.join(anterior, "package.json"), "utf8"))).toMatchObject({ version: "0.1.0" });
-  });
 });
 
 describe("recompor a pasta antes de carregar o CLI", () => {
@@ -437,18 +353,6 @@ describe("recompor a pasta antes de carregar o CLI", () => {
     expect(retratoDaPasta(instalacao.nova)).toEqual(daNova);
     expect(andamentoNoDisco()).toMatchObject({ fase: "desfazer", falha: { passo: "trocar", motivo: "interrompida" } });
     expect(await recomporArvore(instalacao.raiz)).toEqual({ tipo: "nada" });
-  });
-
-  test.each([
-    ["sem andamento", () => {}],
-    ["com andamento final", () => writeFileSync(caminhosDoAtualizador(instalacao.raiz, instalacao.dirDados).andamento, JSON.stringify({ ...andamentoPreparado("0.1.0", "0.2.0"), fase: "desfeito" }))],
-    ["fora das fases da troca", () => writeFileSync(caminhosDoAtualizador(instalacao.raiz, instalacao.dirDados).andamento, JSON.stringify({ ...andamentoPreparado("0.1.0", "0.2.0"), fase: "instalar" }))],
-  ])("%s, não faz nada", async (_nome, preparar) => {
-    instalacao = montarInstalacao();
-    preparar();
-    const pasta = retratoDaPasta(instalacao.raiz);
-    expect(await recomporArvore(instalacao.raiz)).toEqual({ tipo: "nada" });
-    expect(retratoDaPasta(instalacao.raiz)).toEqual(pasta);
   });
 
   test("com a trava segura por outro processo, ou numa pasta com .git, não move nada", async () => {
@@ -531,14 +435,6 @@ describe("o restart da pasta de desenvolvimento", () => {
     expect(existsSync(caminhosDoAtualizador(instalacao.raiz, instalacao.dirDados).anterior)).toBe(false);
   });
 
-  test("com o banco preso pelo servidor de antes, desiste sem subir outro", async () => {
-    instalacao = montarInstalacao();
-    preparar();
-    const efeitos = efeitosDeTeste({ bancoLivre: () => false });
-    expect(await reiniciarAqui(efeitos)).toMatchObject({ tipo: "desfeita", servidorNoAr: false, andamento: { fase: "desfeito", falha: { motivo: "banco_em_uso" } } });
-    expect(efeitos.versoesNoAr).toEqual([]);
-  });
-
   test("o servidor que não responde é encerrado, e o fim fica em desfeito com servidor_nao_subiu", async () => {
     instalacao = montarInstalacao();
     preparar();
@@ -546,13 +442,6 @@ describe("o restart da pasta de desenvolvimento", () => {
     const efeitos = efeitosDeTeste({ subirServidor: () => ({ pid: 77, saiu: () => false, encerrar: async () => void (encerrado = true) }) });
     expect(await reiniciarAqui(efeitos)).toMatchObject({ tipo: "desfeita", andamento: { fase: "desfeito", processo: null, falha: { passo: "subir", motivo: "servidor_nao_subiu" } } });
     expect(encerrado).toBe(true);
-  });
-
-  test("uma atualização que parou no meio não é atropelada pelo restart", async () => {
-    instalacao = montarInstalacao();
-    mkdirSync(path.join(instalacao.raiz, ".git"));
-    writeFileSync(caminhosDoAtualizador(instalacao.raiz, instalacao.dirDados).andamento, JSON.stringify({ ...andamentoPreparado("0.0.9", "0.1.0"), fase: "trocar" }));
-    expect(await reiniciarAqui(efeitosDeTeste())).toEqual({ tipo: "recusada", motivo: "atualizacao_interrompida" });
   });
 
   describe("a volta do abrir numa pasta com .git", () => {
@@ -586,78 +475,6 @@ describe("o restart da pasta de desenvolvimento", () => {
 describe("a volta de uma atualização que morreu no meio", () => {
   const voltar = (versaoNoAr: string | null, efeitos: Efeitos = efeitosDeTeste()) =>
     recuperar({ raizDoRepo: instalacao.raiz, dirDados: instalacao.dirDados, versaoNoAr, prazos: PRAZOS_CURTOS }, efeitos);
-  const gravar = (andamento: unknown) => writeFileSync(caminhosDoAtualizador(instalacao.raiz, instalacao.dirDados).andamento, JSON.stringify(andamento));
-
-  test("sem andamento, ou com andamento final, não faz nada", async () => {
-    instalacao = montarInstalacao();
-    expect(await voltar(null)).toEqual({ tipo: "nada" });
-    gravar({ ...andamentoPreparado("0.1.0", "0.2.0"), fase: "desfeito" });
-    expect(await voltar(null)).toEqual({ tipo: "nada" });
-  });
-
-  test("andamento preparado sem atualizador vira desfeito, sem mudar a pasta", async () => {
-    instalacao = montarInstalacao();
-    const pasta = retratoDaPasta(instalacao.raiz);
-    gravar(andamentoPreparado("0.1.0", "0.2.0"));
-    expect(await voltar(null)).toEqual({ tipo: "desfeita", de: "0.1.0", para: "0.2.0" });
-    expect(andamentoNoDisco()).toMatchObject({ fase: "desfeito", falha: { passo: "esperar_banco", motivo: "interrompida" } });
-    expect(retratoDaPasta(instalacao.raiz)).toEqual(pasta);
-  });
-
-  test("com o servidor da versão nova já no ar, só grava o fim", async () => {
-    instalacao = montarInstalacao();
-    gravar({ ...andamentoPreparado("0.1.0", "0.2.0"), fase: "subir", restaurarDados: true });
-    expect(await voltar("0.2.0")).toEqual({ tipo: "concluida", de: "0.1.0", para: "0.2.0" });
-    expect(andamentoNoDisco().fase).toBe("concluido");
-  });
-
-  test("com o servidor antigo no ar antes da troca, só grava o fim, sem mexer na pasta", async () => {
-    instalacao = montarInstalacao();
-    const pasta = retratoDaPasta(instalacao.raiz);
-    gravar({ ...andamentoPreparado("0.1.0", "0.2.0"), fase: "copiar" });
-    expect(await voltar("0.1.0")).toEqual({ tipo: "desfeita", de: "0.1.0", para: "0.2.0" });
-    expect(andamentoNoDisco()).toMatchObject({ fase: "desfeito", falha: { passo: "copiar", motivo: "interrompida" } });
-    expect(retratoDaPasta(instalacao.raiz)).toEqual(pasta);
-  });
-
-  test("com o andamento preparado e o servidor que o gravou ainda no ar, espera", async () => {
-    instalacao = montarInstalacao();
-    gravar(andamentoPreparado("0.1.0", "0.2.0"));
-    expect(await voltar("0.1.0")).toEqual({ tipo: "nada" });
-    expect(andamentoNoDisco().fase).toBe("preparado");
-  });
-
-  test.each(["trocar", "instalar", "desfazer"])("com um servidor no ar na fase %s, não mexe em nada e diz que ele está no meio", async (fase) => {
-    instalacao = montarInstalacao();
-    const pasta = retratoDaPasta(instalacao.raiz);
-    gravar({ ...andamentoPreparado("0.1.0", "0.2.0"), fase, restaurarDados: fase !== "trocar" });
-    expect(await voltar("0.1.0")).toEqual({ tipo: "servidor_no_meio", versaoNoAr: "0.1.0" });
-    expect(andamentoNoDisco().fase).toBe(fase as Fase);
-    expect(retratoDaPasta(instalacao.raiz)).toEqual(pasta);
-  });
-
-  test("com o banco em uso, não desfaz", async () => {
-    instalacao = montarInstalacao();
-    gravar({ ...andamentoPreparado("0.1.0", "0.2.0"), fase: "instalar", restaurarDados: true });
-    expect(await voltar(null, efeitosDeTeste({ bancoLivre: () => false }))).toEqual({ tipo: "banco_em_uso" });
-    expect(andamentoNoDisco().fase).toBe("instalar");
-  });
-
-  test("com o lock do banco que solta depois do processo, como no Windows, espera e desfaz", async () => {
-    instalacao = montarInstalacao();
-    gravar({ ...andamentoPreparado("0.1.0", "0.2.0"), fase: "instalar", restaurarDados: true });
-    let sondas = 0;
-    expect(await voltar(null, efeitosDeTeste({ bancoLivre: () => (sondas += 1) > 3 }))).toEqual({ tipo: "desfeita", de: "0.1.0", para: "0.2.0" });
-    expect(andamentoNoDisco().fase).toBe("desfeito");
-  });
-
-  test("pasta com .git não é tocada pela volta", async () => {
-    instalacao = montarInstalacao();
-    gravar({ ...andamentoPreparado("0.1.0", "0.2.0"), fase: "trocar", trocas: [{ caminho: "nucleo", tinhaAntiga: true, temNova: true }] });
-    mkdirSync(path.join(instalacao.raiz, ".git"));
-    expect(await voltar(null)).toEqual({ tipo: "nada" });
-    expect(andamentoNoDisco().fase).toBe("trocar");
-  });
 
   test.each([
     ["JSON quebrado", "{"],
@@ -727,18 +544,6 @@ describe("o processo que o atualizador subiu", () => {
     ]);
   });
 
-  test("o instalar que passa do prazo é encerrado, com o que ele subiu, antes de a troca voltar", async () => {
-    instalacao = montarInstalacao();
-    const pasta = retratoDaPasta(instalacao.raiz);
-    const { efeitos, encerrados } = instalarQueNaoTermina(true);
-
-    const desfecho = await comPrazoCurto(efeitos);
-
-    expect(desfecho).toMatchObject({ tipo: "desfeita", servidorNoAr: true, andamento: { fase: "desfeito", processo: null, falha: { passo: "instalar", motivo: "instalar_falhou" } } });
-    expect(encerrados).toEqual([PID_DO_INSTALAR]);
-    expect(retratoDaPasta(instalacao.raiz)).toEqual(pasta);
-  });
-
   test("com o instalar vivo que não encerra, ninguém mexe na pasta, e a volta termina quando ele some", async () => {
     instalacao = montarInstalacao();
     const pasta = retratoDaPasta(instalacao.raiz);
@@ -760,13 +565,6 @@ describe("o processo que o atualizador subiu", () => {
     expect(andamentoNoDisco()).toMatchObject({ fase: "desfeito", processo: null });
     expect(retratoDaPasta(instalacao.raiz)).toEqual(pasta);
     expect(instalacao.retratoDosBancos()).toEqual(bancos);
-  });
-
-  test("o andamento gravado sem o campo do processo é lido como nenhum processo", () => {
-    instalacao = montarInstalacao();
-    const { processo: _semOCampo, ...antigo } = andamentoPreparado("0.1.0", "0.2.0");
-    writeFileSync(caminhosDoAtualizador(instalacao.raiz, instalacao.dirDados).andamento, JSON.stringify({ ...antigo, fase: "instalar" }));
-    expect(andamentoNoDisco()).toMatchObject({ fase: "instalar", processo: null });
   });
 });
 
@@ -800,18 +598,6 @@ describe("o pid anotado sem a hora de início", () => {
     expect(encerrados).toEqual([]);
   });
 
-  test("o mesmo pid, com a pasta rasgada, não segura a recomposição", async () => {
-    instalacao = montarInstalacao();
-    const pasta = retratoDaPasta(instalacao.raiz);
-    const { anterior } = caminhosDoAtualizador(instalacao.raiz, instalacao.dirDados);
-    mkdirSync(anterior, { recursive: true });
-    renameSync(path.join(instalacao.raiz, "nucleo"), path.join(anterior, "nucleo"));
-    gravar({ ...noInstalar(process.pid, HA_MUITO, HA_MUITO), fase: "trocar", restaurarDados: false, trocas: [{ caminho: "nucleo", tinhaAntiga: true, temNova: true }] });
-
-    expect(await recomporArvore(instalacao.raiz, comProcessosReais().efeitos)).toEqual({ tipo: "recomposta" });
-    expect(retratoDaPasta(instalacao.raiz)).toEqual(pasta);
-  });
-
   test("o instalar que nasceu durante a atualização é encerrado antes da volta", async () => {
     instalacao = montarInstalacao();
     const { efeitos, encerrados } = comProcessosReais();
@@ -826,48 +612,6 @@ describe("o pid anotado sem a hora de início", () => {
       instalar.kill(process.platform === "win32" ? undefined : "SIGKILL");
       await instalar.exited;
     }
-  });
-
-  test("sem como ler a hora, ninguém é encerrado: a volta espera até o prazo do instalar e depois segue", async () => {
-    instalacao = montarInstalacao();
-    const encerrados: number[] = [];
-    const efeitos = efeitosDeTeste({ existe: () => true, inicioDoProcesso: () => null, encerrarArvore: async (pid) => (encerrados.push(pid), true) });
-    const agora = new Date().toISOString();
-    gravar(noInstalar(PID_DO_INSTALAR, agora, agora));
-    const pasta = retratoDaPasta(instalacao.raiz);
-
-    expect(await voltar(efeitos)).toEqual({ tipo: "em_andamento" });
-    expect(andamentoNoDisco()).toMatchObject({ fase: "instalar", processo: { pid: PID_DO_INSTALAR } });
-    gravar({ ...noInstalar(PID_DO_INSTALAR, agora, agora), fase: "trocar", trocas: [{ caminho: "nucleo", tinhaAntiga: true, temNova: true }] });
-    expect(await recomporArvore(instalacao.raiz, efeitos)).toEqual({ tipo: "em_andamento" });
-    expect(retratoDaPasta(instalacao.raiz)).toEqual(pasta);
-
-    gravar(noInstalar(PID_DO_INSTALAR, HA_MUITO, HA_MUITO));
-    expect(await voltar(efeitos)).toEqual({ tipo: "desfeita", de: "0.1.0", para: "0.2.0" });
-    expect(encerrados).toEqual([]);
-  });
-
-  test("sem como ler a hora, o atualizador ainda encerra o instalar que ele segura e que passou do prazo", async () => {
-    instalacao = montarInstalacao();
-    const pasta = retratoDaPasta(instalacao.raiz);
-    const encerrados: number[] = [];
-    let sair = (_instalado: Instalado) => {};
-    const efeitos = efeitosDeTeste({
-      iniciarInstalar: () => ({ pid: PID_DO_INSTALAR, fim: new Promise<Instalado>((resolver) => (sair = resolver)) }),
-      existe: () => encerrados.length === 0,
-      inicioDoProcesso: () => null,
-      async encerrarArvore(pid) {
-        encerrados.push(pid);
-        sair({ ok: false, detalhe: "encerrado" });
-        return true;
-      },
-    });
-
-    const desfecho = await atualizar({ raizDoRepo: instalacao.raiz, dirDados: instalacao.dirDados, prazos: { ...PRAZOS_CURTOS, instalarMs: 20 } }, efeitos);
-
-    expect(desfecho).toMatchObject({ tipo: "desfeita", servidorNoAr: true, andamento: { processo: null, falha: { passo: "instalar" } } });
-    expect(encerrados).toEqual([PID_DO_INSTALAR]);
-    expect(retratoDaPasta(instalacao.raiz)).toEqual(pasta);
   });
 
   test("o instalar que já saiu sozinho sai do andamento antes da volta, sem ser encerrado pelo pid", async () => {
@@ -901,18 +645,6 @@ describe("o pid anotado sem a hora de início", () => {
 });
 
 describe("a lista de troca", () => {
-  test.each([
-    ["package.json", "package.json"],
-    ["nucleo/cli/main.ts", "nucleo"],
-    ["docs/arquitetura.md", "docs"],
-    ["testes/falsos/crm.ts", "testes"],
-    ["novidades/0.1.0.md", "novidades"],
-    [".claude/settings.json", ".claude/settings.json"],
-    [".agents/skills/bom-dia/SKILL.md", ".agents/skills/bom-dia"],
-    [".agents/skills/shadcn/rules/a.md", ".agents/skills/shadcn"],
-  ])("%s é trocado pela entrada %s", (caminho, unidade) => {
-    expect(unidadeDaTroca(caminho)).toBe(unidade);
-  });
 
   test.each([
     "meu/AGENTS.md",

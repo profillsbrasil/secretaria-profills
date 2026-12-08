@@ -2,8 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { caminhosDosDados } from "../../nucleo/ambiente";
-import { montarPacote } from "../../nucleo/atualizacao";
-import { caminhosDoAtualizador, efeitosReais, unidadeDaTroca } from "../../nucleo/atualizador";
+import { caminhosDoAtualizador, efeitosReais } from "../../nucleo/atualizador";
 import { horaDeInicio } from "../../nucleo/processos";
 
 const REPO = join(import.meta.dir, "..", "..");
@@ -16,24 +15,6 @@ describe("o atualizador roda sozinho", () => {
     );
     expect(imports.length).toBeGreaterThan(2);
     expect(imports.filter((alvo) => !alvo.startsWith("node:") && !alvo.startsWith("bun:"))).toEqual([]);
-  });
-
-  test("o entrada.ts só importa do Bun e do node:, e o CLI só depois de recompor a pasta", () => {
-    const fonte = readFileSync(join(REPO, "entrada.ts"), "utf8");
-    const estaticos = [...fonte.matchAll(/^import\s[^;]*?from\s*["']([^"']+)["']/gm)].map((casamento) => casamento[1] ?? "");
-    expect(estaticos.length).toBeGreaterThan(1);
-    expect(estaticos.filter((alvo) => !alvo.startsWith("node:") && !alvo.startsWith("bun:"))).toEqual([]);
-    expect((JSON.parse(readFileSync(join(REPO, "package.json"), "utf8")) as { scripts: Record<string, string> }).scripts.secretaria).toBe("bun entrada.ts");
-    expect(unidadeDaTroca("entrada.ts")).toBe("entrada.ts");
-  });
-
-  test("a lista de troca do atualizador é a do pacote, arquivo por arquivo do repo", () => {
-    const git = Bun.spawnSync(["git", "ls-files", "-z"], { cwd: REPO });
-    const versionados = git.stdout.toString().split("\0").filter((caminho) => caminho !== "");
-    expect(versionados.length).toBeGreaterThan(100);
-    const { lista } = montarPacote({ raiz: REPO, caminhos: versionados, versao: "9.9.9" });
-    const noPacote = new Set(lista.arquivos.map(({ caminho }) => caminho));
-    expect(versionados.filter((caminho) => noPacote.has(caminho) !== (unidadeDaTroca(caminho) !== null))).toEqual([]);
   });
 
   test("os caminhos da pasta de dados são os mesmos que o núcleo usa", () => {

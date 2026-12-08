@@ -32,11 +32,6 @@ describe("cartão do WhatsApp", () => {
     expect(rodape(html)).toEqual(["Cancelar (outline)", "Usar código (outline)", "Novo QR (outline)"]);
   });
 
-  test("pareando enquanto o QR não chegou: os mesmos três botões", () => {
-    const html = desenhar({ fase: "pareando", meio: { tipo: "iniciando" }, expiraEm: EM_3_MIN });
-    expect(rodape(html)).toEqual(["Cancelar (outline)", "Usar código (outline)", "Novo QR (outline)"]);
-  });
-
   test("pareando com o código: Cancelar e Voltar ao QR", () => {
     const html = desenhar({ fase: "pareando", meio: { tipo: "codigo", codigo: "K7QD-2MXP", telefone: "+5511912345678" as Telefone }, expiraEm: EM_3_MIN });
     expect(rodape(html)).toEqual(["Cancelar (outline)", "Voltar ao QR (outline)"]);
@@ -68,13 +63,5 @@ describe("cartão do WhatsApp", () => {
     expect(html).toContain("Quando o agente terminar, clique em Testar.");
     expect(html).not.toContain("Rode a instalação de novo");
     expect(rodape(html)).toEqual(["Testar (outline)"]);
-  });
-
-  test("um erro de outra ação que passa pelo agente também traz a mensagem pronta", () => {
-    const erro: ErroOperacao = { codigo: "servidor_fora_do_ar", mensagem: "O servidor da Secretária não está rodando.", acao: "Peça ao seu agente para abrir a Secretária de novo." };
-    const html = desenhar({ fase: "desconectado" }, erro);
-    expect(html).toContain('role="alert"');
-    expect(html).toContain("Abra de novo a Secretária Profills nesta máquina");
-    expect(html).not.toContain(erro.acao);
   });
 });

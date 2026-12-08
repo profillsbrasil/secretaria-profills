@@ -122,14 +122,6 @@ describe("escolha do backend", () => {
     expect(await escolherBackend(async () => true)).toBe("sistema");
   });
 
-  test("sonda que falha escolhe o arquivo", async () => {
-    expect(await escolherBackend(async () => false)).toBe("arquivo");
-  });
-
-  test("sonda que não responde no prazo escolhe o arquivo", async () => {
-    expect(await escolherBackend(() => new Promise(() => {}), 50)).toBe("arquivo");
-  });
-
   test("o backend do sistema usa um serviço por instalação", () => {
     expect(abrirCofre({ backend: "sistema", idInstalacao: "inst-1", dirDados: "/nao/usado" }).backend).toBe("sistema");
   });

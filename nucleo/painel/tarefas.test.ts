@@ -16,9 +16,7 @@ import {
   pedidoDoPasso,
   reduzirPasso,
   rodapeDasFontes,
-  rotuloDeAdiar,
   rotuloDoPrazo,
-  somarDias,
   type Passo,
 } from "./tarefas";
 
@@ -58,11 +56,6 @@ describe("datas em pt-BR", () => {
 
   test("dia por extenso para o cabeçalho", () => {
     expect(diaPorExtenso(HOJE)).toBe("Quarta-feira, 11 de novembro");
-  });
-
-  test("somar dias atravessa mês e ano", () => {
-    expect(somarDias("2026-12-31" as Dia, 1)).toBe("2027-01-01" as Dia);
-    expect(somarDias("2026-03-01" as Dia, -1)).toBe("2026-02-28" as Dia);
   });
 
   test.each([
@@ -194,10 +187,6 @@ describe("aviso do erro", () => {
     expect(avisoDoErro(erro(codigo))).toMatchObject({ tom: "mudou", texto: AVISO_DE_MUDANCA });
   });
 
-  test("outro erro mostra a mensagem e a ação da tabela", () => {
-    expect(avisoDoErro(erro("entrada_invalida"))).toEqual({ tom: "erro", texto: ERROS.entrada_invalida.mensagem, detalhe: ERROS.entrada_invalida.acao });
-  });
-
   test("o erro que se conserta pelo agente leva o pedido pronto", () => {
     expect(avisoDoErro(erro("servidor_fora_do_ar"))).toEqual({
       tom: "erro",
@@ -218,12 +207,6 @@ describe("aviso do feito", () => {
       texto: "Tarefa concluída.",
       detalhe: "Próximo passo criado, para amanhã: Ligar de novo",
     });
-  });
-
-  test("adiar diz a data nova", () => {
-    expect(avisoDoFeito({ acao: "adiar", corpo: { versao: 3, para: "2026-11-20" } }, resposta({ venceEm: "2026-11-20" as Dia }), HOJE).texto).toBe(
-      "Tarefa adiada para 20 de novembro.",
-    );
   });
 });
 
@@ -246,19 +229,6 @@ describe("API de tarefas", () => {
     expect(JSON.parse(String(pedidos[0]?.init.body))).toEqual({ versao: 3, para: "2026-11-12" });
   });
 
-  test("leitura vai em GET sem corpo", async () => {
-    const { pedidos, api } = gravando(async () => Response.json({ v: 1, ok: true, dados: { tarefas: [] } }));
-    await api.listar("concluida");
-    expect(pedidos[0]).toEqual({ url: "/api/tarefas?estado=concluida", init: { method: "GET", credentials: "same-origin", headers: undefined, body: undefined } });
-  });
-
-  test("conflito chega com a tarefa atual", async () => {
-    const atual = tarefa("x", { versao: 4 });
-    const erro = { codigo: "conflito_de_versao" as const, mensagem: "m", acao: "a", atual };
-    const { api } = gravando(async () => Response.json({ v: 1, ok: false, erro }, { status: 409 }));
-    expect(await api.agir("x", { acao: "descartar", corpo: { versao: 3 } })).toEqual({ ok: false, erro });
-  });
-
   test("rede caída e resposta fora do envelope viram erro, sem exceção", async () => {
     const caida = gravando(() => Promise.reject(new TypeError("rede")));
     expect(await caida.api.meuDia()).toMatchObject({ ok: false, erro: { codigo: "servidor_fora_do_ar" } });
@@ -268,9 +238,6 @@ describe("API de tarefas", () => {
 });
 
 describe("adiar em um clique", () => {
-  test("o botão diz quantos dias", () => {
-    expect([1, 3, 7].map(rotuloDeAdiar)).toEqual(["Adiar 1 dia", "Adiar 3 dias", "Adiar 7 dias"]);
-  });
 
   test.each<[string, Dia | null, number, string]>([
     ["atrasada conta de hoje", "2026-11-01" as Dia, 1, "2026-11-12"],

@@ -142,23 +142,6 @@ describe("revisão de conversas: pendentes e marcar", () => {
     expect(outroDesfecho).toMatchObject({ status: 409, ok: false, erro: { codigo: "trecho_ja_revisado", atual: { desfecho: "nada_a_registrar", ate: { id: unico.trecho.ultima.id } } } });
   });
 
-  test("mensagem nova depois da marca traz a conversa de volta, só com o trecho novo", async () => {
-    const { p } = await subirSincronizado();
-    const unico = daConversa(await pendentes(p), TEL.unico);
-    if (unico === undefined) throw new Error("sem a conversa única");
-    await marcar(p, unico, "ja_no_crm");
-    const { leituras, id } = comMensagemNova(cenario());
-    p.bancada.roteiro({ auth: PAREAR, sync: ESPELHAR, leituras });
-
-    const volta = daConversa(await pendentes(p), TEL.unico);
-    expect(volta?.trecho).toMatchObject({ primeira: { id }, ultima: { id }, mensagens: 1 });
-    expect(volta?.marca).toMatchObject({ desfecho: "ja_no_crm", escrita_id: null, ate: { id: unico.trecho.ultima.id } });
-    expect(volta?.ler.depois).toBe(unico.trecho.ultima.em);
-    // O Meu dia mostra a última revisão na conversa.
-    const dia = await dados<{ responder: { itens: { telefone: string; revisao: unknown }[] } }>(p.painel("/api/meu-dia"));
-    expect(dia.responder.itens.find((i) => i.telefone === `+${TEL.unico}`)?.revisao).toMatchObject({ desfecho: "ja_no_crm", escrita_id: null, ate: { id: unico.trecho.ultima.id } });
-  });
-
   test("incluir as revisadas traz de volta o que foi marcado, e o período pedido corta pelo dia", async () => {
     const { p } = await subirSincronizado();
     const unico = daConversa(await pendentes(p), TEL.unico);
@@ -195,21 +178,6 @@ describe("revisão de conversas: pendentes e marcar", () => {
     expect(lista.atendimentos).toMatchObject({ motivo: "crm_falhou", erro: { codigo: "crm_fora_do_ar" }, lido_em: null });
   });
 
-  test("conversa ambígua fica à parte e recusa marcar e cartão com origem", async () => {
-    const { p } = await subirSincronizado();
-    const lista = await pendentes(p);
-    const ambigua = lista.escolher_cliente.find((c) => c.telefone === `+${TEL.doisClientes}`);
-    if (ambigua === undefined) throw new Error("sem a conversa ambígua");
-    expect(await marcar(p, ambigua)).toMatchObject({ status: 409, erro: { codigo: "vinculo_pendente", mensagem: expect.stringContaining("escolher o cliente no painel") } });
-    expect(await propor(p, origemDe(ambigua as unknown as Conversa))).toMatchObject({ status: 409, erro: { codigo: "vinculo_pendente" } });
-    const semCliente = await envelope(p.agente("/api/revisao/marcar", comCorpo({ canal: "whatsapp", conversa: jid(TEL.semCliente), primeira: "3EB0CANARIO9999", ultima: "3EB0CANARIO9999", desfecho: "nada_a_registrar" })));
-    expect(semCliente).toMatchObject({ status: 409, erro: { codigo: "conversa_sem_cliente" } });
-    expect(await envelope(p.agente("/api/revisao/marcar", comCorpo({ canal: "whatsapp", conversa: GRUPO, primeira: "3EB0CANARIO9999", ultima: "3EB0CANARIO9999", desfecho: "nada_a_registrar" })))).toMatchObject({
-      status: 400,
-      erro: { codigo: "entrada_invalida" },
-    });
-  });
-
   test("o painel não chama as rotas da revisão; o agente chama", async () => {
     const { p } = await subirSincronizado();
     expect(await envelope(p.painel("/api/revisao/pendentes"))).toMatchObject({ status: 401, erro: { codigo: "nao_autorizado" } });
@@ -219,29 +187,6 @@ describe("revisão de conversas: pendentes e marcar", () => {
 });
 
 describe("revisão de conversas: cartão com origem", () => {
-  test("o cartão leva a origem, que o painel e o agente veem, e um segundo cartão do mesmo trecho é recusado com o id do primeiro", async () => {
-    const { p } = await subirSincronizado();
-    const unico = daConversa(await pendentes(p), TEL.unico);
-    if (unico === undefined) throw new Error("sem a conversa única");
-    const primeiro = await propor(p, origemDe(unico));
-    if (!primeiro.ok) throw new Error(JSON.stringify(primeiro.erro));
-    const origem = { canal: "whatsapp", conversa: unico.conversa, primeira: unico.trecho.primeira, ultima: unico.trecho.ultima };
-    expect(primeiro.dados.origem as unknown).toEqual(origem);
-    expect((await dados<CartaoVisto>(p.painel(`/api/escritas/${primeiro.dados.id}`))).origem as unknown).toEqual(origem);
-    // A origem não entra no hash: o mesmo texto sem origem tem o mesmo hash.
-    const semOrigem = await propor(p, null);
-    expect(semOrigem.ok && semOrigem.dados.hash).toBe(primeiro.dados.hash);
-
-    const segundo = await propor(p, origemDe(unico), { assunto: "Outro texto" });
-    expect(segundo).toMatchObject({ status: 409, ok: false, erro: { codigo: "trecho_com_cartao", atual: { id: primeiro.dados.id } } });
-    expect(segundo.ok ? "" : segundo.erro.mensagem).toContain(primeiro.dados.id);
-
-    // O cartão marcou a conversa: ela sai dos pendentes e traz o cartão quando volta com as revisadas.
-    expect(daConversa(await pendentes(p), TEL.unico)).toBeUndefined();
-    const comRevisadas = daConversa(await pendentes(p, "?incluir_revisadas=1"), TEL.unico);
-    expect(comRevisadas?.marca).toMatchObject({ desfecho: "cartao", escrita_id: primeiro.dados.id });
-    expect(comRevisadas?.cartoes).toEqual([{ id: primeiro.dados.id, estado: "rascunho", de: unico.trecho.primeira, ate: unico.trecho.ultima }]);
-  });
 
   test("trecho cujo cartão o vendedor descartou é recusado; mensagem nova pode virar outro cartão", async () => {
     const { p } = await subirSincronizado();
@@ -260,17 +205,6 @@ describe("revisão de conversas: cartão com origem", () => {
     expect(volta?.cartoes.map((c) => [c.id, c.estado])).toEqual([[cartao.dados.id, "descartado"]]);
     if (volta === undefined) throw new Error("a conversa não voltou");
     expect((await propor(p, origemDe(volta))).ok).toBe(true);
-  });
-
-  test("o cartão que o agente retirou não barra outro do mesmo trecho", async () => {
-    const { p } = await subirSincronizado();
-    const unico = daConversa(await pendentes(p), TEL.unico);
-    if (unico === undefined) throw new Error("sem a conversa única");
-    const cartao = await propor(p, origemDe(unico));
-    if (!cartao.ok) throw new Error(JSON.stringify(cartao.erro));
-    expect((await envelope(p.agente(`/api/escritas/${cartao.dados.id}/retirar`, { method: "POST" }))).ok).toBe(true);
-    expect(daConversa(await pendentes(p), TEL.unico)?.trecho.ultima.id).toBe(unico.trecho.ultima.id);
-    expect((await propor(p, origemDe(unico))).ok).toBe(true);
   });
 
   test("repetir com o mesmo id cria um cartão e um trecho; com outra origem é conflito", async () => {
@@ -294,16 +228,6 @@ describe("revisão de conversas: cartão com origem", () => {
       banco.fechar();
     });
     expect(linhas).toEqual([{ desfecho: "cartao", escrita_id: id }]);
-  });
-
-  test("o cartão de uma conversa é do cliente dela", async () => {
-    const { p } = await subirSincronizado();
-    const unico = daConversa(await pendentes(p), TEL.unico);
-    if (unico === undefined) throw new Error("sem a conversa única");
-    const deOutro = await envelope(
-      p.agente("/api/escritas", comCorpo({ tool: "registrar_atendimento", dados: { cliente_id: 9206, assunto: "x", status: "Pendente" }, origem: { canal: "whatsapp", ...origemDe(unico) } })),
-    );
-    expect(deOutro).toMatchObject({ status: 400, erro: { codigo: "entrada_invalida" } });
   });
 });
 

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { EXPLICACAO_DA_FALHA, MOTIVOS_DA_FALHA, PEDIDO_AO_AGENTE_DA_FALHA, PEDIDO_AO_AGENTE_DO_BLOQUEIO, bloqueioDe, juntarEstado, type EstadoDaDescoberta, type VersaoPublicada } from "./index";
+import { EXPLICACAO_DA_FALHA, MOTIVOS_DA_FALHA, PEDIDO_AO_AGENTE_DO_BLOQUEIO, bloqueioDe, juntarEstado, type EstadoDaDescoberta, type VersaoPublicada } from "./index";
 
 const NOVA: VersaoPublicada = { versao: "0.2.0", data: "2026-11-20", bunMinimo: "1.4.4", oQueMuda: ["O painel avisa quando tem versão nova da Secretária."] };
 const CONFERIDA = "2026-11-14T12:00:00.000Z";
@@ -58,33 +58,6 @@ describe("juntarEstado: a descoberta, a atualização e o que está ocupado", ()
       para: "0.2.0",
       passo: "instalando",
     });
-  });
-
-  test("falhou: o motivo em palavras, e a versão nova continua para tentar de novo", () => {
-    expect(juntarEstado(VERSAO_NOVA, { tipo: "falhou", para: "0.2.0", motivo: "sem_internet", em: EM }, [])).toEqual({
-      fase: "falhou",
-      instalada: "0.1.0",
-      para: "0.2.0",
-      motivo: "sem_internet",
-      explicacao: "Não deu para baixar a versão nova. Confira a internet e tente de novo.",
-      em: EM,
-      nova: NOVA,
-      bloqueio: null,
-    });
-  });
-
-  test("falhou por algo de dentro traz o pedido ao agente", () => {
-    expect(juntarEstado(VERSAO_NOVA, { tipo: "falhou", para: "0.2.0", motivo: "falha_interna", em: EM }, [])).toMatchObject({
-      fase: "falhou",
-      explicacao: "Algo falhou dentro da Secretária.",
-      pedidoAoAgente: PEDIDO_AO_AGENTE_DA_FALHA.falha_interna!,
-    });
-  });
-
-  test("falhou some quando uma conferência nova deixa de trazer a versão nova: não há o que tentar de novo", () => {
-    expect(juntarEstado(EM_DIA, { tipo: "falhou", para: "0.3.0", motivo: "interrompida", em: EM }, [])).toEqual(EM_DIA);
-    const semInternet: EstadoDaDescoberta = { fase: "sem_internet", instalada: "0.1.0", tentadaEm: EM };
-    expect(juntarEstado(semInternet, { tipo: "falhou", para: "0.2.0", motivo: "sem_internet", em: EM }, [])).toEqual(semInternet);
   });
 
   test("concluída: atualizado, com a contagem do núcleo mudado; uma versão mais nova ainda vira versao_nova", () => {

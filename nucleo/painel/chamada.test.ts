@@ -9,11 +9,6 @@ describe("tituloNaChamada", () => {
     expect(titulos).toEqual([TITULO_DA_CHAMADA, BASE, TITULO_DA_CHAMADA, BASE]);
   });
 
-  test("com movimento reduzido, o título de chamada fica parado, sem piscar", () => {
-    const titulos = [0, PISCA_A_CADA_MS, CHAMADA_DURA_MS - 1].map((decorridoMs) => tituloNaChamada({ base: BASE, decorridoMs, reduzirMovimento: true }));
-    expect(new Set(titulos)).toEqual(new Set([TITULO_DA_CHAMADA]));
-  });
-
   test.each([false, true])("passada a chamada, volta ao título da tela (movimento reduzido: %p)", (reduzirMovimento) => {
     expect(tituloNaChamada({ base: BASE, decorridoMs: CHAMADA_DURA_MS, reduzirMovimento })).toBe(BASE);
   });

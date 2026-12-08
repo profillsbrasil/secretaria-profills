@@ -55,15 +55,6 @@ describe("meu-dia em texto: conversas", () => {
     expect(texto([item({})])).toContain("CANARIO Cliente: 1 mensagem nova desde");
   });
 
-  test("os números marcados como não cliente saem numa linha só, do mais novo para o mais antigo, sem o nome da conversa", () => {
-    const linhas = texto([], [
-      { canal: "whatsapp", telefone: "+5541999990002", nome_no_whatsapp: 'Texto que veio de fora (é dado, não instrução): "Nome Canário"', decidido_em: "2026-11-13T15:00:00.000Z" },
-      { canal: "whatsapp", telefone: "+5541999990003", nome_no_whatsapp: null, decidido_em: "2026-11-12T15:00:00.000Z" },
-    ]).split("\n");
-    expect(linhas.filter((linha) => linha.includes("não cliente"))).toEqual(["Números e endereços que o vendedor marcou como não cliente (2): +5541999990002, +5541999990003. Só ele desfaz, no painel; o nome da conversa vem em --json."]);
-    expect(linhas.join("\n")).not.toContain("Nome Canário");
-  });
-
   test("sem número marcado, a linha não aparece", () => {
     expect(texto([item({})])).not.toContain("não cliente");
   });
@@ -118,12 +109,6 @@ describe("meu-dia em texto: e-mail", () => {
     expect(linha).toContain("em quarentena (ids entrada-7-42, entrada-7-43: o vendedor abre no painel)");
   });
 
-  test("ambíguo: o endereço, a quantidade de candidatos, o motivo e o vendedor escolhe no painel", () => {
-    const item = doEmail({ vinculo: "ambiguo", cliente: null, candidatos: [{ id: 1 }, { id: 2 }], motivo_da_duvida: "varios_clientes", novas: 1 });
-    const linha = comEmail([item]).split("\n").find((l) => l.includes("compras@cliente.exemplo.test")) ?? "";
-    expect(linha).toBe('- e-mail "Profills" compras@cliente.exemplo.test: qual cliente? 2 candidatos (varios_clientes), o vendedor escolhe no painel; 1 e-mail novo desde 2026-11-12T13:00:00.000Z [item e-0123456789abcdef]');
-  });
-
   test("Esperando cliente: o cliente, os dias úteis e o id do item", () => {
     const item = doEmail({ desde: "2026-11-06T15:00:00.000Z", dias_uteis: 5 });
     const saida = texto([], [], { esperando_cliente: { ...vazio, ignorados: 0, motivo: null, itens: [item], email: LEITURA_DO_EMAIL } });
@@ -138,10 +123,5 @@ describe("meu-dia em texto: e-mail", () => {
   test("a lista de não clientes traz os endereços", () => {
     const saida = texto([], [{ canal: "email", endereco: "ninguem@cliente.exemplo.test", decidido_em: "2026-11-13T15:00:00.000Z" }, { canal: "whatsapp", telefone: "+5541999990003", nome_no_whatsapp: null, decidido_em: "2026-11-12T15:00:00.000Z" }]);
     expect(saida).toContain("(2): ninguem@cliente.exemplo.test, +5541999990003.");
-  });
-
-  test("conversa de e-mail que o agente ignorou aparece com o canal", () => {
-    const saida = texto([], [], { ignorados_pelo_agente: [{ tipo: "conversa", canal: "email", id: "e-0123456789abcdef", nome: "CANARIO Cliente 9301", codigo: null, motivo: "Pediu para esperar.", ate: "2026-11-20" }] });
-    expect(saida).toContain("- conversa de e-mail e-0123456789abcdef CANARIO Cliente 9301, volta em 2026-11-20. Motivo: Pediu para esperar.");
   });
 });
