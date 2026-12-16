@@ -96,6 +96,7 @@ const FORA_DA_TROCA: Record<string, Uint8Array> = {
   ".claude/skills/bom-dia/SKILL.md": texto("cópia gerada\n"),
   ".agents/skills/meu-visitas/SKILL.md": texto("cópia gerada\n"),
   ".github/workflows/ci.yml": texto("name: CI\n"),
+  "manutencao/skills/secretaria-publicar-versao/SKILL.md": texto("publicar\n"),
 };
 
 function repoDeMentira(): { raiz: string; caminhos: string[] } {

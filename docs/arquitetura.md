@@ -1464,7 +1464,7 @@ A lista de troca diz o que entra no pacote (`entraNaTroca`, em `pacote.ts`):
 | Entra | Fica de fora |
 |---|---|
 | `nucleo/`, `docs/`, `testes/`, `novidades/` | `meu/`, inteiro |
-| arquivos da raiz | `node_modules/`, `.git/`, `.github/`, `.atualizacao/` |
+| arquivos da raiz | `node_modules/`, `.git/`, `.github/`, `.atualizacao/`, `manutencao/` (skills de quem mantém o projeto) |
 | `.agents/skills/<skill da Profills>/` | `.agents/skills/meu-*/` e `.claude/skills/`, que o passo `skills` do `instalar` gera |
 | `.claude/settings.json` | `.claude/settings.local.json` |
 
