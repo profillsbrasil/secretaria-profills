@@ -233,6 +233,8 @@ describe("o CLI e as conversas", () => {
     crm = falso;
     p = await subirPalco({ crmRecurso: falso.recurso, crmClientId: falso.clientId });
     palco = p;
+    // As mensagens do cenário têm data fixa: com o relógio de verdade, elas saem da janela e a lista deixa de cortar.
+    p.bancada.avancar(Date.parse(ALVO) - Date.now());
     await conectarWhatsappNoPalco(p, cenario());
     const saida = await rodar(p.bancada.dirDados, ["sincronizar"]);
     expect(saida.stdout).toContain("conversas: leu 0, lista cortada. O CRM não foi consultado por número ou endereço novo (crm_desconectado); valeram os vínculos que já existiam.");
