@@ -1,14 +1,14 @@
 import { Plus } from "lucide-react";
 import { useId, useRef, useState, type FormEvent } from "react";
 import { diaEm, type Dia } from "../../dominio";
-import type { EstadoDaTarefa } from "../../tarefas";
+import type { EstadoDaTarefa, Tarefa } from "../../tarefas";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "cn";
 import { hashDaRota } from "../rota";
-import { lerNovaTarefa } from "../tarefas";
+import { FECHADAS_POR_VEZ, lerNovaTarefa, recortarTarefas } from "../tarefas";
 import { passoNaLista } from "../gaveta";
 import { LinhaDaTarefa } from "./AcoesDaTarefa";
 import { GavetaDaTarefa } from "./DetalheDaTarefa";
@@ -102,6 +102,31 @@ function NovaTarefa({ hoje, executor, fechar }: { hoje: Dia; executor: Executor;
   );
 }
 
+/** As fechadas aparecem em partes, das mais novas para as mais antigas. Trocar o filtro volta à primeira parte. */
+export function ListaDeTarefas({ tarefas, estado, rotulo, hoje, executor, ver }: { tarefas: readonly Tarefa[]; estado: EstadoDaTarefa; rotulo: string; hoje: Dia; executor: Executor; ver: (id: string) => void }) {
+  const [limite, setLimite] = useState(FECHADAS_POR_VEZ);
+  const { visiveis, restantes } = recortarTarefas(tarefas, estado, limite);
+  return (
+    <>
+      <ListaEmColunas lista="tarefas" rotulo={rotulo}>
+        {visiveis.map((tarefa) => (
+          <LinhaDaTarefa key={tarefa.id} tarefa={tarefa} hoje={hoje} executor={executor} ver={() => ver(tarefa.id)} />
+        ))}
+      </ListaEmColunas>
+      {restantes > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t px-4 py-3 md:px-5">
+          <p className="text-sm text-muted-foreground tabular-nums">
+            Mostrando {visiveis.length} de {tarefas.length}
+          </p>
+          <Button variant="outline" onClick={() => setLimite((atual) => atual + FECHADAS_POR_VEZ)}>
+            Mostrar mais {Math.min(restantes, FECHADAS_POR_VEZ)}
+          </Button>
+        </div>
+      )}
+    </>
+  );
+}
+
 /**
  * A tela Tarefas. `aberta` é a tarefa da gaveta, que vem do hash: Ver tarefa e Anterior e Próximo
  * trocam o hash, e fechar volta a `#/tarefas`.
@@ -150,11 +175,7 @@ export function Tarefas({ mudancas, nova, aberta }: { mudancas: number; nova: bo
           {carga.dados.tarefas.length === 0 ? (
             <p className="px-5 py-6 text-[15px] text-muted-foreground">{filtro.vazio}</p>
           ) : (
-            <ListaEmColunas lista="tarefas" rotulo={`Tarefas ${filtro.rotulo.toLowerCase()}`}>
-              {carga.dados.tarefas.map((tarefa) => (
-                <LinhaDaTarefa key={tarefa.id} tarefa={tarefa} hoje={hoje} executor={executor} ver={() => ver(tarefa.id)} />
-              ))}
-            </ListaEmColunas>
+            <ListaDeTarefas key={estado} tarefas={tarefas} estado={estado} rotulo={`Tarefas ${filtro.rotulo.toLowerCase()}`} hoje={hoje} executor={executor} ver={ver} />
           )}
         </Card>
       )}

@@ -8,6 +8,7 @@ import { ListaDeNotas, MioloDaTarefa } from "./DetalheDaTarefa";
 import { MioloDoCompromisso } from "./GavetaDoCompromisso";
 import { AvisoFlutuante } from "./comum";
 import { LinhaDaTarefa } from "./AcoesDaTarefa";
+import { ListaDeTarefas } from "./Tarefas";
 import { FiltroPorCanal, LinhaDoItem, NaoClientes, acoesDaConversaNaGaveta } from "./MeuDia";
 import { LinhaDoIgnorado } from "./GavetaDosIgnorados";
 import { MioloDoCartao, type PropsDoMiolo } from "./GavetaDoCartao";
@@ -96,6 +97,21 @@ describe("texto de tarefa e nota sai como texto", () => {
     const html = renderToStaticMarkup(<LinhaDaTarefa tarefa={tarefa} hoje={HOJE} executor={executor} ver={() => {}} />);
     const textos = [...html.matchAll(/<(?:button|a)\b([^>]*)>([\s\S]*?)<\/(?:button|a)>/g)].map(([, atributos, miolo]) => (miolo ?? "").replace(/<[^>]+>/g, "").trim() || /aria-label="([^"]*)"/.exec(atributos ?? "")?.[1]);
     expect(textos).toEqual(["Ver tarefa", "Descartar", "Adiar 1 dia", "Adiar mais dias", "Concluir"]);
+  });
+
+  test("as tarefas concluídas aparecem de 100 em 100, com Mostrar mais; as abertas aparecem todas", () => {
+    const tarefas = Array.from({ length: 1500 }, (_, i): Tarefa => ({ ...tarefa, id: `t${i}`, estado: "concluida" }));
+    const desenhar = (lista: readonly Tarefa[], estado: Tarefa["estado"]) => renderToStaticMarkup(<ListaDeTarefas tarefas={lista} estado={estado} rotulo="Tarefas" hoje={HOJE} executor={executor} ver={() => {}} />);
+    const linhas = (html: string) => html.match(/Ver tarefa/g)?.length;
+    const cheia = desenhar(tarefas, "concluida");
+    expect(linhas(cheia)).toBe(100);
+    expect(cheia).toContain("Mostrando 100 de 1500");
+    expect(cheia).toContain("Mostrar mais 100");
+    expect(desenhar(tarefas.slice(0, 130), "concluida")).toContain("Mostrar mais 30");
+    expect(desenhar(tarefas.slice(0, 100), "concluida")).not.toContain("Mostrar mais");
+    const abertas = desenhar(tarefas.slice(0, 130).map((uma) => ({ ...uma, estado: "aberta" })), "aberta");
+    expect(linhas(abertas)).toBe(130);
+    expect(abertas).not.toContain("Mostrar mais");
   });
 
   test("a gaveta da tarefa: o título inteiro sem rótulo de tipo, Anterior e Próximo, e no rodapé o mesmo arranjo da linha: Descartar à esquerda, Adiar 1 dia com a seta e Concluir", () => {

@@ -1,7 +1,16 @@
 import { LIMITES_DA_TAREFA as LIMITES, lerDia, pedidoAoAgenteDe, type Dia, type ErroOperacao, type IdConector, type PedidoAoAgente } from "../dominio";
 import type { RespostaDaTarefa } from "../servidor";
 import type { PedidoDaTarefa } from "./api";
-import type { CorpoDeCriar, IdadeDaFonte, Tarefa } from "../tarefas";
+import type { CorpoDeCriar, EstadoDaTarefa, IdadeDaFonte, Tarefa } from "../tarefas";
+
+/** Quantas tarefas fechadas a tela mostra de cada vez: elas só crescem, e desenhar todas travava a página. */
+export const FECHADAS_POR_VEZ = 100;
+
+/** As tarefas à vista e quantas ficam para o Mostrar mais. As abertas aparecem todas. */
+export function recortarTarefas(tarefas: readonly Tarefa[], estado: EstadoDaTarefa, limite: number): { readonly visiveis: readonly Tarefa[]; readonly restantes: number } {
+  const visiveis = estado === "aberta" ? tarefas : tarefas.slice(0, limite);
+  return { visiveis, restantes: tarefas.length - visiveis.length };
+}
 
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 
