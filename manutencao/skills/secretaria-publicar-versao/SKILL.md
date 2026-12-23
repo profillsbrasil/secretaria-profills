@@ -35,7 +35,7 @@ Pergunte só se ele não disse. Padrão: mudança que o vendedor nota sobe o do 
 
 1. `git switch main`, `git pull --ff-only`, confira que o `version` do `package.json` é o novo.
 2. `git tag v<versão>` nesse commit e `git push origin v<versão>`. A tag dispara `.github/workflows/release.yml`.
-3. Espere o run chegar a `waiting`, com `montar` e os três `conferir` em `success`. Se algum falhar, pare e reporte: a tag fica sem release e o conserto sai numa versão seguinte.
+3. Espere o run chegar a `waiting`, com `montar` e os dois `conferir` em `success`. Se algum falhar, pare e reporte: a tag fica sem release e o conserto sai numa versão seguinte.
 4. Aprove o `publicar` (ambiente `release`), que é o passo que usa a chave de assinatura:
 
    ```bash
