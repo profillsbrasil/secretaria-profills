@@ -7,7 +7,7 @@ import { AvisoDeAtualizando, useAtualizacao } from "./AvisoDaAtualizacao";
 import { Lateral, MenuDoCelular } from "./Navegacao";
 import { PedidoAoAgente } from "./PedidoAoAgente";
 import { useQuemUsa } from "./QuemUsa";
-import { chaveDosConectores, type Conexao } from "./conexao";
+import { gatilhoDeQuemUsa, gatilhoDoDia, type Conexao } from "./conexao";
 import { NOMES_DAS_SECOES, listaLembrada, modeloDoMenu } from "./lateral";
 import type { ListaDoDia } from "./meu-dia";
 import { hashDaRota, lerRota, rotaInicial, secaoDaRota, type Rota } from "./rota";
@@ -65,11 +65,11 @@ function useMinuto(): number {
 /**
  * Uma leitura de `/api/meu-dia` para o painel inteiro: a lateral mostra as contagens em toda tela, e a
  * tela Meu dia mostra a mesma leitura. Recarrega com o `event: tarefas`, a cada minuto, no fim de uma
- * rodada de sincronização e quando o WhatsApp ou o CRM muda de fase.
+ * rodada de sincronização e quando o WhatsApp ou o CRM muda de fase. A primeira espera o estado do SSE.
  */
 function useDia(conexao: Conexao): Carga<DadosDoDia> {
   const minuto = useMinuto();
-  return useCarga("meu-dia", () => api.meuDia(), `${conexao.mudancasDeTarefas}:${minuto}:${conexao.rodadasTerminadas}:${chaveDosConectores(conexao.estado)}`);
+  return useCarga("meu-dia", () => api.meuDia(), gatilhoDoDia(conexao, minuto));
 }
 
 /** O último bloco do Meu dia que a rota mostrou, para a lateral reabrir ao voltar. Só nesta aba. */
@@ -104,7 +104,7 @@ export function App() {
   const dia = useDia(conexao);
   const lembrada = useListaLembrada(rota);
   const modelo = modeloDoMenu(rota, dia.dados, conexao.estado, lembrada, new Date());
-  const quem = useQuemUsa(`${conexao.rodadasTerminadas}:${conexao.estado?.conectores.crm.estado.fase ?? ""}`);
+  const quem = useQuemUsa(gatilhoDeQuemUsa(conexao));
   const atualizacao = useAtualizacao(conexao);
 
   // O painel na frente é o vendedor olhando. A reconexão do SSE não conta: ela não é ação dele.

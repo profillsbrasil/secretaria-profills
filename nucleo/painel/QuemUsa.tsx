@@ -129,7 +129,7 @@ function JanelaDoNome({ quem, fechar, aoSalvar }: { quem: QuemUsa | null; fechar
  * vendedor clica no cartão do pé. Relê no fim de cada sincronização e quando o CRM muda de fase,
  * porque o nome do CRM chega pela leitura de propostas.
  */
-export function useQuemUsa(gatilho: string): { readonly cartao: QuemNoCartao; readonly janelas: ReactNode } {
+export function useQuemUsa(gatilho: string | null): { readonly cartao: QuemNoCartao; readonly janelas: ReactNode } {
   const carga = useCarga("quem-usa", () => api.quemUsa(), gatilho);
   const [janelaAberta, setJanelaAberta] = useState(false);
   const [respondeuAqui, setRespondeuAqui] = useState(false);

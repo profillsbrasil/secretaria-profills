@@ -35,9 +35,9 @@ function ultimaLeitura<T>(chave: string): T | null {
 /**
  * Carrega pela API e recarrega quando `gatilho` muda (o `event: tarefas` do SSE) ou por `recarregar`.
  * Resposta que chega depois de outra mais nova é descartada. Os dados de outra `chave` não aparecem.
- * Enquanto lê, mostra a última leitura da mesma chave, de antes de a tela sair.
+ * Enquanto lê, mostra a última leitura da mesma chave, de antes de a tela sair. Com `gatilho` `null`, ainda não lê.
  */
-export function useCarga<T>(chave: string, carregar: () => Promise<Resposta<T>>, gatilho: string | number): Carga<T> {
+export function useCarga<T>(chave: string, carregar: () => Promise<Resposta<T>>, gatilho: string | number | null): Carga<T> {
   const [carga, setCarga] = useState<{ chave: string; dados: T | null; erro: ErroOperacao | null; carregando: boolean }>(() => ({
     chave,
     dados: ultimaLeitura<T>(chave),
@@ -47,6 +47,7 @@ export function useCarga<T>(chave: string, carregar: () => Promise<Resposta<T>>,
   const [rodada, setRodada] = useState(0);
 
   useEffect(() => {
+    if (gatilho === null) return;
     let valendo = true;
     setCarga((atual) => ({ ...atual, carregando: true }));
     void carregar().then((resposta) => {
