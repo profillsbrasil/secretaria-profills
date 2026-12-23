@@ -43,6 +43,25 @@ afterEach(() => {
   for (const pasta of pastas.splice(0)) rmSync(pasta, { recursive: true, force: true });
 });
 
+describe("índices", () => {
+  // Sem o índice, ler as filhas de uma linha varre a tabela inteira: o Meu dia ficava mais lento a cada cartão decidido.
+  test("toda chave estrangeira do núcleo tem um índice que começa por ela", () => {
+    const { sqlite } = preparar(pastaTemporaria());
+    const chaves = sqlite
+      .query<{ tabela: string; coluna: string }, []>(`SELECT t.name AS tabela, f."from" AS coluna FROM sqlite_master t, pragma_foreign_key_list(t.name) f WHERE t.type = 'table'`)
+      .all();
+    const indexadas = new Set(
+      sqlite
+        .query<{ chave: string }, []>("SELECT t.name || '.' || c.name AS chave FROM sqlite_master t, pragma_index_list(t.name) i, pragma_index_info(i.name) c WHERE t.type = 'table' AND i.partial = 0 AND c.seqno = 0")
+        .all()
+        .map((linha) => linha.chave),
+    );
+    const nomes = chaves.map(({ tabela, coluna }) => `${tabela}.${coluna}`);
+    expect(nomes).toContain("decisao.escrita_id");
+    expect(nomes.filter((nome) => !indexadas.has(nome))).toEqual([]);
+  });
+});
+
 describe("migrações", () => {
 
   test("banco novo não ganha backup e migração pendente num banco existente ganha", () => {

@@ -896,7 +896,7 @@ O agente propõe uma escrita no CRM, o servidor guarda o cartão com o conteúdo
 | Regras puras: `decidirEscrita`, forma canônica, hash, sinais, marca "confira o cliente", visão de cada leitor | `nucleo/escritas/regras.ts` (sem I/O) |
 | Zod da borda, um `z.strictObject` por tool | `nucleo/escritas/entrada.ts` |
 | Tipos, listas e `CAMPOS_DE_TEXTO` | `nucleo/escritas/tipos.ts` |
-| Tabelas `escrita_crm` e `decisao` | `nucleo/banco/esquema.ts`, migrações `0011` e `0012` |
+| Tabelas `escrita_crm` e `decisao` | `nucleo/banco/esquema.ts`, migrações `0011`, `0012` e `0022` (o índice de `decisao`) |
 | Leitura e gravação | `nucleo/banco/escritas.ts` |
 | Rotas, a fila das gravações e o boot que resolve o cartão em `gravando` | `nucleo/servidor/escritas.ts` |
 | Sequência de comandos numa transação | `mudarCartaoEmSequencia` em `nucleo/banco/escritas.ts` |
