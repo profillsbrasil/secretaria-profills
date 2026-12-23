@@ -1,0 +1,1 @@
+CREATE INDEX `decisao_por_escrita` ON `decisao` (`escrita_id`);

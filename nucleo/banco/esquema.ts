@@ -517,7 +517,11 @@ export const decisao = sqliteTable(
     hash: text("hash").notNull(),
     em: text("em").notNull(),
   },
-  (t) => [check("decisao_acao", sql`${t.acao} IN (${lista(ACOES_DA_DECISAO)})`), check("decisao_hash", sql`length(${t.hash}) = 64`)],
+  (t) => [
+    index("decisao_por_escrita").on(t.escritaId),
+    check("decisao_acao", sql`${t.acao} IN (${lista(ACOES_DA_DECISAO)})`),
+    check("decisao_hash", sql`length(${t.hash}) = 64`),
+  ],
 );
 
 /**
