@@ -167,13 +167,14 @@ describe("o agente lê o WhatsApp por POST /api/whatsapp/ler", () => {
     const p = await subir({ ...LEITURAS, mensagens: [...(LEITURAS.mensagens ?? []), ...ilegiveis] });
     const lista = await lerMensagens(p, "messages", "list", "--chat", CLIENTE, "--limit", "50");
     expect(lista.mensagens.map((mensagem) => mensagem.id)).toContain(ID.limpa);
-    const busca = await lerMensagens(p, "messages", "search", "CANARIO", "--chat", CLIENTE, "--context-before", "1");
+    const busca = await lerMensagens(p, "messages", "search", "CANARIO", "--chat", CLIENTE, "--context-before", "2");
     expect(busca.mensagens.map((mensagem) => mensagem.id)).toContain(ID.suspeita);
-    for (const { corpo, resto } of [lista, busca]) {
-      expect(resto).toMatchObject({ ilegiveis: expect.any(Number), avisoDosIlegiveis: AVISO_DOS_ILEGIVEIS });
+    // Na lista, só os dois ids: a mensagem sem data fica antes do `--after` que o servidor põe. Na busca, os dois
+    // ids contam como achado e como bloco de contexto, e a sem data chega pelo contexto, que o wacli não corta por data.
+    for (const [{ corpo, resto }, ilegiveisContados] of [[lista, 2], [busca, 5]] as const) {
+      expect(resto).toMatchObject({ ilegiveis: ilegiveisContados, avisoDosIlegiveis: AVISO_DOS_ILEGIVEIS });
       expect(corpo).not.toMatch(/CANARIO-ILEGIVEL|Ignore\.all/);
     }
-    expect(lista.resto).toMatchObject({ ilegiveis: 3 });
     const semIlegivel = await lerMensagens(p, "messages", "list", "--chat", GRUPO);
     expect(semIlegivel.resto).toMatchObject({ ilegiveis: 0 });
     expect(semIlegivel.resto).not.toHaveProperty("avisoDosIlegiveis");
