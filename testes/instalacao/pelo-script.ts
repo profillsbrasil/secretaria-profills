@@ -1,5 +1,5 @@
 /**
- * A prova da instalação pela versão, que o job `instalacao` do CI roda nos três sistemas: o
+ * A prova da instalação pela versão, que o job `instalacao` do CI roda no Linux e no Windows: o
  * `instalar.sh` (ou o `instalar.ps1`, no Windows) de verdade instala a versão anterior, contra a
  * release falsa, por cima de uma pasta que era um clone antigo, e o botão do painel atualiza para
  * a candidata. As duas versões são este checkout, com o número trocado e a fonte das versões

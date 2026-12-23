@@ -1397,11 +1397,11 @@ O núcleo ainda não tem `nucleo/extensao.ts`, o contrato que leria páginas e c
 
 ## CI
 
-`.github/workflows/ci.yml` roda em todo push e pull request, com `contents: read`. São dois jobs, cada um no Ubuntu, no macOS e no Windows, com o Bun 1.4.4 e `bun install --frozen-lockfile`.
+`.github/workflows/ci.yml` roda em todo push e pull request, com `contents: read`. São dois jobs, cada um no Ubuntu e no Windows, os sistemas que os vendedores usam, com o Bun 1.4.4 e `bun install --frozen-lockfile`. O código do macOS continua, sem conferência no CI.
 
 | Job | Prazo | Passos |
 |---|---|---|
-| `nucleo` | 40 min no Windows, 20 min nos outros | `bun run tipos`; `bun test` com limite por teste de 20 s no Windows e 5 s nos outros (`LIMITE_POR_TESTE_MS`); `bun secretaria instalar` duas vezes numa pasta de dados temporária, com `ja_estava` em todo passo da segunda; a fumaça do wacli real (`--version` igual a `wacli 0.26.0` e `doctor` só de leitura numa store vazia); a sintaxe do `instalar.ps1`, só no Windows |
+| `nucleo` | 40 min no Windows, 20 min no Ubuntu | `bun run tipos`; `bun test` com limite por teste de 20 s no Windows e 5 s no Ubuntu (`LIMITE_POR_TESTE_MS`); `bun secretaria instalar` duas vezes numa pasta de dados temporária, com `ja_estava` em todo passo da segunda; a fumaça do wacli real (`--version` igual a `wacli 0.26.0` e `doctor` só de leitura numa store vazia); a sintaxe do `instalar.ps1`, só no Windows |
 | `instalacao` | 15 min | `testes/instalacao/pelo-script.ts` (seção "Instalação", "Teste") |
 
 O runner do Windows é lento no disco: teste de banco passa de 5 s sem estar preso, e por isso o limite por teste é maior só lá. O `bun test` local usa o limite do Bun, 5 s.
@@ -1410,7 +1410,7 @@ A queda ocasional do teste "propor > cliente que o CRM não acha" (`testes/servi
 
 O CRM falso dos testes (`testes/falsos/crm.ts`) responde com `Connection: close`. A linha ficou de uma hipótese anterior para essa queda, que a reprodução não confirmou.
 
-Não verificado: a correção no macOS fora do CI, e se o `Connection: close` ainda faz falta lá.
+Não verificado: a correção no macOS, e se o `Connection: close` ainda faz falta lá.
 
 ## Versão e novidades
 
@@ -1518,14 +1518,14 @@ Limite: quem toma a conta do GitHub do dono aprova o ambiente e assina. A assina
 | Job | Onde | Permissão | Faz |
 |---|---|---|---|
 | `montar` | Ubuntu | `contents: read` | confere que a tag (`vX.Y.Z` ou `vX.Y.Z-teste`), o `package.json` e `novidades/<versão>.md` dizem a mesma versão, que a tag que não é de teste está na `main`, e monta o pacote, o manifesto sem assinatura e as notas |
-| `conferir` | Ubuntu, macOS e Windows | `contents: read` | confere o sha256, extrai o pacote e roda `bun install --frozen-lockfile` e `bun run tipos` na pasta extraída |
+| `conferir` | Ubuntu e Windows | `contents: read` | confere o sha256, extrai o pacote e roda `bun install --frozen-lockfile` e `bun run tipos` na pasta extraída |
 | `publicar` | Ubuntu, ambiente `release` | `contents: write` | espera a aprovação do dono, monta tudo de novo a partir do checkout e só assina se o pacote e o manifesto testados forem, byte a byte, os que ele montou; confere a assinatura com `CHAVES_PUBLICAS`; cria a release com `versao.json` e o pacote |
 
 O topo do workflow não dá permissão nenhuma, toda ação é fixada pelo SHA do commit, todo job tem prazo, e nenhum comando recebe expressão do GitHub dentro do texto: a tag entra por variável de ambiente. Só o job `publicar` vê o segredo e escreve no repo. `testes/conferencias/release.test.ts` cobra essas regras em todos os workflows.
 
 Para publicar uma versão, o PR da versão sobe o `version` do `package.json` e traz o `novidades/<versão>.md`. Depois do merge, o dono cria a tag `v<versão>` no commit da `main` e aprova o job `publicar`.
 
-A tag `vX.Y.Z-teste` publica uma release de teste: sai marcada como pré-release, o endereço da última versão não a enxerga, e o manifesto dela aponta para a própria tag, que nenhuma instalação aceita (`endereco_fora_do_canonico`). Ela serve para ver o workflow rodar nos três sistemas, e também precisa da aprovação e da chave.
+A tag `vX.Y.Z-teste` publica uma release de teste: sai marcada como pré-release, o endereço da última versão não a enxerga, e o manifesto dela aponta para a própria tag, que nenhuma instalação aceita (`endereco_fora_do_canonico`). Ela serve para ver o workflow rodar no Linux e no Windows, e também precisa da aprovação e da chave.
 
 O workflow rodou com sucesso no GitHub nas tags `v0.1.0-teste`, `v0.2.0`, `v0.3.0`, `v0.4.0`, `v0.5.0` e `v0.6.0`. Na `v0.4.1`, o `montar` e o `conferir` passaram, e o `publicar` esperou a aprovação até ser cancelado, em 5 de dezembro de 2026: a tag existe, sem release. O código dela saiu na `v0.5.0`, mas as frases de `novidades/0.4.1.md` não chegaram a nenhum vendedor, porque o manifesto leva só o arquivo da própria versão (`prepararVersao`, `nucleo/atualizacao/release.ts`).
 
@@ -1899,11 +1899,11 @@ A troca renomeia entrada por entrada, e não a pasta inteira: no Windows, a past
 
 `nucleo/atualizacao/instalacao.test.ts` roda o instalador no processo do teste, contra a release falsa: pasta nova, sem release, sem internet, 429, chave desconhecida (sem baixar o pacote), pacote adulterado, Bun mínimo, por cima de um clone antigo (para a Secretária, guarda a pasta com o `.git`, mantém `meu/` e as permissões locais), mesma versão sem novo download, versão mais nova, pasta de outra coisa e uma troca que falha no quinto rename e volta, pasta por pasta, ao que era. `testes/conferencias/entrada.test.ts` roda o `instalar.sh` com um `bun` e um `curl` falsos e confere que o arquivo que o `bun` recebe é o bloco, sem nada expandido, com a pasta pedida, e que a pasta temporária some.
 
-`testes/instalacao/pelo-script.ts` é a prova de ponta a ponta, que o job `instalacao` do CI roda no Ubuntu, no macOS e no Windows, ao lado do `nucleo`. Ela monta dois pacotes deste checkout pelo `montarPacote`, a versão do `package.json` e a seguinte maior, com a fonte das versões do código empacotado apontada para a release falsa. O script de verdade, com o bloco montado para a release falsa (`scriptsComOInstalador` com `FonteDeTeste`), instala a primeira por cima de uma pasta que era um clone, num caminho com espaço e acento: `sh` no Linux e no macOS, `powershell -File` (o 5.1) no Windows. As dependências vêm do npm, o `instalar` e o `abrir` são os de verdade, e o cofre fica em arquivo. Depois, uma aba do painel clica em Atualizar, e a prova espera o atualizador gravar `concluido` com a versão nova no ar. Ela fica fora do `bun test`. No Linux, com o cache do Bun quente, ela levou 2,1 s (medido com `time`, em 15 de novembro de 2026).
+`testes/instalacao/pelo-script.ts` é a prova de ponta a ponta, que o job `instalacao` do CI roda no Ubuntu e no Windows, ao lado do `nucleo`. Ela monta dois pacotes deste checkout pelo `montarPacote`, a versão do `package.json` e a seguinte maior, com a fonte das versões do código empacotado apontada para a release falsa. O script de verdade, com o bloco montado para a release falsa (`scriptsComOInstalador` com `FonteDeTeste`), instala a primeira por cima de uma pasta que era um clone, num caminho com espaço e acento: `sh` no Linux e no macOS, `powershell -File` (o 5.1) no Windows. As dependências vêm do npm, o `instalar` e o `abrir` são os de verdade, e o cofre fica em arquivo. Depois, uma aba do painel clica em Atualizar, e a prova espera o atualizador gravar `concluido` com a versão nova no ar. Ela fica fora do `bun test`. No Linux, com o cache do Bun quente, ela levou 2,1 s (medido com `time`, em 15 de novembro de 2026).
 
 Teste real no Windows, de 16 a 19 de novembro de 2026 (issue 27): o Microsoft Defender barrou a linha `irm ... | iex` antes de o instalador começar (evento 1116, detecção na linha de comando que baixa e executa; o agente viu "UseShellExecute" e "Acesso negado"). O mesmo `instalar.ps1` baixado para um arquivo e rodado com `powershell -NoProfile -ExecutionPolicy Bypass -File` instalou a v0.3.0. Sem `-ExecutionPolicy Bypass`, o Windows PowerShell recusou o arquivo com `UnauthorizedAccess`.
 
-Não verificado: a prova no macOS e no Windows (só o CI roda), o `curl ... | sh` pelo endereço do `raw.githubusercontent.com`, e a troca com um antivírus de verdade segurando arquivo.
+Não verificado: a prova no macOS, a prova no Windows fora do CI, o `curl ... | sh` pelo endereço do `raw.githubusercontent.com`, e a troca com um antivírus de verdade segurando arquivo.
 
 ### Os passos do `instalar`
 

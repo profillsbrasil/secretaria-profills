@@ -70,9 +70,9 @@ describe("workflows do GitHub", () => {
 });
 
 describe("CI", () => {
-  test("a instalação pelo script e a atualização pelo botão rodam nos três sistemas", () => {
+  test("a instalação pelo script e a atualização pelo botão rodam no Linux e no Windows", () => {
     const job = workflows.get("ci.yml")?.jobs.instalacao;
-    expect(job?.strategy?.matrix?.os).toEqual(["ubuntu-latest", "macos-latest", "windows-latest"]);
+    expect(job?.strategy?.matrix?.os).toEqual(["ubuntu-latest", "windows-latest"]);
     expect(job?.steps.map((passo) => passo.run)).toContain("bun testes/instalacao/pelo-script.ts");
   });
 });
@@ -94,10 +94,10 @@ describe("workflow de release", () => {
     expect(Object.entries(release?.jobs ?? {}).filter(([, job]) => job.environment !== undefined).map(([id]) => id)).toEqual(["publicar"]);
   });
 
-  test("publica só depois de o pacote passar nos três sistemas", () => {
+  test("publica só depois de o pacote passar no Linux e no Windows", () => {
     expect(release?.jobs.publicar?.needs).toEqual(["montar", "conferir"]);
     expect(release?.jobs.conferir?.needs).toBe("montar");
-    expect(release?.jobs.conferir?.strategy?.matrix?.os).toEqual(["ubuntu-latest", "macos-latest", "windows-latest"]);
+    expect(release?.jobs.conferir?.strategy?.matrix?.os).toEqual(["ubuntu-latest", "windows-latest"]);
   });
 });
 
