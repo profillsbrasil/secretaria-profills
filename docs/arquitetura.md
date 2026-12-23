@@ -1525,7 +1525,7 @@ O topo do workflow não dá permissão nenhuma, toda ação é fixada pelo SHA d
 
 Para publicar uma versão, o PR da versão sobe o `version` do `package.json` e traz o `novidades/<versão>.md`. Depois do merge, o dono cria a tag `v<versão>` no commit da `main` e aprova o job `publicar`.
 
-A tag `vX.Y.Z-teste` publica uma release de teste: sai marcada como pré-release, o endereço da última versão não a enxerga, e o manifesto dela aponta para a própria tag, que nenhuma instalação aceita (`endereco_fora_do_canonico`). Ela serve para ver o workflow rodar nos três sistemas, e também precisa da aprovação e da chave.
+A tag `vX.Y.Z-teste` publica uma release de teste: sai marcada como pré-release, o endereço da última versão não a enxerga, e o manifesto dela aponta para a própria tag, que nenhuma instalação aceita (`endereco_fora_do_canonico`). Ela serve para ver o workflow rodar no Linux e no Windows, e também precisa da aprovação e da chave.
 
 O workflow rodou com sucesso no GitHub nas tags `v0.1.0-teste`, `v0.2.0`, `v0.3.0`, `v0.4.0`, `v0.5.0` e `v0.6.0`. Na `v0.4.1`, o `montar` e o `conferir` passaram, e o `publicar` esperou a aprovação até ser cancelado, em 5 de dezembro de 2026: a tag existe, sem release. O código dela saiu na `v0.5.0`, mas as frases de `novidades/0.4.1.md` não chegaram a nenhum vendedor, porque o manifesto leva só o arquivo da própria versão (`prepararVersao`, `nucleo/atualizacao/release.ts`).
 
