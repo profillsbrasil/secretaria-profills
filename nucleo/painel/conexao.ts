@@ -137,3 +137,23 @@ export function chaveDosConectores(estado: EstadoPainel | null): string {
   const { whatsapp, crm } = estado.conectores;
   return [whatsapp.estado, crm.estado].map((visto) => (visto.fase === "atencao" ? `atencao:${visto.problema.codigo}` : visto.fase)).join("|");
 }
+
+/**
+ * O primeiro estado do SSE chega logo depois de a página abrir. Quem depende da fase dos conectores espera
+ * por ele, ou leria a mesma coisa duas vezes em toda abertura. Com o canal caído não há o que esperar.
+ */
+function esperandoOPrimeiroEstado(conexao: Conexao): boolean {
+  return conexao.estado === null && conexao.canal !== "sem_conexao";
+}
+
+/** Quando o Meu dia lê de novo. `null` enquanto espera o primeiro estado. */
+export function gatilhoDoDia(conexao: Conexao, minuto: number): string | null {
+  if (esperandoOPrimeiroEstado(conexao)) return null;
+  return `${conexao.mudancasDeTarefas}:${minuto}:${conexao.rodadasTerminadas}:${chaveDosConectores(conexao.estado)}`;
+}
+
+/** Quando o nome de quem usa é lido de novo. `null` enquanto espera o primeiro estado. */
+export function gatilhoDeQuemUsa(conexao: Conexao): string | null {
+  if (esperandoOPrimeiroEstado(conexao)) return null;
+  return `${conexao.rodadasTerminadas}:${conexao.estado?.conectores.crm.estado.fase ?? ""}`;
+}

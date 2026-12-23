@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { AndamentoDaSincronizacao } from "../conectores";
-import { CONEXAO_INICIAL, chaveDosConectores, esperaParaReconectar, lerAndamento, lerEstadoDaAtualizacao, lerEstadoPainel, podeAgir, reduzirConexao, type EventoDaConexao } from "./conexao";
+import { CONEXAO_INICIAL, chaveDosConectores, esperaParaReconectar, gatilhoDeQuemUsa, gatilhoDoDia, lerAndamento, lerEstadoDaAtualizacao, lerEstadoPainel, podeAgir, reduzirConexao, type Conexao, type EventoDaConexao } from "./conexao";
 import { SINCRONIZACAO_PARADA, rotuloDaSincronizacao } from "./meu-dia";
 import { montarCena } from "./dev/cenas";
 
@@ -112,5 +112,31 @@ describe("chave dos conectores", () => {
     const naoLiberado = montarCena("meu-dia-crm-nao-liberado", agora)!;
     expect(chaveDosConectores(naoLiberado)).toBe("conectado|atencao:crm_app_nao_liberado");
     expect(chaveDosConectores(montarCena("problema-whatsapp_espelho_caindo", agora)!)).toBe("atencao:whatsapp_espelho_caindo|desconectado");
+  });
+});
+
+describe("quando o painel lê o Meu dia e quem usa", () => {
+  const passar = (eventos: readonly EventoDaConexao[]) => eventos.reduce<Conexao[]>((vistas, evento) => [...vistas, reduzirConexao(vistas.at(-1)!, evento)], [CONEXAO_INICIAL]);
+  const leituras = (gatilhos: readonly (string | null)[]) => new Set(gatilhos.filter((gatilho) => gatilho !== null)).size;
+
+  test("a abertura do painel lê cada um uma vez só", () => {
+    const abertura = passar([{ tipo: "aberto" }, { tipo: "estado", estado: conectado }]);
+    expect(leituras(abertura.map((conexao) => gatilhoDoDia(conexao, 0)))).toBe(1);
+    expect(leituras(abertura.map(gatilhoDeQuemUsa))).toBe(1);
+  });
+
+  test("com o canal caído antes do primeiro estado, lê sem esperar", () => {
+    const caida = passar([{ tipo: "caiu" }]).at(-1)!;
+    expect(gatilhoDoDia(caida, 0)).not.toBeNull();
+    expect(gatilhoDeQuemUsa(caida)).not.toBeNull();
+  });
+
+  test("depois da abertura, tarefa mudada, minuto, rodada e fase nova leem o Meu dia de novo", () => {
+    const aberta = passar([{ tipo: "estado", estado: conectado }]).at(-1)!;
+    const antes = gatilhoDoDia(aberta, 0);
+    expect(gatilhoDoDia(aberta, 1)).not.toBe(antes);
+    for (const evento of [{ tipo: "tarefas" }, { tipo: "sincronizacao", andamento: { id: "r1", etapa: "terminou" } }, { tipo: "estado", estado: desconectado }] satisfies EventoDaConexao[]) {
+      expect(gatilhoDoDia(reduzirConexao(aberta, evento), 0)).not.toBe(antes);
+    }
   });
 });
