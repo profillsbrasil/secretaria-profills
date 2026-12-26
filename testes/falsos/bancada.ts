@@ -187,7 +187,8 @@ export function montarBancada(alvos: Alvos = {}): Bancada {
     async limpar() {
       await Promise.all(ligados.splice(0).map((conectores) => conectores.parar()));
       banco.fechar();
-      rmSync(raiz, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+      // No Windows, com a suíte em paralelo, o processo que o teste encerrou demora a soltar a pasta.
+      rmSync(raiz, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     },
   };
 }
