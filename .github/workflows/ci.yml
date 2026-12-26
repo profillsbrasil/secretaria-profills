@@ -26,7 +26,18 @@ jobs:
       - name: Testes
         env:
           LIMITE_POR_TESTE_MS: ${{ matrix.os == 'windows-latest' && 20000 || 5000 }}
-        run: bun test --timeout "$LIMITE_POR_TESTE_MS"
+        # Estes sobem e derrubam processos de verdade: disputando CPU com o resto, o Windows demora a soltar a pasta deles.
+        run: |
+          SOZINHOS=(
+            testes/fluxos/aplicar-atualizacao.test.ts
+            testes/fluxos/aplicar-pelo-git.test.ts
+            testes/fluxos/atualizador.test.ts
+            testes/servidor/reinicio.test.ts
+            nucleo/atualizador/main.test.ts
+            nucleo/processos/processos.test.ts
+          )
+          bun test --parallel --timeout "$LIMITE_POR_TESTE_MS" "${SOZINHOS[@]/#/--path-ignore-patterns=}"
+          bun test --timeout "$LIMITE_POR_TESTE_MS" "${SOZINHOS[@]}"
       - name: Instalação duas vezes
         env:
           SECRETARIA_DADOS: ${{ runner.temp }}/secretaria-dados

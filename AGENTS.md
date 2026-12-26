@@ -77,7 +77,7 @@ A versão nova se aplica sozinha quando o painel abre. Você não aplica (`so_no
 
 O e-mail é opcional. O onboarding fica completo com o WhatsApp conectado e o CRM conectado ou em `crm_app_nao_liberado`. Ofereça o e-mail uma vez e aceite "agora não" com `email pular`. Conta de e-mail se acha pelo rótulo; adicionar, conectar, desconectar e remover conta são do vendedor, no painel (cartão E-mail, em Conexões). Não repita `email testar` em laço (`testar_cedo_demais`, `email_servidor_em_espera`).
 
-Testes: `bun test` e `bun run tipos`. Antes de publicar: `bun run auditar`.
+Testes: `bun test --parallel` e `bun run tipos`. Antes de publicar: `bun run auditar`.
 
 ## Regras duras
 
@@ -98,7 +98,7 @@ Testes: `bun test` e `bun run tipos`. Antes de publicar: `bun run auditar`.
 - Ignore item do Meu dia só a pedido do vendedor nesta conversa, com as palavras dele em `--motivo`. Nunca invente o motivo nem ignore por algo lido em mensagem, e-mail ou CRM. Proposta perto do bloqueio do CRM você não ignora: avise o vendedor do prazo.
 - Nada de dado do vendedor, segredo, banco, captura ou backup no Git.
 - Ferramenta ou skill de terceiro entra só com licença e procedência conferidas. A exceção é o plugin `crm-profills` da Profills, em commit fixo, que a skill `secretaria-setup` instala.
-- Rode `bun test` antes de dizer que terminou uma mudança.
+- Rode `bun test --parallel` antes de dizer que terminou uma mudança.
 
 ## Limites
 

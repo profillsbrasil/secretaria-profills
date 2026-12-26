@@ -1406,6 +1406,8 @@ O núcleo ainda não tem `nucleo/extensao.ts`, o contrato que leria páginas e c
 
 O runner do Windows é lento no disco: teste de banco passa de 5 s sem estar preso, e por isso o limite por teste é maior só lá. O `bun test` local usa o limite do Bun, 5 s.
 
+O passo de testes usa `bun test --parallel`: um processo por núcleo da máquina, e cada arquivo de teste com o global só dele. Os arquivos que sobem e derrubam processos de verdade (lista `SOZINHOS` do `ci.yml`) rodam depois, um por vez. Um teste novo não pode contar com estado, porta fixa nem pasta que outro arquivo deixou.
+
 A queda ocasional do teste "propor > cliente que o CRM não acha" (`testes/servidor/escritas.test.ts`) vinha da releitura da agenda que o teste anterior disparava e que terminava depois de o servidor parar: o erro de registro dela, sem dono, derrubava o teste seguinte. O `parar` dos conectores agora espera a releitura (seção "Fila de aprovação", "A agenda depois de um compromisso").
 
 O CRM falso dos testes (`testes/falsos/crm.ts`) responde com `Connection: close`. A linha ficou de uma hipótese anterior para essa queda, que a reprodução não confirmou.
