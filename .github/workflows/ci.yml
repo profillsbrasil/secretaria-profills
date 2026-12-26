@@ -26,7 +26,7 @@ jobs:
       - name: Testes
         env:
           LIMITE_POR_TESTE_MS: ${{ matrix.os == 'windows-latest' && 20000 || 5000 }}
-        run: bun test --timeout "$LIMITE_POR_TESTE_MS"
+        run: bun test --parallel --timeout "$LIMITE_POR_TESTE_MS"
       - name: Instalação duas vezes
         env:
           SECRETARIA_DADOS: ${{ runner.temp }}/secretaria-dados
