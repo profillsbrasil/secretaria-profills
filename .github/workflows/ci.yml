@@ -72,6 +72,18 @@ jobs:
           [System.Management.Automation.Language.Parser]::ParseFile("$PWD\instalar.ps1", [ref]$null, [ref]$erros) | Out-Null
           if ($erros) { $erros; exit 1 }
 
+  # Os outros jobs já têm o Bun. Este roda o `instalar.ps1` numa máquina sem ele, como a do vendedor.
+  bun-no-windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Instala o Bun pelo script e confere o PATH
+        shell: powershell
+        run: .\testes\instalacao\path-depois-do-bun.ps1
+
   # Roda ao lado do `nucleo`: o script de instalação instala a versão anterior e o botão atualiza para a candidata.
   instalacao:
     strategy:
