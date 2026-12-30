@@ -21,7 +21,10 @@ function Test-BunServe([string]$Comando) {
 if (-not (Test-BunServe "bun")) {
   if (-not (Test-BunServe $BunExe)) {
     # Instalador oficial com versão fixa: https://bun.com/docs/installation
+    # Ele troca o PATH desta sessão só pelo do usuário, sem o System32, e o painel não abriria no fim (rundll32).
+    $PathDaSessao = $env:Path
     Invoke-Expression "& {$(Invoke-RestMethod https://bun.com/install.ps1)} -Version $BunVersao"
+    $env:Path = $PathDaSessao
   }
   $env:Path = "$(Join-Path $BunRaiz 'bin');$env:Path"
 }
